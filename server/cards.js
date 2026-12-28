@@ -50,6 +50,14 @@ function decodeB64Json(s) {
   return JSON.parse(txt);
 }
 
+function keepExtensions(ext) {
+  if (!ext || typeof ext !== 'object' || Array.isArray(ext)) return {};
+  try {
+    const json = JSON.stringify(ext);
+    return json.length <= 2_000_000 ? JSON.parse(json) : {};
+  } catch { return {}; }
+}
+
 const str = (v) => (typeof v === 'string' ? v : v == null ? '' : String(v));
 
 // 어떤 버전이 와도 같은 모양으로 맞춘다.
@@ -69,7 +77,9 @@ export function normalizeCard(raw) {
     post_history_instructions: str(d.post_history_instructions),
     creator_notes: str(d.creator_notes || raw.creatorcomment),
     alternate_greetings: Array.isArray(d.alternate_greetings) ? d.alternate_greetings.map(str).filter(Boolean) : [],
-    tags: Array.isArray(d.tags) ? d.tags.map(str).filter(Boolean).slice(0, 30) : []
+    tags: Array.isArray(d.tags) ? d.tags.map(str).filter(Boolean).slice(0, 30) : [],
+    // 확장 데이터는 그대로 보관한다 (JSX 러너 컴포넌트 jsx_runner_lv 등). 너무 크면 버린다.
+    extensions: keepExtensions(d.extensions)
   };
 }
 

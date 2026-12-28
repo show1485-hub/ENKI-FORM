@@ -49,7 +49,8 @@ export function trimHistory(history, { budgetChars, chunk }) {
 
 // tail: 마지막 사용자 메시지에 붙일 가변 지침 문자열 배열,
 //       또는 (잘린 메시지 수) => 배열 함수 (잘린 부분에 맞춰 기억을 고를 때)
-export function buildMessages({ settings, card, history, tail = [] }) {
+// finalText: <지침> 뒤, 마지막 사용자 메시지 맨 끝에 붙일 글 (채팅 명령어 지시처럼 모델이 마지막에 읽어야 하는 것)
+export function buildMessages({ settings, card, history, tail = [], finalText = '' }) {
   const m = { char: card.name, user: settings.user_name || '나' };
   const system = buildSystemBlock({ settings, card });
   const { kept, dropped } = trimHistory(history, {
@@ -66,11 +67,14 @@ export function buildMessages({ settings, card, history, tail = [] }) {
   if (card.post_history_instructions) extra.push(fillMacros(card.post_history_instructions, m));
   const extraText = extra.map((s) => String(s || '').trim()).filter(Boolean).join('\n\n');
 
-  if (extraText) {
+  if (extraText || finalText) {
     // 마지막 사용자 메시지를 찾아 그 안에만 붙인다.
     for (let i = msgs.length - 1; i > 0; i--) {
       if (msgs[i].role === 'user') {
-        msgs[i] = { role: 'user', content: `${msgs[i].content}\n\n<지침>\n${extraText}\n</지침>` };
+        let content = msgs[i].content;
+        if (extraText) content += `\n\n<지침>\n${extraText}\n</지침>`;
+        if (finalText) content += `\n\n${finalText}`;
+        msgs[i] = { role: 'user', content };
         break;
       }
     }

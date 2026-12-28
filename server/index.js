@@ -7,6 +7,7 @@ import { buildMessages, fillMacros } from './prompt.js';
 import { streamChat, cacheRatio } from './openrouter.js';
 import { authEnabled, loginRoute, logoutRoute, requireAuth } from './auth.js';
 import { loadPet, savePet, createPet, doCare, addDiary, applyEvent, petTail, ageDays, stage } from './pet.js';
+import { directiveFor, cleanComponents, componentsOf, EXT } from './commands.js';
 import { catchUp, memoryTail, memoryOverview, pruneMemories, redoMemory, turnsInPrefix } from './memory.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -16,7 +17,7 @@ const API_KEY = process.env.OPENROUTER_API_KEY || '';
 const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === '1');
 app.disable('x-powered-by');
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '4mb' }));
 
 // ---------- 로그인 ----------
 app.post('/api/login', loginRoute);
@@ -244,6 +245,42 @@ app.delete('/api/notes/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- JSX 러너 ----------
+// 캐릭터 UI 컴포넌트: 카드의 extensions.jsx_runner_lv.components 에 저장 (루미버스·엔키폼과 같은 자리)
+app.get('/api/characters/:id/components', (req, res) => {
+  const c = getChar(req.params.id);
+  if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
+  res.json(componentsOf(c.card));
+});
+app.put('/api/characters/:id/components', express.json({ limit: '4mb' }), (req, res) => {
+  const c = getChar(req.params.id);
+  if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
+  const list = cleanComponents(req.body);
+  const tags = list.map((x) => x.tag);
+  if (new Set(tags).size !== tags.length) return res.status(400).json({ error: '블록 이름(태그)이 겹치는 컴포넌트가 있어요.' });
+  const card = { ...c.card, extensions: { ...(c.card.extensions || {}), [EXT]: { ...(c.card.extensions?.[EXT] || {}), components: list } } };
+  db.prepare('UPDATE characters SET card = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(card), now(), c.id);
+  res.json(list);
+});
+
+// lumi.get/set (대화별) 과 lumi.getGlobal/setGlobal (공용) 이 쓰는 저장소
+const okScope = (s) => s === 'global' || /^chat:[0-9a-f-]{36}$/.test(s);
+app.get('/api/jsx/vars/:scope', (req, res) => {
+  if (!okScope(req.params.scope)) return res.status(400).json({ error: '잘못된 범위예요.' });
+  const out = {};
+  for (const r of db.prepare('SELECT key, value FROM jsx_vars WHERE scope = ?').all(req.params.scope)) out[r.key] = parse(r.value, null);
+  res.json(out);
+});
+app.put('/api/jsx/vars/:scope/:key', (req, res) => {
+  if (!okScope(req.params.scope)) return res.status(400).json({ error: '잘못된 범위예요.' });
+  const key = String(req.params.key).slice(0, 100);
+  const value = JSON.stringify(req.body?.value ?? null);
+  if (value.length > 200_000) return res.status(400).json({ error: '값이 너무 커요.' });
+  db.prepare('INSERT INTO jsx_vars(scope, key, value, updated_at) VALUES(?,?,?,?) ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
+    .run(req.params.scope, key, value, now());
+  res.json({ ok: true });
+});
+
 // ---------- 펫 (My Little Family) ----------
 function petResponse(chatId) {
   const st = loadPet(chatId);
@@ -302,7 +339,9 @@ async function generate(req, res, { chatId, targetId, history }) {
     tail: (dropped) => [
       ...memoryTail({ chatId, characterId: c.id, droppedTurns: turnsInPrefix(history, dropped), settings: s }),
       ...petTail(chatId, { char: c.name, user: s.user_name || '나' })
-    ]
+    ],
+    // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
+    finalText: (() => { const u = [...history].reverse().find((h) => h.role === 'user'); return (u && directiveFor(u.content, c.card)) || ''; })()
   });
   const send = sse(res);
   const ctrl = new AbortController();

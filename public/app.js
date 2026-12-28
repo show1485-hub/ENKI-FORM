@@ -1,8 +1,10 @@
 // ENKI-FORM 화면. 빌드 과정 없이 브라우저에서 그대로 돈다.
-import { renderStory } from './story.js';
+import { renderInto } from './story.js';
+import { createRunner, previewInto } from './jsx/runner.js';
 import { VIEW_DEFAULT, PRESETS, loadView, saveView, applyView } from './view.js';
 
 const $app = document.getElementById('app');
+let pageCleanup = null; // 화면을 떠날 때 정리할 것 (JSX 러너 등)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const ICON = {
@@ -158,12 +160,80 @@ async function viewChar(id) {
     </div>
     ${chats.length ? `<section style="display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;font-size:16px">지난 장</h2>
       ${chats.map((ch) => `<a href="#/chat/${esc(ch.id)}" style="display:flex;justify-content:space-between;padding:12px 14px;border-radius:12px;background:var(--field);text-decoration:none"><span>${esc(ch.title)}</span><span class="muted" style="font-size:12px">${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a>`).join('')}</section>` : ''}
+    <section id="comps" style="display:flex;flex-direction:column;gap:10px"></section>
   </div>`);
+  componentManager(document.getElementById('comps'), c);
   document.getElementById('newChat').onclick = async () => { const r = await api('/api/chats', { method: 'POST', body: { character_id: id } }); location.hash = `#/chat/${r.id}`; };
   document.getElementById('delChar').onclick = async () => {
     if (!confirm(`${c.name}과(와) 모든 대화를 지울까요? 되돌릴 수 없어요.`)) return;
     await api(`/api/characters/${id}`, { method: 'DELETE' }); location.hash = '#/';
   };
+}
+
+
+// ---------- 캐릭터 UI 컴포넌트 (JSX 러너) ----------
+const COMP_BLANK = { name: '', tag: '', command: '', instruction: '', sample: '', code: 'function App() {\n  // RAW: 모델이 블록 안에 쓴 글자 그대로\n  const lines = RAW.split("\\n").filter(Boolean);\n  return (\n    <div style={{ padding: 14, borderRadius: 12, border: "1px solid #0002" }}>\n      {lines.map((l, i) => <div key={i}>{l}</div>)}\n    </div>\n  );\n}', enabled: true };
+
+async function componentManager(root, character) {
+  let list = await api(`/api/characters/${character.id}/components`);
+  let editing = null; // 수정 중인 컴포넌트 (복사본), 새로 만들 땐 id 없음
+  let stopPreview = null;
+
+  const save = async (next) => { list = await api(`/api/characters/${character.id}/components`, { method: 'PUT', body: next }); };
+
+  function draw() {
+    stopPreview?.(); stopPreview = null;
+    if (editing) {
+      const e = editing;
+      root.innerHTML = `<h2 style="margin:0;font-size:16px">${e.id ? 'UI 컴포넌트 고치기' : '새 UI 컴포넌트'}</h2>
+        <form id="compForm" class="form comp-edit" style="max-width:none">
+          <div class="two">
+            <label>이름<input class="field" name="name" value="${esc(e.name)}" placeholder="예: 상태창" maxlength="60"></label>
+            <label>블록 이름 <small>영어 소문자로. 모델이 \`\`\`이름 블록을 쓰면 이 화면이 그려져요</small><input class="field" name="tag" value="${esc(e.tag)}" placeholder="예: status" pattern="[a-z][a-z0-9_-]{0,30}" required></label>
+          </div>
+          <label>명령어 <small>선택. 예: !상태 → 채팅창에 「!상태 …」를 보내면 그 턴에만 이 블록 형식으로 답해요</small><input class="field" name="command" value="${esc(e.command)}" placeholder="!상태" maxlength="40"></label>
+          <label>형식 지시 <small>명령어가 들어왔을 때 모델에게 줄 설명. {arg}는 명령어 뒤 글자로 바뀌어요</small><textarea class="field" name="instruction" rows="4">${esc(e.instruction)}</textarea></label>
+          <label>예시 데이터 <small>미리보기에 쓰여요 (블록 안에 들어갈 글자)</small><textarea class="field" name="sample" rows="4">${esc(e.sample)}</textarea></label>
+          <label>JSX 코드 <small>function App() 을 만들어 주세요. 블록 안의 글자는 RAW, 카톡 템플릿의 parse·Avatar·Phone 같은 도우미도 쓸 수 있어요</small><textarea class="field" name="code" rows="14" spellcheck="false">${esc(e.code)}</textarea></label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn primary" type="submit">저장</button>
+            <button class="btn" type="button" id="compPreview">미리보기</button>
+            <button class="btn" type="button" id="compCancel">취소</button>
+          </div>
+          <div id="compPrev"></div>
+        </form>`;
+      const f = root.querySelector('#compForm');
+      const read = () => ({ ...e, ...Object.fromEntries(new FormData(f)) });
+      root.querySelector('#compCancel').onclick = () => { editing = null; draw(); };
+      root.querySelector('#compPreview').onclick = async () => { const v = read(); stopPreview?.(); stopPreview = await previewInto(root.querySelector('#compPrev'), { lang: v.tag || 'preview', code: v.code, sample: v.sample }); };
+      f.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const v = read();
+        if (v.command && !v.command.startsWith('!')) { toast('명령어는 !로 시작해야 해요.'); return; }
+        const next = v.id ? list.map((x) => (x.id === v.id ? v : x)) : [...list, v];
+        try { await save(next); editing = null; toast('저장했어요.'); draw(); } catch (err) { toast(err.message); }
+      };
+      return;
+    }
+    root.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0;font-size:16px;flex:1">UI 컴포넌트 <small class="muted" style="font-weight:400">JSX 러너</small></h2><button class="btn" id="compAdd">+ 컴포넌트 추가</button></div>
+      <div class="muted" style="font-size:13px;line-height:1.6">본문에 \`\`\`jsx 블록이 오면 그 자리에 React 화면이 그려져요. 기본으로 \`\`\`kakao · kakaopeek · boggle · bogglelog 템플릿과 채팅 명령어 <b>!카톡 이름 메시지</b>, <b>!훔쳐보기 카톡 이름</b>, <b>!검색 검색어</b>, <b>!슬쩍검색 이름</b>을 쓸 수 있어요. 아래 컴포넌트는 이 캐릭터의 카드에 함께 저장돼요.</div>
+      ${list.length ? list.map((x) => `<article class="mcard ${x.enabled ? '' : 'off'}"><div class="top"><b>${esc(x.name || x.tag)}</b>
+          <span class="range">\`\`\`${esc(x.tag)}</span>${x.command ? `<span class="muted" style="font-size:12px">${esc(x.command)}</span>` : ''}
+          <button class="switch" data-ctog="${esc(x.id)}" aria-pressed="${x.enabled}" aria-label="${esc(x.name || x.tag)} 사용"></button></div>
+        <div class="foot"><span>코드 ${x.code.length.toLocaleString()}자</span><button class="txt-btn" data-cedit="${esc(x.id)}">수정</button><button class="txt-btn gray" data-cdel="${esc(x.id)}">지우기</button></div></article>`).join('')
+      : '<div class="empty" style="padding:18px">아직 컴포넌트가 없어요.</div>'}`;
+  }
+
+  root.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    try {
+      if (b.id === 'compAdd') { editing = { ...COMP_BLANK }; draw(); }
+      else if (b.dataset.cedit) { editing = { ...list.find((x) => x.id === b.dataset.cedit) }; draw(); }
+      else if (b.dataset.ctog) { await save(list.map((x) => (x.id === b.dataset.ctog ? { ...x, enabled: !x.enabled } : x))); draw(); }
+      else if (b.dataset.cdel) { if (!confirm('이 컴포넌트를 지울까요?')) return; await save(list.filter((x) => x.id !== b.dataset.cdel)); draw(); }
+    } catch (err) { toast(err.message); }
+  });
+  draw();
 }
 
 // ---------- 대화 목록 ----------
@@ -207,9 +277,12 @@ async function viewSettings() {
 
 // ---------- 채팅 ----------
 async function viewChat(chatId) {
-  const data = await api(`/api/chats/${chatId}`);
+  const [data, settings] = await Promise.all([api(`/api/chats/${chatId}`), api('/api/settings')]);
   const { chat, character } = data;
   let messages = data.messages;
+  const runner = createRunner({ chatId, character, chatTitle: chat.title, userName: settings.user_name, getMessages: () => messages });
+  pageCleanup = () => runner.destroy();
+  const paintBody = (el, text) => renderInto(el, text, { isBlock: runner.isBlock, onBlock: runner.onBlock });
   let view = loadView(chatId);
   applyView(view);
   let viewerOpen = false;
@@ -263,8 +336,13 @@ async function viewChat(chatId) {
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
           <button class="icon-btn" data-act="rewind" data-id="${m.id}" aria-label="여기서부터 지우기">${ICON.trash}</button>
         </div>`;
-      return `<div class="turn ${cls}${isLast ? ' last' : ''}" id="m-${m.id}">${renderStory(m.content)}${tools}</div>`;
+      return `<div class="turn ${cls}${isLast ? ' last' : ''}" id="m-${m.id}"><div class="turn-body"></div>${tools}</div>`;
     }).join('');
+    for (const m of messages) {
+      const body = document.querySelector(`#m-${CSS.escape(m.id)} .turn-body`);
+      if (body) paintBody(body, m.content);
+    }
+    runner.changed();
   }
 
   async function refreshCache() {
@@ -292,13 +370,14 @@ async function viewChat(chatId) {
           if (ev === 'start') {
             const fresh = await api(`/api/chats/${chatId}`);
             messages = fresh.messages; drawMessages();
-            target = document.getElementById(`m-${d.id}`);
-            if (target) { target.classList.add('streaming'); target.innerHTML = renderStory(''); }
+            const turnEl = document.getElementById(`m-${d.id}`);
+            target = turnEl && turnEl.querySelector('.turn-body');
+            if (target) { turnEl.classList.add('streaming'); paintBody(target, ''); }
             if (view.autoScroll) toBottom();
           } else if (ev === 'delta') {
             text += d.t;
             const follow = view.autoScroll && atBottom();
-            if (target) target.innerHTML = renderStory(text);
+            if (target) paintBody(target, text);
             if (follow) toBottom();
           } else if (ev === 'done') {
             if (d.usage) {
@@ -446,6 +525,8 @@ async function viewChat(chatId) {
   drawMessages();
   toBottom();
   refreshCache();
+  // 캐릭터 컴포넌트를 다 불러오면, 그 블록들이 그려지도록 한 번 더 그린다.
+  runner.ready.then(() => { if (!busy && !editing) { const keep = atBottom(); drawMessages(); if (keep) toBottom(); } });
   if (!messages.length || messages[messages.length - 1].role === 'assistant') $input.focus({ preventScroll: true });
 }
 
@@ -731,6 +812,8 @@ async function viewPet(chatId) {
 
 // ---------- 길 찾기 ----------
 async function route() {
+  try { pageCleanup?.(); } catch { /* 무시 */ }
+  pageCleanup = null;
   $app.onclick = null; $app.onchange = null; $app.onsubmit = null;
   const h = location.hash.replace(/^#/, '') || '/';
   if (!h.startsWith('/chat/')) applyView(loadView(null));

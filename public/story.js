@@ -1,4 +1,5 @@
 // 소설형 본문 그리기: 줄마다 문단을 만들고 "대사"와 *묘사*에 색을 입힌다.
+// ```jsx / ```kakao 같은 코드 블록은 JSX 러너가 그릴 자리(.jsx-slot)로 바꾼다.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // 한 줄 안에서 "…", “…”, 「…」 는 대사(d), *…* 는 묘사(s)로 감싼다. 나머지는 일반 텍스트.
@@ -17,12 +18,79 @@ export function renderLine(line) {
   return out;
 }
 
+function renderText(text) {
+  const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  return lines.map((l) => (/^\*[^*]+\*$/.test(l) ? `<p class="s">${esc(l.slice(1, -1))}</p>` : `<p>${renderLine(l)}</p>`)).join('');
+}
+
+// 본문을 글 조각과 코드 블록 조각으로 나눈다. 아직 닫히지 않은 블록(스트리밍 중)도 블록으로 본다.
+export function parseSegments(text) {
+  const src = String(text || '').replace(/\r\n?/g, '\n');
+  const segs = [];
+  const re = /(^|\n)[ \t]*```[ \t]*([A-Za-z0-9_+-]*)[^\n]*\n/g;
+  let pos = 0;
+  let m;
+  while ((m = re.exec(src))) {
+    const start = m.index + m[1].length;
+    if (start > pos) segs.push({ type: 'text', text: src.slice(pos, start) });
+    const bodyStart = re.lastIndex;
+    const close = src.slice(bodyStart).search(/(^|\n)[ \t]*```[ \t]*(\n|$)/);
+    if (close < 0) {
+      segs.push({ type: 'code', lang: m[2].toLowerCase(), code: src.slice(bodyStart), closed: false });
+      pos = src.length;
+      break;
+    }
+    const bodyEnd = bodyStart + close + (src[bodyStart + close] === '\n' ? 1 : 0);
+    segs.push({ type: 'code', lang: m[2].toLowerCase(), code: src.slice(bodyStart, bodyEnd).replace(/\n$/, ''), closed: true });
+    const after = src.indexOf('```', bodyEnd);
+    pos = after + 3;
+    re.lastIndex = pos;
+  }
+  if (pos < src.length) segs.push({ type: 'text', text: src.slice(pos) });
+  return segs;
+}
+
+function codeHtml(seg) {
+  return `<pre class="code"><code>${esc(seg.code)}</code></pre>`;
+}
+
+// 문자열 HTML이 필요할 때 (JSX 블록은 그냥 코드로 보여 준다)
 export function renderStory(text) {
-  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim()).filter(Boolean);
-  if (!lines.length) return '<p>&nbsp;</p>';
-  return lines.map((l) => {
-    // 줄 전체가 *묘사* 하나뿐이면 문단 자체를 묘사로 칠한다.
-    const whole = /^\*[^*]+\*$/.test(l);
-    return whole ? `<p class="s">${esc(l.slice(1, -1))}</p>` : `<p>${renderLine(l)}</p>`;
-  }).join('');
+  const html = parseSegments(text).map((s) => (s.type === 'text' ? renderText(s.text) : codeHtml(s))).join('');
+  return html || '<p>&nbsp;</p>';
+}
+
+// el 안의 내용을 바꾸되, 이미 있는 JSX 자리(iframe)는 지우지 않고 그대로 둔다.
+// isBlock(lang): JSX 러너가 그릴 블록인지, onBlock(slot, seg): 자리 하나를 그리거나 갱신
+export function renderInto(el, text, { isBlock = () => false, onBlock = () => {} } = {}) {
+  const segs = parseSegments(text);
+  if (!segs.length) segs.push({ type: 'text', text: '' });
+  const kids = [...el.children].filter((c) => c.classList.contains('piece'));
+  // 조각 수나 종류가 달라진 곳부터 뒤를 새로 만든다.
+  let i = 0;
+  for (; i < segs.length; i++) {
+    const s = segs[i];
+    const kind = s.type === 'code' && isBlock(s.lang) ? `block:${s.lang}` : s.type;
+    let node = kids[i];
+    if (!node || node.dataset.kind !== kind) {
+      for (let k = i; k < kids.length; k++) kids[k].remove();
+      kids.length = i;
+      node = document.createElement('div');
+      node.className = 'piece';
+      node.dataset.kind = kind;
+      el.appendChild(node);
+      kids.push(node);
+      if (kind.startsWith('block:')) node.classList.add('jsx-slot');
+    }
+    if (kind === 'text') {
+      const html = renderText(s.text) || (segs.length === 1 ? '<p>&nbsp;</p>' : '');
+      if (node.__html !== html) { node.innerHTML = html; node.__html = html; }
+    } else if (kind === 'code') {
+      const html = codeHtml(s);
+      if (node.__html !== html) { node.innerHTML = html; node.__html = html; }
+    } else {
+      onBlock(node, s);
+    }
+  }
+  for (let k = i; k < kids.length; k++) kids[k].remove();
 }

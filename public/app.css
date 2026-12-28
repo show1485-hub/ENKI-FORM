@@ -83,9 +83,9 @@ textarea.field { font-weight: 400; height: auto; padding: 10px 14px; line-height
 .turn.c p { color: var(--cN); } .turn.c .d { color: var(--cD); } .turn.c .s { color: var(--cS); }
 .turn.u p { color: var(--uN); } .turn.u .d { color: var(--uD); } .turn.u .s { color: var(--uS); }
 .turn .s { font-style: normal; }
-.turn.streaming p:last-of-type::after { content: '▍'; color: var(--muted); animation: blink 1s steps(1) infinite; }
+.turn.streaming .piece:last-child p:last-of-type::after { content: '▍'; color: var(--muted); animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .turn.streaming p:last-of-type::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .turn.streaming .piece:last-child p:last-of-type::after { animation: none; } }
 .tools { display: none; align-items: center; gap: 2px; margin: 0 0 0 -10px; color: var(--muted); font-size: 12px; letter-spacing: 0; }
 .tools .icon-btn { width: 36px; height: 36px; }
 .turn.last .tools, .turn.open .tools { display: flex; margin-top: -2px; }
@@ -182,3 +182,10 @@ input[type="color"] { width: 36px; height: 36px; border: 1px solid var(--line); 
 .pet-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .pet-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .pet-form select { appearance: auto; }
+
+/* JSX 러너 */
+.jsx-slot { margin: 8px 0 calc(var(--gap) + 4px); letter-spacing: 0; text-align: left; }
+.jsx-frame { width: 100%; min-height: 40px; border: 0; display: block; background: transparent; color-scheme: normal; }
+.jsx-note { font-size: 12px; color: var(--muted); padding: 8px 0; }
+pre.code { margin: 6px 0 var(--gap); padding: 10px 12px; border-radius: 10px; background: var(--field); overflow-x: auto; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; letter-spacing: 0; }
+.comp-edit textarea.field { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
