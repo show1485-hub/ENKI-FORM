@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, now, newId, getSettings, saveSettings } from './db.js';
-import { parseCardFile, normalizeCard } from './cards.js';
+import { parseCardFile, normalizeCard, writeCardPng, toCardV2, isPng } from './cards.js';
 import { buildMessages, fillMacros } from './prompt.js';
 import { streamChat, cacheRatio } from './openrouter.js';
 import { authEnabled, loginRoute, logoutRoute, requireAuth } from './auth.js';
@@ -54,7 +54,7 @@ app.get('/api/characters', (req, res) => {
     FROM characters c ORDER BY COALESCE(last_chat_at, c.updated_at) DESC`).all();
   res.json(rows.map((r) => {
     const card = parse(r.card, {});
-    return { id: r.id, name: r.name, tags: card.tags || [], intro: (card.creator_notes || card.description || '').slice(0, 80), has_avatar: !!r.avatar_type, last_chat_id: r.last_chat_id, last_chat_at: r.last_chat_at };
+    return { id: r.id, name: r.name, tags: card.tags || [], intro: (card.tagline || card.creator_notes || card.description || '').slice(0, 80), tagline: card.tagline || '', has_avatar: !!r.avatar_type, last_chat_id: r.last_chat_id, last_chat_at: r.last_chat_at };
   }));
 });
 
@@ -101,6 +101,54 @@ app.put('/api/characters/:id', (req, res) => {
     db.prepare('UPDATE characters SET name = ?, card = ?, updated_at = ? WHERE id = ?').run(card.name, JSON.stringify(card), now(), c.id);
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// 프로필 이미지 올리기 (화면에서 PNG로 바꿔서 보낸다)
+app.put('/api/characters/:id/avatar', express.raw({ type: '*/*', limit: '10mb' }), (req, res) => {
+  const c = getChar(req.params.id);
+  if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
+  const buf = req.body;
+  if (!buf?.length || !isPng(buf)) return res.status(400).json({ error: 'PNG 이미지만 올릴 수 있어요.' });
+  db.prepare('UPDATE characters SET avatar = ?, avatar_type = ?, updated_at = ? WHERE id = ?').run(buf, 'image/png', now(), c.id);
+  res.json({ ok: true });
+});
+app.delete('/api/characters/:id/avatar', (req, res) => {
+  db.prepare('UPDATE characters SET avatar = NULL, avatar_type = NULL, updated_at = ? WHERE id = ?').run(now(), req.params.id);
+  res.json({ ok: true });
+});
+
+// 카드 내보내기: 연결된(전체 적용이 아닌) 로어북 하나를 카드 속 로어북으로 넣는다. 컴포넌트는 extensions 에 이미 있다.
+function cardFor(c) {
+  const books = db.prepare('SELECT b.id FROM character_lorebooks cl JOIN lorebooks b ON b.id = cl.book_id WHERE cl.character_id = ? ORDER BY b.created_at').all(c.id);
+  let book = null;
+  if (books.length) {
+    const entries = [];
+    for (const b of books) {
+      const ex = exportBook(b.id);
+      for (const e of Object.values(ex.entries)) entries.push({
+        keys: e.key, secondary_keys: e.keysecondary, comment: e.comment, content: e.content, constant: e.constant,
+        selective: e.selective, insertion_order: e.order, enabled: !e.disable, position: e.position === 0 ? 'before_char' : 'after_char',
+        extensions: { selectiveLogic: e.selectiveLogic, case_sensitive: e.caseSensitive, match_whole_words: e.matchWholeWords, enki_position: e.position === 0 ? 'front' : 'tail' }
+      });
+    }
+    book = { name: `${c.name}의 로어북`, entries };
+  }
+  return toCardV2(c.card, { book });
+}
+const fileName = (s) => encodeURIComponent(String(s).replace(/[\\/:*?"<>|]/g, '_'));
+app.get('/api/characters/:id/export.json', (req, res) => {
+  const c = getChar(req.params.id);
+  if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${fileName(c.name)}.json`);
+  res.json(cardFor(c));
+});
+app.get('/api/characters/:id/export.png', (req, res) => {
+  const c = getChar(req.params.id);
+  const r = c && db.prepare('SELECT avatar FROM characters WHERE id = ?').get(c.id);
+  if (!r?.avatar || !isPng(r.avatar)) return res.status(400).json({ error: 'PNG로 내보내려면 프로필 이미지가 있어야 해요. JSON으로 내보내 주세요.' });
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${fileName(c.name)}.png`);
+  res.end(writeCardPng(r.avatar, cardFor(c)));
 });
 
 app.get('/api/characters/:id/avatar', (req, res) => {

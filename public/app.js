@@ -1,5 +1,5 @@
 // ENKI-FORM 화면. 빌드 과정 없이 브라우저에서 그대로 돈다.
-import { renderInto } from './story.js';
+import { renderInto, renderStory } from './story.js';
 import { createRunner, previewInto } from './jsx/runner.js';
 import { VIEW_DEFAULT, PRESETS, loadView, saveView, applyView } from './view.js';
 
@@ -110,7 +110,8 @@ async function viewList() {
     const shown = filter === 'recent' ? chars.filter((c) => c.last_chat_id) : chars;
     $app.innerHTML = shell('chars', `<div class="page">
       <div class="page-head"><h1>캐릭터</h1>
-        <label class="btn primary" style="display:inline-flex;align-items:center;gap:6px">${ICON.plus}카드 가져오기<input id="importFile" type="file" accept=".png,.json,image/png,application/json" multiple class="sr"></label>
+        <label class="btn" style="display:inline-flex;align-items:center;gap:6px">카드 가져오기<input id="importFile" type="file" accept=".png,.json,image/png,application/json" multiple class="sr"></label>
+        <a class="btn primary" href="#/make/new" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">${ICON.plus}캐릭터 만들기</a>
       </div>
       ${recent ? `<section style="display:flex;flex-direction:column;gap:10px"><div class="muted" style="font-size:12px;letter-spacing:.06em">이어 읽기</div>
         <a class="continue" href="#/chat/${esc(recent.last_chat_id)}"><div class="thumb" ${avatarStyle(recent)}>${initial(recent)}</div>
@@ -121,8 +122,9 @@ async function viewList() {
       </div>
       ${shown.length ? `<div class="grid">${shown.map((c) => `<a class="card" href="#/char/${esc(c.id)}">
           <div class="thumb" ${avatarStyle(c)}>${initial(c)}</div><div class="name">${esc(c.name)}</div>
-          <div class="tags">${c.tags.length ? esc(c.tags.slice(0, 4).map((t) => '#' + t).join(' ')) : esc(c.intro)}</div></a>`).join('')}</div>`
-        : `<div class="empty">아직 캐릭터가 없어요.<br>실리태번·루미버스에서 쓰던 PNG 카드나 JSON 카드를 「카드 가져오기」로 넣어 주세요.</div>`}
+          ${c.tagline ? `<div class="tags" style="color:var(--ui)">${esc(c.tagline)}</div>` : ''}
+          <div class="tags">${c.tags.length ? esc(c.tags.slice(0, 4).map((t) => '#' + t).join(' ')) : c.tagline ? '' : esc(c.intro)}</div></a>`).join('')}</div>`
+        : `<div class="empty">아직 캐릭터가 없어요.<br>「캐릭터 만들기」로 새로 만들거나, 실리태번·루미버스에서 쓰던 PNG·JSON 카드를 「카드 가져오기」로 넣어 주세요.</div>`}
     </div>`);
     $app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; draw(); }));
     document.getElementById('importFile').onchange = async (e) => {
@@ -152,10 +154,13 @@ async function viewChar(id) {
       <div class="thumb" style="width:min(240px,100%);aspect-ratio:3/4;border-radius:18px;font-size:40px;${c.has_avatar ? `background-image:url('/api/characters/${esc(c.id)}/avatar')` : ''}">${initial(c)}</div>
       <div style="flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:14px">
         ${card.tags?.length ? `<div class="muted" style="font-size:13px">${esc(card.tags.map((t) => '#' + t).join(' '))}</div>` : ''}
-        <div style="font-size:15px;line-height:1.7;white-space:pre-wrap;max-height:320px;overflow:auto">${esc(card.creator_notes || card.description || '')}</div>
+        ${card.tagline ? `<div style="font-size:16px;font-weight:600">${esc(card.tagline)}</div>` : ''}
+        <div style="font-size:15px;line-height:1.7;white-space:pre-wrap;max-height:320px;overflow:auto">${esc(String(card.creator_notes || card.description || '').replace(/\{\{\s*char\s*\}\}/gi, card.name || '').replace(/\{\{\s*user\s*\}\}/gi, '나'))}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           ${chats[0] ? `<a class="btn primary" style="display:inline-flex;align-items:center;text-decoration:none" href="#/chat/${esc(chats[0].id)}">이어 읽기 · ${esc(chats[0].title)}</a>` : ''}
           <button class="btn ${chats[0] ? '' : 'primary'}" id="newChat">새 장 시작</button>
+          <a class="btn" href="#/make/${esc(c.id)}" style="display:inline-flex;align-items:center;text-decoration:none">수정</a>
+          <a class="btn" href="/api/characters/${esc(c.id)}/export.${c.has_avatar ? 'png' : 'json'}" download style="display:inline-flex;align-items:center;text-decoration:none">카드 내보내기</a>
           <button class="btn" id="delChar">캐릭터 지우기</button>
         </div>
       </div>
@@ -174,6 +179,203 @@ async function viewChar(id) {
   };
 }
 
+
+
+// ---------- 캐릭터 만들기 · 수정 ----------
+const MAKER_STEPS = [
+  ['profile', '프로필'],
+  ['persona', '캐릭터 설정'],
+  ['start', '시작 상황'],
+  ['examples', '대화 예시'],
+  ['extra', '고급']
+];
+const EMPTY_CARD = { name: '', tagline: '', tags: [], creator_notes: '', description: '', personality: '', scenario: '', user_role: '', first_mes: '', alternate_greetings: [], mes_example: '', system_prompt: '', post_history_instructions: '', creator: '' };
+const estTok = (t) => Math.ceil(String(t || '').length / 1.6);
+
+// 고른 이미지를 최대 1024px PNG로 바꾼다 (카드로 내보낼 때 PNG가 필요해서)
+async function toPng(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  return { blob, url: URL.createObjectURL(blob) };
+}
+
+async function viewMaker(charId) {
+  const isNew = charId === 'new';
+  const DRAFT = 'enki.draft.new';
+  let card, hasAvatar = false;
+  if (isNew) {
+    let d = null; try { d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); } catch { /* 무시 */ }
+    card = { ...EMPTY_CARD, ...(d || {}) };
+  } else {
+    const c = await api(`/api/characters/${charId}`);
+    card = { ...EMPTY_CARD, ...c.card };
+    hasAvatar = c.has_avatar;
+  }
+  const settings = await api('/api/settings');
+  let step = 'profile';
+  let avatar = null; // { blob, url } 새로 고른 이미지
+  let dirty = false;
+  let greetIdx = 0; // 미리보기로 볼 시작 상황
+  const greetings = () => [card.first_mes, ...(card.alternate_greetings || [])];
+  const setGreetings = (arr) => { card.first_mes = arr[0] || ''; card.alternate_greetings = arr.slice(1); };
+  const avatarUrl = () => (avatar ? avatar.url : hasAvatar ? `/api/characters/${charId}/avatar?t=${Date.now() % 1e6}` : '');
+  const doneOf = {
+    profile: () => !!card.name.trim() && !!card.tagline.trim(),
+    persona: () => card.description.trim().length >= 20,
+    start: () => !!card.first_mes.trim(),
+    examples: () => !!card.mes_example.trim(),
+    extra: () => !!(card.system_prompt || card.post_history_instructions)
+  };
+  const saveDraft = () => { if (isNew) try { localStorage.setItem(DRAFT, JSON.stringify(card)); } catch { /* 무시 */ } };
+  const field = (key, label, { sub = '', rows = 0, req = false, ph = '', max = 0 } = {}) => `<label class="mk-field"><span class="lbl">${label}${req ? ' <span class="req">*</span>' : ''}</span>${sub ? `<small>${sub}</small>` : ''}
+    ${rows ? `<textarea class="field" data-k="${key}" rows="${rows}" placeholder="${esc(ph)}" ${max ? `maxlength="${max}"` : ''}>${esc(card[key])}</textarea>` : `<input class="field" data-k="${key}" value="${esc(card[key])}" placeholder="${esc(ph)}" ${max ? `maxlength="${max}"` : ''}>`}
+    ${rows ? `<span class="mk-count" data-count="${key}">${card[key].length.toLocaleString()}자 · 약 ${estTok(card[key]).toLocaleString()}토큰</span>` : ''}</label>`;
+
+  function stepBody() {
+    if (step === 'profile') return `<div class="mk-card"><h2>프로필</h2><p class="hint">캐릭터 목록과 프로필에 보이는 정보예요.</p>
+      <div class="mk-photo"><button class="thumb" id="mkPhoto" type="button" aria-label="프로필 이미지 고르기" style="${avatarUrl() ? `background-image:url('${avatarUrl()}')` : ''}">${avatarUrl() ? '' : '+'}</button>
+        <div style="display:flex;flex-direction:column;gap:8px"><span class="muted" style="font-size:12px;line-height:1.5">세로 3:4 이미지가 가장 잘 어울려요.<br>PNG로 바뀌어 저장돼요 (카드 내보내기용).</span>
+          <div style="display:flex;gap:6px"><button class="btn" type="button" id="mkPick">이미지 고르기</button>${avatarUrl() ? '<button class="btn" type="button" id="mkNoPhoto">빼기</button>' : ''}</div></div>
+        <input type="file" id="mkFile" accept="image/*" class="sr"></div>
+      ${field('name', '이름', { req: true, ph: '예: 제르델', max: 60 })}
+      ${field('tagline', '한 줄 소개', { req: true, ph: '예: 동굴에 사는 츤데레 드래곤', max: 120 })}
+      <div class="mk-field"><span class="lbl">태그</span><small>Enter나 쉼표로 추가해요</small><div class="mk-tags" id="mkTags">${card.tags.map((t, i) => `<span>#${esc(t)}<button type="button" data-untag="${i}" aria-label="${esc(t)} 태그 빼기">×</button></span>`).join('')}<input id="mkTagIn" placeholder="${card.tags.length ? '' : '드래곤, 츤데레'}" aria-label="태그 입력"></div></div>
+      ${field('creator_notes', '소개글', { sub: '프로필에 보이는 긴 소개예요. 모델에게는 보내지 않아요', rows: 5, ph: '이 캐릭터와 어떤 이야기를 할 수 있는지 소개해 주세요' })}
+      ${field('creator', '제작자', { ph: '내 닉네임', max: 60 })}</div>`;
+    if (step === 'persona') return `<div class="mk-card"><h2>캐릭터 설정</h2><p class="hint">모델이 캐릭터를 연기할 때 매번 읽는 핵심 설정이에요. 성격 형용사보다 <b>상황에 따라 어떻게 행동하는지</b>, 원하는 것, 관계가 바뀌는 계기를 적으면 더 살아 있어요.</p>
+      ${field('description', '캐릭터 설정', { req: true, rows: 14, sub: '외모·배경·말투·행동 방식·욕망·비밀 등', ph: '{{char}}는 북쪽 설산 동굴에 사는 드래곤이다.\n말투: 퉁명스럽고 반말. 부끄러우면 꼬리로 바닥을 친다.\n…' })}
+      ${field('personality', '성격 요약', { rows: 3, sub: '선택. 짧게', ph: '츤데레, 외로움을 숨김, 사과를 좋아함' })}</div>`;
+    if (step === 'start') {
+      const gs = greetings();
+      return `<div class="mk-card"><h2>시작 상황</h2><p class="hint">이야기가 어디서 시작하는지, 그리고 내가 어떤 역할인지 정해요. 첫 메시지는 설명만 하지 말고, 내가 바로 첫 행동을 할 수 있는 장면으로 끝내 주세요.</p>
+        ${field('scenario', '세계관·상황', { rows: 5, ph: '눈보라가 치는 겨울, 길을 잃은 {{user}}가 동굴로 피신해 들어온다.' })}
+        ${field('user_role', '유저 역할', { rows: 3, sub: `{{user}}(지금 이름: ${esc(settings.user_name || '나')})가 이 이야기에서 맡는 역할`, ph: '마을에서 온 약초꾼. 드래곤을 처음 본다.' })}
+        <div class="mk-field"><span class="lbl">시작 메시지 <span class="req">*</span></span><small>여러 개 만들면 새 장을 시작할 때 넘겨 가며 고를 수 있어요</small></div>
+        ${gs.map((g, i) => `<div class="mk-greet"><div class="top"><b>${i === 0 ? '대표 시작' : `시작 ${i + 1}`}</b>
+            <button class="txt-btn gray" type="button" data-gview="${i}">미리보기</button>
+            ${i > 0 ? `<button class="txt-btn gray" type="button" data-gmain="${i}">대표로</button><button class="txt-btn gray" type="button" data-gdel="${i}">지우기</button>` : ''}</div>
+          <label><span class="sr">${i === 0 ? '대표 시작' : `시작 ${i + 1}`} 메시지</span><textarea class="field" data-greet="${i}" rows="7" placeholder="*눈보라 속, 동굴 깊은 곳에서 금빛 눈이 번뜩였다.*\n&quot;...누구냐.&quot;">${esc(g)}</textarea></label></div>`).join('')}
+        <button class="btn" type="button" id="mkAddGreet" style="align-self:flex-start">+ 시작 상황 추가</button></div>`;
+    }
+    if (step === 'examples') return `<div class="mk-card"><h2>대화 예시</h2><p class="hint">캐릭터의 말투와 문체를 보여 주는 짧은 예시예요. 장면마다 &lt;START&gt;로 나누고, {{user}}: / {{char}}: 로 시작하면 돼요.</p>
+      ${field('mes_example', '대화 예시', { rows: 14, ph: '<START>\n{{user}}: 사과 가져왔어.\n{{char}}: *귀 끝이 붉어진다.* "...누가 달래?"' })}
+      <button class="btn" type="button" id="mkExStart" style="align-self:flex-start">+ 새 장면(&lt;START&gt;) 넣기</button></div>`;
+    return `<div class="mk-card"><h2>고급</h2><p class="hint">비워 두면 설정 화면의 기본값을 써요. 시간·랜덤 값처럼 매번 바뀌는 글자는 넣지 마세요. 캐시가 깨져요.</p>
+      ${field('system_prompt', '시스템 프롬프트', { rows: 6, sub: '이 캐릭터 전용', ph: settings.system_prompt })}
+      ${field('post_history_instructions', '기록 뒤 지침', { rows: 4, sub: '매 답변 직전에 붙는 짧은 지시 (마지막 내 메시지 쪽에 들어가요)', ph: '답변은 3~5문단. {{user}}의 행동은 쓰지 않는다.' })}
+      <div class="mk-field"><span class="lbl">로어북·JSX 컴포넌트</span><small>${isNew ? '저장한 뒤 캐릭터 페이지에서 연결할 수 있어요' : '캐릭터 페이지와 「컴포넌트」 메뉴에서 관리해요'}</small>
+        ${isNew ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#/char/${esc(charId)}" style="display:inline-flex;align-items:center;text-decoration:none">로어북 연결</a><a class="btn" href="#/components/${esc(charId)}" style="display:inline-flex;align-items:center;text-decoration:none">JSX 컴포넌트</a></div>`}</div></div>`;
+  }
+
+  function preview() {
+    const m = { char: card.name || '캐릭터', user: settings.user_name || '나' };
+    const fill = (t) => String(t || '').replace(/\{\{\s*char\s*\}\}/gi, m.char).replace(/\{\{\s*user\s*\}\}/gi, m.user);
+    const gs = greetings(); const gi = Math.min(greetIdx, gs.length - 1);
+    const total = estTok([card.description, card.personality, card.scenario, card.user_role, card.mes_example, card.system_prompt || settings.system_prompt].join('\n'));
+    return `<div class="pcard"><div class="thumb" style="${avatarUrl() ? `background-image:url('${avatarUrl()}')` : ''}">${avatarUrl() ? '' : esc((card.name || '?').slice(0, 1))}</div>
+        <b style="font-size:16px;margin-top:4px">${esc(card.name || '이름')}</b><span class="muted" style="font-size:13px">${esc(card.tagline || '한 줄 소개')}</span>
+        <span class="muted" style="font-size:12px">${esc(card.tags.map((t) => '#' + t).join(' '))}</span></div>
+      <div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><b>${gi === 0 ? '대표 시작' : `시작 ${gi + 1}`} 미리보기</b>${gs.length > 1 ? `<span class="muted">${gi + 1} / ${gs.length}</span>` : ''}</div>
+        <div class="first">${gs[gi]?.trim() ? renderStory(fill(gs[gi])) : '<p class="muted">시작 메시지를 쓰면 여기에 소설처럼 보여요.</p>'}</div></div>
+      <div class="muted" style="font-size:12px;line-height:1.6">매번 보내는 고정 설정 약 ${total.toLocaleString()}토큰. 이 부분은 매 턴 같아서 캐시에 들어가요.</div>`;
+  }
+
+  function draw() {
+    const idx = MAKER_STEPS.findIndex(([k]) => k === step);
+    $app.innerHTML = shell('chars', `<div class="page" style="max-width:1280px">
+      <div class="page-head"><a class="icon-btn" href="${isNew ? '#/' : `#/char/${esc(charId)}`}" aria-label="뒤로">${ICON.back}</a>
+        <h1>${isNew ? '캐릭터 만들기' : `${esc(card.name || '캐릭터')} 수정`}</h1>
+        <button class="btn primary" id="mkSave">${isNew ? '만들기' : '저장'}</button></div>
+      <div class="maker">
+        <nav class="steps" aria-label="제작 단계">${MAKER_STEPS.map(([k, l], i) => `<button type="button" data-step="${k}" ${k === step ? 'aria-current="step"' : ''} class="${doneOf[k]() ? 'done' : ''}"><span class="num">${doneOf[k]() ? '✓' : i + 1}</span>${l}</button>`).join('')}</nav>
+        <div style="display:flex;flex-direction:column;gap:14px">${stepBody()}
+          <div class="mk-nav">${idx > 0 ? `<button class="btn" type="button" data-step="${MAKER_STEPS[idx - 1][0]}">← ${MAKER_STEPS[idx - 1][1]}</button>` : '<span></span>'}
+            ${idx < MAKER_STEPS.length - 1 ? `<button class="btn" type="button" data-step="${MAKER_STEPS[idx + 1][0]}">${MAKER_STEPS[idx + 1][1]} →</button>` : `<button class="btn primary" type="button" id="mkSave2">${isNew ? '만들기' : '저장'}</button>`}</div>
+        </div>
+        <aside class="mk-preview" id="mkPrev" aria-label="미리보기">${preview()}</aside>
+      </div></div>`);
+  }
+  const refreshPreview = () => { const p = document.getElementById('mkPrev'); if (p) p.innerHTML = preview(); document.querySelectorAll('.steps [data-step]').forEach((b) => { const ok = doneOf[b.dataset.step](); b.classList.toggle('done', ok); b.querySelector('.num').textContent = ok ? '✓' : MAKER_STEPS.findIndex(([k]) => k === b.dataset.step) + 1; }); };
+
+  async function save() {
+    if (!card.name.trim()) { step = 'profile'; draw(); toast('이름을 적어 주세요.'); return; }
+    const body = { ...card, tags: card.tags };
+    try {
+      let id = charId;
+      if (isNew) id = (await api('/api/characters', { method: 'POST', body })).id;
+      else await api(`/api/characters/${charId}`, { method: 'PUT', body });
+      if (avatar) await api(`/api/characters/${id}/avatar`, { method: 'PUT', body: avatar.blob, headers: { 'Content-Type': 'image/png' } });
+      else if (!isNew && !hasAvatar && card.__removeAvatar) await api(`/api/characters/${id}/avatar`, { method: 'DELETE' });
+      dirty = false;
+      if (isNew) try { localStorage.removeItem(DRAFT); } catch { /* 무시 */ }
+      toast(isNew ? `${card.name}을(를) 만들었어요.` : '저장했어요.');
+      location.hash = `#/char/${id}`;
+    } catch (err) { toast(err.message); }
+  }
+
+  // 태그 칸만 다시 그린다 (입력칸은 그대로 두어 포커스·blur 이벤트가 꼬이지 않게)
+  const drawTags = () => {
+    const box = document.getElementById('mkTags'); if (!box) return;
+    box.querySelectorAll('span').forEach((x) => x.remove());
+    const input = document.getElementById('mkTagIn');
+    for (const [i, t] of card.tags.entries()) {
+      const sp = document.createElement('span');
+      sp.innerHTML = `#${esc(t)}<button type="button" data-untag="${i}" aria-label="${esc(t)} 태그 빼기">×</button>`;
+      box.insertBefore(sp, input);
+    }
+    input.placeholder = card.tags.length ? '' : '드래곤, 츤데레';
+    refreshPreview();
+  };
+  const addTag = (raw) => {
+    const t = raw.split(',').map((x) => x.trim().replace(/^#/, '')).filter(Boolean);
+    const input = document.getElementById('mkTagIn'); if (input) input.value = '';
+    if (!t.length) return;
+    card.tags = [...new Set([...card.tags, ...t])].slice(0, 30); dirty = true; saveDraft();
+    drawTags();
+  };
+
+  $app.oninput = (e) => {
+    const t = e.target;
+    if (t.dataset.k) {
+      card[t.dataset.k] = t.value; dirty = true; saveDraft();
+      const c = document.querySelector(`[data-count="${t.dataset.k}"]`); if (c) c.textContent = `${t.value.length.toLocaleString()}자 · 약 ${estTok(t.value).toLocaleString()}토큰`;
+      refreshPreview();
+    } else if (t.dataset.greet) {
+      const gs = greetings(); gs[Number(t.dataset.greet)] = t.value; setGreetings(gs); greetIdx = Number(t.dataset.greet); dirty = true; saveDraft(); refreshPreview();
+    }
+  };
+  $app.onkeydown = (e) => {
+    if (e.target.id === 'mkTagIn' && (e.key === 'Enter' || e.key === ',') && !e.isComposing) { e.preventDefault(); addTag(e.target.value); }
+    if (e.target.id === 'mkTagIn' && e.key === 'Backspace' && !e.target.value && card.tags.length) { card.tags = card.tags.slice(0, -1); dirty = true; saveDraft(); drawTags(); }
+  };
+  $app.onchange = async (e) => {
+    if (e.target.id === 'mkTagIn' && e.target.value.trim()) addTag(e.target.value);
+    if (e.target.id === 'mkFile' && e.target.files[0]) {
+      try { avatar = await toPng(e.target.files[0]); dirty = true; draw(); } catch { toast('이미지를 읽지 못했어요.'); }
+    }
+  };
+  $app.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.step) { step = b.dataset.step; draw(); window.scrollTo({ top: 0 }); return; }
+    if (b.id === 'mkSave' || b.id === 'mkSave2') { await save(); return; }
+    if (b.id === 'mkPhoto' || b.id === 'mkPick') { document.getElementById('mkFile').click(); return; }
+    if (b.id === 'mkNoPhoto') { avatar = null; if (hasAvatar) { hasAvatar = false; card.__removeAvatar = true; } dirty = true; draw(); return; }
+    if (b.dataset.untag) { card.tags.splice(Number(b.dataset.untag), 1); dirty = true; saveDraft(); drawTags(); return; }
+    if (b.id === 'mkAddGreet') { const gs = greetings(); gs.push(''); setGreetings(gs); greetIdx = gs.length - 1; draw(); document.querySelector(`[data-greet="${gs.length - 1}"]`)?.focus(); return; }
+    if (b.dataset.gview) { greetIdx = Number(b.dataset.gview); refreshPreview(); return; }
+    if (b.dataset.gmain) { const gs = greetings(); const i = Number(b.dataset.gmain); const [g] = gs.splice(i, 1); gs.unshift(g); setGreetings(gs); greetIdx = 0; dirty = true; saveDraft(); draw(); return; }
+    if (b.dataset.gdel) { if (!confirm('이 시작 상황을 지울까요?')) return; const gs = greetings(); gs.splice(Number(b.dataset.gdel), 1); setGreetings(gs); greetIdx = 0; dirty = true; saveDraft(); draw(); return; }
+    if (b.id === 'mkExStart') { const ta = document.querySelector('[data-k="mes_example"]'); card.mes_example = `${card.mes_example.trim() ? card.mes_example.trimEnd() + '\n' : ''}<START>\n{{user}}: \n{{char}}: `; dirty = true; saveDraft(); draw(); const n = document.querySelector('[data-k="mes_example"]'); n?.focus(); n?.setSelectionRange(n.value.length, n.value.length); void ta; }
+  };
+  const warn = (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
+  window.addEventListener('beforeunload', warn);
+  pageCleanup = () => { window.removeEventListener('beforeunload', warn); if (avatar) URL.revokeObjectURL(avatar.url); $app.onkeydown = null; };
+  draw();
+}
 
 // ---------- JSX 컴포넌트 (제작 · 관리 · 실행) ----------
 const STARTERS = [
@@ -1044,12 +1246,13 @@ async function viewPet(chatId) {
 async function route() {
   try { pageCleanup?.(); } catch { /* 무시 */ }
   pageCleanup = null;
-  $app.onclick = null; $app.onchange = null; $app.onsubmit = null; $app.oninput = null;
+  $app.onclick = null; $app.onchange = null; $app.onsubmit = null; $app.oninput = null; $app.onkeydown = null;
   const h = location.hash.replace(/^#/, '') || '/';
   if (!h.startsWith('/chat/')) applyView(loadView(null));
   try {
     await api('/api/me');
     if (h.startsWith('/chat/')) await viewChat(decodeURIComponent(h.slice(6)));
+    else if (h.startsWith('/make/')) await viewMaker(decodeURIComponent(h.slice(6)));
     else if (h.startsWith('/char/')) await viewChar(decodeURIComponent(h.slice(6)));
     else if (h === '/chats') await viewChats();
     else if (h === '/memory') { const chats = await api('/api/chats'); if (chats[0]) location.replace(`#/memory/${chats[0].id}`); else $app.innerHTML = shell('memory', '<div class="page"><div class="page-head"><h1>기억</h1></div><div class="empty">대화를 시작하면 여기에 기억이 쌓여요.</div></div>'); }

@@ -76,6 +76,10 @@ export function normalizeCard(raw) {
     system_prompt: str(d.system_prompt),
     post_history_instructions: str(d.post_history_instructions),
     creator_notes: str(d.creator_notes || raw.creatorcomment),
+    creator: str(d.creator),
+    character_version: str(d.character_version),
+    tagline: str(d.tagline || d.extensions?.enki?.tagline).slice(0, 120), // 한 줄 소개 (ENKI-FORM 확장)
+    user_role: str(d.user_role || d.extensions?.enki?.user_role),         // 유저 역할 (ENKI-FORM 확장)
     alternate_greetings: Array.isArray(d.alternate_greetings) ? d.alternate_greetings.map(str).filter(Boolean) : [],
     tags: Array.isArray(d.tags) ? d.tags.map(str).filter(Boolean).slice(0, 30) : [],
     // 확장 데이터는 그대로 보관한다 (JSX 러너 컴포넌트 jsx_runner_lv 등). 너무 크면 버린다.
@@ -101,4 +105,54 @@ export function parseCardFile(buf) {
   let json;
   try { json = JSON.parse(buf.toString('utf8')); } catch { throw new Error('PNG 카드나 JSON 카드만 가져올 수 있어요.'); }
   return { card: normalizeCard(json), avatar: null, avatarType: null, book: bookOf(json) };
+}
+
+// ---------- 내보내기 ----------
+function crc32(buf) {
+  let crc = 0xffffffff;
+  for (const b of buf) { let c = (crc ^ b) & 0xff; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crc = (crc >>> 8) ^ c; }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function chunk(type, data) {
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+  const td = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
+  return Buffer.concat([len, td, crc]);
+}
+
+// PNG의 기존 카드 정보(chara/ccv3)를 지우고 새 카드를 넣는다.
+export function writeCardPng(png, cardJson) {
+  if (!isPng(png)) throw new Error('PNG 이미지가 아니에요.');
+  const parts = [png.subarray(0, 8)];
+  let pos = 8;
+  while (pos + 8 <= png.length) {
+    const len = png.readUInt32BE(pos);
+    const type = png.toString('latin1', pos + 4, pos + 8);
+    const end = pos + 12 + len;
+    const data = png.subarray(pos + 8, pos + 8 + len);
+    const key = type === 'tEXt' || type === 'iTXt' || type === 'zTXt' ? data.toString('latin1', 0, Math.max(0, data.indexOf(0))) : '';
+    if (type === 'IEND') {
+      parts.push(chunk('tEXt', Buffer.concat([Buffer.from('chara\0', 'latin1'), Buffer.from(Buffer.from(JSON.stringify(cardJson)).toString('base64'), 'latin1')])));
+      parts.push(png.subarray(pos, end));
+      break;
+    }
+    if (!(key === 'chara' || key === 'ccv3')) parts.push(png.subarray(pos, end));
+    pos = end;
+  }
+  return Buffer.concat(parts);
+}
+
+// 실리태번·루미버스와 호환되는 V2 카드
+export function toCardV2(card, { book = null, creatorNotesFallback = '' } = {}) {
+  const ext = { ...(card.extensions || {}) };
+  ext.enki = { ...(ext.enki || {}), tagline: card.tagline || '', user_role: card.user_role || '' };
+  const data = {
+    name: card.name, description: card.description || '', personality: card.personality || '', scenario: card.scenario || '',
+    first_mes: card.first_mes || '', mes_example: card.mes_example || '', creator_notes: card.creator_notes || creatorNotesFallback,
+    system_prompt: card.system_prompt || '', post_history_instructions: card.post_history_instructions || '',
+    alternate_greetings: card.alternate_greetings || [], tags: card.tags || [], creator: card.creator || '',
+    character_version: card.character_version || '', extensions: ext
+  };
+  if (book) data.character_book = book;
+  return { spec: 'chara_card_v2', spec_version: '2.0', data };
 }

@@ -40,3 +40,15 @@ test('V1 JSON 카드를 읽는다', () => {
 test('카드가 아니면 알아듣기 쉬운 오류를 낸다', () => {
   assert.throws(() => parseCardFile(Buffer.from('hello')), /PNG 카드나 JSON 카드/);
 });
+
+test('내보낸 PNG 카드를 다시 읽으면 같은 내용이다', async () => {
+  const { writeCardPng, toCardV2 } = await import('../server/cards.js');
+  const png = makePng({ spec: 'chara_card_v2', data: { name: '옛 이름' } });
+  const card = { name: '제르델', description: '드래곤', tagline: '츤데레 용', user_role: '길 잃은 여행자', tags: ['드래곤'], extensions: { jsx_runner_lv: { components: [] } } };
+  const out = writeCardPng(png, toCardV2(card, { book: { entries: [{ keys: ['동굴'], content: 'C' }] } }));
+  const back = parseCardFile(out);
+  assert.equal(back.card.name, '제르델');
+  assert.equal(back.card.tagline, '츤데레 용');
+  assert.equal(back.card.user_role, '길 잃은 여행자');
+  assert.equal(back.book.entries.length, 1);
+});

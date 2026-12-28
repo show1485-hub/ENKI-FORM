@@ -25,6 +25,7 @@ export function buildSystemBlock({ settings, card, loreFront = '' }) {
   if (card.personality) charLines.push(`성격: ${fillMacros(card.personality, m)}`);
   if (card.scenario) charLines.push(`상황: ${fillMacros(card.scenario, m)}`);
   if (charLines.length) parts.push(`# ${card.name}\n${charLines.join('\n\n')}`);
+  if (card.user_role) parts.push(`# ${m.user}의 역할\n${fillMacros(card.user_role, m)}`);
   if (loreFront) parts.push(`# 세계관\n${fillMacros(loreFront, m)}`); // 항상 켜진 앞쪽 로어북 (매 턴 같음)
   if (settings.user_persona) parts.push(`# ${m.user}\n${fillMacros(settings.user_persona, m)}`);
   if (card.mes_example) parts.push(`# 대화 예시\n${fillMacros(card.mes_example, m).replace(/<START>/gi, '---')}`);

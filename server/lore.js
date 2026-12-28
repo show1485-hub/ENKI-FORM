@@ -102,7 +102,7 @@ export function fromExternal(e) {
   const ext = e.extensions || {};
   const pos = e.position;
   // ST 숫자 위치 0 = 캐릭터 정보 앞, 1 = 뒤 / 카드 before_char·after_char → 둘 다 "앞쪽"에 가까운 자리
-  const front = pos === 0 || pos === 1 || pos === 'before_char' || pos === 'after_char';
+  const front = ext.enki_position ? ext.enki_position === 'front' : (pos === 0 || pos === 1 || pos === 'before_char' || pos === 'after_char');
   return {
     title: e.comment || e.name || '',
     keys: e.key || e.keys || [],
