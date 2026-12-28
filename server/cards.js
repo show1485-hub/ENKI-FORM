@@ -1,0 +1,87 @@
+// 캐릭터 카드 읽기: 실리태번/루미버스식 PNG(tEXt 'chara' 또는 'ccv3') 와 JSON(V1/V2/V3)을 받는다.
+import zlib from 'node:zlib';
+
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+export function isPng(buf) {
+  return buf.length > 8 && buf.subarray(0, 8).equals(PNG_SIG);
+}
+
+// PNG 안의 텍스트 청크(tEXt, zTXt, iTXt)를 { keyword: text } 로 꺼낸다.
+export function readPngText(buf) {
+  const out = {};
+  let pos = 8;
+  while (pos + 8 <= buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString('latin1', pos + 4, pos + 8);
+    const start = pos + 8;
+    const end = start + len;
+    if (end > buf.length) break;
+    const data = buf.subarray(start, end);
+    if (type === 'tEXt') {
+      const z = data.indexOf(0);
+      if (z > 0) out[data.toString('latin1', 0, z)] = data.toString('latin1', z + 1);
+    } else if (type === 'zTXt') {
+      const z = data.indexOf(0);
+      if (z > 0) {
+        try { out[data.toString('latin1', 0, z)] = zlib.inflateSync(data.subarray(z + 2)).toString('latin1'); } catch { /* 깨진 청크는 건너뜀 */ }
+      }
+    } else if (type === 'iTXt') {
+      const z = data.indexOf(0);
+      if (z > 0) {
+        const key = data.toString('latin1', 0, z);
+        const compressed = data[z + 1] === 1;
+        let p = z + 3;
+        p = data.indexOf(0, p) + 1; // language tag
+        p = data.indexOf(0, p) + 1; // translated keyword
+        const raw = data.subarray(p);
+        try { out[key] = compressed ? zlib.inflateSync(raw).toString('utf8') : raw.toString('utf8'); } catch { /* 건너뜀 */ }
+      }
+    } else if (type === 'IEND') {
+      break;
+    }
+    pos = end + 4; // CRC
+  }
+  return out;
+}
+
+function decodeB64Json(s) {
+  const txt = Buffer.from(s.trim(), 'base64').toString('utf8');
+  return JSON.parse(txt);
+}
+
+const str = (v) => (typeof v === 'string' ? v : v == null ? '' : String(v));
+
+// 어떤 버전이 와도 같은 모양으로 맞춘다.
+export function normalizeCard(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('카드 내용이 비어 있어요.');
+  const d = raw.data && typeof raw.data === 'object' ? raw.data : raw; // V2/V3는 data 안에, V1은 바로
+  const name = str(d.name || raw.name || raw.char_name).trim();
+  if (!name) throw new Error('카드에서 캐릭터 이름을 찾지 못했어요.');
+  return {
+    name,
+    description: str(d.description || raw.description || raw.char_persona),
+    personality: str(d.personality || raw.personality),
+    scenario: str(d.scenario || raw.scenario || raw.world_scenario),
+    first_mes: str(d.first_mes || raw.first_mes || raw.char_greeting),
+    mes_example: str(d.mes_example || raw.mes_example || raw.example_dialogue),
+    system_prompt: str(d.system_prompt),
+    post_history_instructions: str(d.post_history_instructions),
+    creator_notes: str(d.creator_notes || raw.creatorcomment),
+    alternate_greetings: Array.isArray(d.alternate_greetings) ? d.alternate_greetings.map(str).filter(Boolean) : [],
+    tags: Array.isArray(d.tags) ? d.tags.map(str).filter(Boolean).slice(0, 30) : []
+  };
+}
+
+// 업로드된 파일 하나를 { card, avatar, avatarType } 로 바꾼다.
+export function parseCardFile(buf) {
+  if (isPng(buf)) {
+    const text = readPngText(buf);
+    const payload = text.ccv3 || text.chara;
+    if (!payload) throw new Error('이 PNG에는 캐릭터 카드 정보가 없어요.');
+    return { card: normalizeCard(decodeB64Json(payload)), avatar: buf, avatarType: 'image/png' };
+  }
+  let json;
+  try { json = JSON.parse(buf.toString('utf8')); } catch { throw new Error('PNG 카드나 JSON 카드만 가져올 수 있어요.'); }
+  return { card: normalizeCard(json), avatar: null, avatarType: null };
+}
