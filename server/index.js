@@ -6,6 +6,7 @@ import { parseCardFile, normalizeCard } from './cards.js';
 import { buildMessages, fillMacros } from './prompt.js';
 import { streamChat, cacheRatio } from './openrouter.js';
 import { authEnabled, loginRoute, logoutRoute, requireAuth } from './auth.js';
+import { catchUp, memoryTail, memoryOverview, pruneMemories, redoMemory, turnsInPrefix } from './memory.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -159,6 +160,7 @@ app.delete('/api/messages/:id', (req, res) => {
   const r = db.prepare('SELECT chat_id, seq FROM messages WHERE id = ?').get(req.params.id);
   if (!r) return res.status(404).json({ error: '메시지가 없어요.' });
   db.prepare('DELETE FROM messages WHERE chat_id = ? AND seq >= ?').run(r.chat_id, r.seq);
+  pruneMemories(r.chat_id); // 없어진 턴의 기억도 정리
   res.json({ ok: true });
 });
 
@@ -169,6 +171,76 @@ app.get('/api/chats/:id/stats', (req, res) => {
   const prompt = us.reduce((a, u) => a + (u.prompt_tokens || 0), 0);
   const cached = us.reduce((a, u) => a + (u.prompt_tokens_details?.cached_tokens || 0), 0);
   res.json({ turns: us.length, prompt_tokens: prompt, cached_tokens: cached, ratio: prompt ? cached / prompt : 0, last: us[0] || null });
+});
+
+// ---------- 기억 ----------
+app.get('/api/chats/:id/memory', (req, res) => {
+  if (!db.prepare('SELECT 1 FROM chats WHERE id = ?').get(req.params.id)) return res.status(404).json({ error: '채팅이 없어요.' });
+  res.json(memoryOverview(req.params.id));
+});
+
+// 밀린 기억을 지금 만든다 (끝날 때까지 기다린다)
+app.post('/api/chats/:id/memory/run', async (req, res) => {
+  try {
+    const made = await catchUp(req.params.id, API_KEY);
+    res.json({ made, ...memoryOverview(req.params.id) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.patch('/api/memories/:id', (req, res) => {
+  const text = String(req.body?.text ?? '').trim();
+  if (!text) return res.status(400).json({ error: '내용이 비었어요.' });
+  db.prepare('UPDATE memories SET text = ?, edited = 1, updated_at = ? WHERE id = ?').run(text, now(), req.params.id);
+  res.json(db.prepare('SELECT * FROM memories WHERE id = ?').get(req.params.id));
+});
+
+app.post('/api/memories/:id/redo', async (req, res) => {
+  try { res.json(await redoMemory(req.params.id, API_KEY)); } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// 지우면 다음 정리 때 그 구간을 다시 만든다. 장기 기억을 지우면 합쳐졌던 단기 기억이 다시 풀린다.
+app.delete('/api/memories/:id', (req, res) => {
+  const m = db.prepare('SELECT * FROM memories WHERE id = ?').get(req.params.id);
+  if (!m) return res.json({ ok: true });
+  const tx = db.transaction(() => {
+    if (m.kind === 'short') {
+      // 단기 기억은 번호가 이어져야 해서 이것과 그 뒤 단기 기억을 함께 지우고,
+      // 이 구간을 품은 장기 기억도 지운다.
+      db.prepare("DELETE FROM memories WHERE chat_id = ? AND kind = 'short' AND no >= ?").run(m.chat_id, m.no);
+      db.prepare("DELETE FROM memories WHERE chat_id = ? AND kind = 'long' AND end_turn >= ?").run(m.chat_id, m.start_turn);
+    } else {
+      db.prepare("DELETE FROM memories WHERE chat_id = ? AND kind = 'long' AND no >= ?").run(m.chat_id, m.no);
+    }
+    // 합쳐졌던 장기 기억이 사라진 단기 기억은 다시 풀어 둔다.
+    db.prepare("UPDATE memories SET merged_into = NULL WHERE chat_id = ? AND merged_into IS NOT NULL AND merged_into NOT IN (SELECT id FROM memories WHERE chat_id = ? AND kind = 'long')").run(m.chat_id, m.chat_id);
+  });
+  tx();
+  res.json({ ok: true });
+});
+
+// 기억 노트 (캐릭터별)
+app.post('/api/characters/:id/notes', (req, res) => {
+  if (!getChar(req.params.id)) return res.status(404).json({ error: '캐릭터가 없어요.' });
+  const title = String(req.body?.title || '').trim().slice(0, 60) || '새 노트';
+  const body = String(req.body?.body || '').trim().slice(0, 2000);
+  const id = newId();
+  db.prepare('INSERT INTO notes(id, character_id, title, body, enabled, created_at, updated_at) VALUES(?,?,?,?,1,?,?)').run(id, req.params.id, title, body, now(), now());
+  res.json(db.prepare('SELECT * FROM notes WHERE id = ?').get(id));
+});
+
+app.patch('/api/notes/:id', (req, res) => {
+  const n = db.prepare('SELECT * FROM notes WHERE id = ?').get(req.params.id);
+  if (!n) return res.status(404).json({ error: '노트가 없어요.' });
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 60) || n.title : n.title;
+  const body = typeof req.body?.body === 'string' ? req.body.body.trim().slice(0, 2000) : n.body;
+  const enabled = typeof req.body?.enabled === 'boolean' ? (req.body.enabled ? 1 : 0) : n.enabled;
+  db.prepare('UPDATE notes SET title = ?, body = ?, enabled = ?, updated_at = ? WHERE id = ?').run(title, body, enabled, now(), n.id);
+  res.json({ ...db.prepare('SELECT * FROM notes WHERE id = ?').get(n.id), enabled: !!enabled });
+});
+
+app.delete('/api/notes/:id', (req, res) => {
+  db.prepare('DELETE FROM notes WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
 });
 
 // ---------- 생성 (SSE) ----------
@@ -185,7 +257,10 @@ async function generate(req, res, { chatId, targetId, history }) {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
   const c = getChar(chat.character_id);
   const s = getSettings();
-  const { messages, dropped } = buildMessages({ settings: s, card: c.card, history });
+  const { messages, dropped } = buildMessages({
+    settings: s, card: c.card, history,
+    tail: (dropped) => memoryTail({ chatId, characterId: c.id, droppedTurns: turnsInPrefix(history, dropped), settings: s })
+  });
   const send = sse(res);
   const ctrl = new AbortController();
   res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
@@ -218,6 +293,9 @@ async function generate(req, res, { chatId, targetId, history }) {
     text = out.text || text;
     save(out.usage);
     send('done', { id: targetId, content: text, usage: out.usage, cache_ratio: cacheRatio(out.usage) });
+    // 답변이 끝나면 밀린 기억을 뒤에서 만든다 (화면은 기다리지 않음)
+    catchUp(chatId, API_KEY).then((made) => { if (made.length) console.log(`기억 생성 ${chatId}: ${made.join(', ')}`); })
+      .catch((e) => console.warn(`기억 생성 실패 ${chatId}: ${e.message}`));
   } catch (e) {
     save(null);
     if (!ctrl.signal.aborted) send('error', { error: e.message });

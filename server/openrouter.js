@@ -54,6 +54,25 @@ export async function streamChat({ apiKey, body, onDelta, signal }) {
   return { text, usage: usage ? { ...usage, model, provider } : null };
 }
 
+// 스트리밍 없이 한 번에 받는 호출 (기억 요약용)
+export async function complete({ apiKey, body, signal }) {
+  if (!apiKey) throw new Error('OPENROUTER_API_KEY가 설정되지 않았어요.');
+  const res = await fetch(`${BASE}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'HTTP-Referer': process.env.PUBLIC_URL || 'https://github.com/show1485-hub/ENKI-FORM',
+      'X-Title': 'ENKI-FORM'
+    },
+    body: JSON.stringify({ ...body, stream: false, usage: { include: true } }),
+    signal
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) throw new Error(`오픈라우터 오류 ${res.status}: ${data.error?.message || JSON.stringify(data).slice(0, 300)}`);
+  return { text: String(data.choices?.[0]?.message?.content || '').trim(), usage: data.usage || null };
+}
+
 export function cacheRatio(usage) {
   const p = usage?.prompt_tokens || 0;
   const c = usage?.prompt_tokens_details?.cached_tokens || 0;

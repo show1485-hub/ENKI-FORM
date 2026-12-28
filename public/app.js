@@ -19,6 +19,7 @@ const ICON = {
   plus: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   grid: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
   book: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6"/></svg>',
+  star: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.5-.8z"/></svg>',
   gear: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>'
 };
 
@@ -72,11 +73,11 @@ function shell(active, inner) {
   const link = (href, key, icon, label) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ''}>${icon}${label}</a>`;
   return `<div class="shell">
     <aside class="side"><div class="brand">ENKI-FORM</div><nav aria-label="메인 메뉴">
-      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/settings', 'settings', ICON.gear, '설정')}
+      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/settings', 'settings', ICON.gear, '설정')}
     </nav></aside>
     <div class="content">${inner}</div>
     <nav class="tabbar" aria-label="메인 메뉴">
-      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/settings', 'settings', ICON.gear, '설정')}
+      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/settings', 'settings', ICON.gear, '설정')}
     </nav></div>`;
 }
 
@@ -221,6 +222,7 @@ async function viewChat(chatId) {
         <a class="icon-btn" href="#/char/${esc(character.id)}" aria-label="뒤로">${ICON.back}</a>
         <div class="title"><b>${esc(character.name)}</b><span>${esc(chat.title)}</span></div>
         <span class="cache" id="cache" title="최근 답변들의 입력 토큰 중 캐시로 읽은 비율"></span>
+        <a class="icon-btn" href="#/memory/${esc(chatId)}" aria-label="기억">${ICON.star}</a>
         <button class="icon-btn aa" id="aa" aria-label="보기 설정">Aa</button>
       </header>
       <div class="story" id="story"><div class="story-inner" id="storyInner"></div></div>
@@ -444,8 +446,163 @@ async function viewChat(chatId) {
   if (!messages.length || messages[messages.length - 1].role === 'assistant') $input.focus({ preventScroll: true });
 }
 
+
+// ---------- 기억 ----------
+async function viewMemory(chatId) {
+  const chatData = await api(`/api/chats/${chatId}`);
+  let d = await api(`/api/chats/${chatId}/memory`);
+  let tab = 'sum';
+  let editing = null;     // 수정 중인 기억/노트 id
+  let adding = false;     // 새 노트 쓰는 중
+  let guide = { ...d.settings };
+  let poll = null;
+
+  const reload = async () => { d = await api(`/api/chats/${chatId}/memory`); draw(); };
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+
+  function memCard(m) {
+    const title = m.kind === 'long' ? `장기 기억 #${m.no}` : `단기 기억 #${m.no}`;
+    const meta = m.kind === 'long'
+      ? `단기 기억 ${d.shorts.filter((x) => x.merged_into === m.id).sort((a, b) => a.no - b.no).map((x) => '#' + x.no).join('·') || ''}을 합침 · 약 ${m.text.length}자${m.edited ? ' · 직접 고침' : ''}`
+      : `${m.merged_no ? `장기 #${m.merged_no}에 합쳐짐` : '아직 장기 기억 전'} · 약 ${m.text.length}자${m.edited ? ' · 직접 고침' : ''}`;
+    if (editing === m.id) {
+      return `<article class="mcard"><div class="top"><b>${title}</b><span class="range">${m.start_turn}~${m.end_turn}턴</span></div>
+        <label><span class="sr">${title} 내용</span><textarea class="field" id="editText" rows="6">${esc(m.text)}</textarea></label>
+        <div class="foot"><span></span><button class="txt-btn" data-act="saveMem" data-id="${m.id}">저장</button><button class="txt-btn gray" data-act="cancel">취소</button></div></article>`;
+    }
+    return `<article class="mcard"><div class="top"><b>${title}</b><span class="range">${m.start_turn}~${m.end_turn}턴</span></div>
+      <div class="body">${esc(m.text)}</div>
+      <div class="foot"><span>${meta}</span>
+        <button class="txt-btn" data-act="editMem" data-id="${m.id}">수정</button>
+        <button class="txt-btn gray" data-act="redoMem" data-id="${m.id}">다시 정리</button>
+        <button class="txt-btn gray" data-act="delMem" data-id="${m.id}">지우기</button></div></article>`;
+  }
+
+  function noteCard(n) {
+    if (editing === n.id) {
+      return `<article class="mcard">
+        <label><span class="sr">제목</span><input class="field" id="noteTitle" value="${esc(n.title)}" maxlength="60"></label>
+        <label><span class="sr">내용</span><textarea class="field" id="noteBody" rows="4">${esc(n.body)}</textarea></label>
+        <div class="foot"><span></span><button class="txt-btn" data-act="saveNote" data-id="${n.id}">저장</button><button class="txt-btn gray" data-act="cancel">취소</button></div></article>`;
+    }
+    return `<article class="mcard ${n.enabled ? '' : 'off'}"><div class="top"><b>${esc(n.title)}</b>
+        <button class="switch" data-act="toggleNote" data-id="${n.id}" aria-pressed="${n.enabled}" aria-label="${esc(n.title)} 노트 사용"></button></div>
+      <div class="body">${esc(n.body)}</div>
+      <div class="foot"><span>약 ${n.tokens}토큰</span><button class="txt-btn" data-act="editNote" data-id="${n.id}">수정</button><button class="txt-btn gray" data-act="delNote" data-id="${n.id}">지우기</button></div></article>`;
+  }
+
+  function stepper(label, sub, key, step, min, max, unit) {
+    return `<div class="row"><div class="lab">${label}<small>${sub}</small></div>
+      <button class="step" data-g="${key}" data-d="${-step}" data-min="${min}" data-max="${max}" aria-label="${label} 줄이기">−</button>
+      <div class="val">${guide[key]}${unit}</div>
+      <button class="step" data-g="${key}" data-d="${step}" data-min="${min}" data-max="${max}" aria-label="${label} 늘리기">+</button></div>`;
+  }
+
+  function draw() {
+    const ns = d.next_short; const nl = d.next_long;
+    const on = d.notes.filter((n) => n.enabled);
+    const longEveryTurns = guide.mem_short_every * guide.mem_long_every;
+    const body = tab === 'sum' ? `
+      <div class="mem-progress">
+        <div><div class="lbl"><b>다음 단기 기억 #${ns.no}</b><span class="muted">${ns.left}턴 남음</span></div><div class="bar"><i style="width:${pct(ns.done, ns.done + ns.left)}%"></i></div></div>
+        <div><div class="lbl"><b>다음 장기 기억 #${nl.no}</b><span class="muted">${nl.turns_left}턴 남음</span></div><div class="bar dark"><i style="width:${pct(nl.shorts_done, nl.shorts_needed)}%"></i></div></div>
+        <div class="muted" style="font-size:12px;line-height:1.5">${d.running ? '<span class="badge">정리하는 중…</span> ' : ''}${d.settings.mem_inject === 'always' ? '기억은 항상 대화에 넣어요.' : '기록에서 잘려 나간 부분의 기억만 대화에 넣어요.'} 기억은 마지막 내 메시지 쪽에 붙어서 앞쪽 캐시를 깨지 않아요.</div>
+      </div>
+      ${d.settings.mem_enabled ? '' : '<div class="note">기억 자동 정리가 꺼져 있어요. 「정리 지침」에서 켤 수 있어요.</div>'}
+      <div class="mem-cols">
+        <section><h2>장기 기억</h2>${d.longs.length ? d.longs.map(memCard).join('') : `<div class="empty">단기 기억이 ${guide.mem_long_every}개 모이면 (${longEveryTurns}턴마다) 장기 기억이 생겨요.</div>`}</section>
+        <section><h2>단기 기억</h2>
+          <div class="mcard pending"><b style="flex:1;font-size:14px">단기 기억 #${ns.no}</b><span class="muted" style="font-size:12px">${ns.start}~${ns.end}턴 · ${ns.done}/${ns.done + ns.left}턴 진행 중</span></div>
+          ${d.shorts.map(memCard).join('')}
+        </section>
+      </div>
+      <div style="display:flex;gap:8px"><button class="btn" id="runNow" ${d.running ? 'disabled' : ''}>밀린 기억 지금 정리하기</button></div>`
+    : tab === 'notes' ? `
+      <div class="muted" style="font-size:13px;line-height:1.55">${esc(chatData.character.name)}의 모든 장에 함께 쓰는, 직접 적는 기억이에요. 켜 둔 노트만 대화에 넣어요. · 켜짐 ${on.length}개 · 약 ${on.reduce((a, n) => a + n.tokens, 0)}토큰</div>
+      ${adding ? `<article class="mcard">
+        <label><span class="sr">제목</span><input class="field" id="noteTitle" placeholder="제목 (예: 호칭)" maxlength="60"></label>
+        <label><span class="sr">내용</span><textarea class="field" id="noteBody" rows="4" placeholder="기억해 둘 내용"></textarea></label>
+        <div class="foot"><span></span><button class="txt-btn" data-act="createNote">추가</button><button class="txt-btn gray" data-act="cancel">취소</button></div></article>`
+      : '<button class="btn" data-act="addNote" style="align-self:flex-start">+ 새 노트</button>'}
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${d.notes.map(noteCard).join('')}</div>`
+    : `
+      <div class="mem-cols">
+        <section>
+          <div class="row"><div class="lab">기억 자동 정리<small>끄면 새 기억을 만들지 않아요 (노트는 그대로 쓰여요)</small></div><button class="switch" data-gt="mem_enabled" aria-pressed="${!!guide.mem_enabled}" aria-label="기억 자동 정리"></button></div>
+          ${stepper('단기 기억 주기', `${guide.mem_short_every}턴마다 단기 기억 1개`, 'mem_short_every', 1, 2, 20, '턴')}
+          ${stepper('단기 기억 길이', `한 개에 ${guide.mem_short_len}자 안팎`, 'mem_short_len', 10, 50, 400, '자')}
+          ${stepper('장기 기억 주기', `단기 기억 ${guide.mem_long_every}개 = ${longEveryTurns}턴마다 1개`, 'mem_long_every', 1, 2, 6, '개')}
+          ${stepper('장기 기억 길이', `한 개에 ${guide.mem_long_len}자 안팎`, 'mem_long_len', 50, 100, 1000, '자')}
+          <div class="row"><div class="lab">대화에 넣는 기억<small>잘린 부분만: 이미 기록에 있는 내용은 빼서 토큰을 아껴요</small></div>
+            <button class="opt" data-gopt="mem_inject" data-v="dropped" aria-pressed="${guide.mem_inject !== 'always'}">잘린 부분만</button>
+            <button class="opt" data-gopt="mem_inject" data-v="always" aria-pressed="${guide.mem_inject === 'always'}">항상</button></div>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:14px">요약 모델 <small class="muted">비우면 대화 모델을 그대로 써요. 싼 모델을 넣어도 돼요.</small><input class="field" id="memModel" value="${esc(guide.mem_model || '')}" placeholder="예: google/gemini-2.5-flash-lite"></label>
+        </section>
+        <section>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:700">단기 기억 정리 지침<textarea class="field" id="gShort" rows="6">${esc(guide.mem_short_guide)}</textarea></label>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:700">장기 기억 정리 지침<textarea class="field" id="gLong" rows="6">${esc(guide.mem_long_guide)}</textarea></label>
+          <div class="muted" style="font-size:12px;line-height:1.5">글자 수는 위에서 정한 값이 자동으로 붙어요. {{char}}, {{user}}를 쓸 수 있어요.</div>
+          <div style="display:flex;gap:8px"><button class="btn primary" id="saveGuide">저장</button></div>
+          <div class="note">주기를 바꾸면 앞으로 만들 기억부터 적용돼요. 이미 만든 기억까지 다시 나누려면 「요약」에서 단기 기억 #1을 지운 뒤 「밀린 기억 지금 정리하기」를 누르세요.</div>
+        </section>
+      </div>`;
+
+    $app.innerHTML = shell('memory', `<div class="page">
+      <div class="page-head"><a class="icon-btn" href="#/chat/${esc(chatId)}" aria-label="채팅으로">${ICON.back}</a>
+        <div style="flex:1;min-width:0"><h1 style="margin:0">기억</h1><div class="muted" style="font-size:13px;margin-top:2px">${esc(chatData.character.name)} · ${esc(chatData.chat.title)} · 지금 ${d.turn}턴</div></div>
+      </div>
+      <div class="seg" style="max-width:420px">${[['sum', '요약'], ['notes', '기억 노트'], ['guide', '정리 지침']].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>
+      ${body}
+    </div>`);
+
+    if (d.running && !poll) poll = setTimeout(async () => { poll = null; if (location.hash === `#/memory/${chatId}`) await reload(); }, 2500);
+  }
+
+  $app.onclick = async (e) => {
+    const t = e.target.closest('button'); if (!t || !$app.contains(t)) return;
+    if (t.dataset.tab) { tab = t.dataset.tab; editing = null; adding = false; draw(); return; }
+    if (t.dataset.g) { const k = t.dataset.g; guide[k] = Math.min(Number(t.dataset.max), Math.max(Number(t.dataset.min), Number(guide[k]) + Number(t.dataset.d))); draw(); return; }
+    if (t.dataset.gopt) { guide[t.dataset.gopt] = t.dataset.v; draw(); return; }
+    if (t.dataset.gt) { guide[t.dataset.gt] = !guide[t.dataset.gt]; draw(); return; }
+    if (t.id === 'saveGuide') {
+      guide.mem_short_guide = document.getElementById('gShort').value;
+      guide.mem_long_guide = document.getElementById('gLong').value;
+      guide.mem_model = document.getElementById('memModel').value.trim();
+      await api('/api/settings', { method: 'PUT', body: guide }); toast('저장했어요.'); await reload(); return;
+    }
+    if (t.id === 'runNow') {
+      t.disabled = true; t.textContent = '정리하는 중…';
+      try { const r = await api(`/api/chats/${chatId}/memory/run`, { method: 'POST' }); toast(r.made.length ? `${r.made.join(', ')}을(를) 만들었어요.` : '밀린 기억이 없어요.'); }
+      catch (err) { toast(err.message); }
+      await reload(); return;
+    }
+    const id = t.dataset.id;
+    try {
+      switch (t.dataset.act) {
+        case 'cancel': editing = null; adding = false; draw(); break;
+        case 'editMem': case 'editNote': editing = id; draw(); break;
+        case 'saveMem': await api(`/api/memories/${id}`, { method: 'PATCH', body: { text: document.getElementById('editText').value } }); editing = null; await reload(); break;
+        case 'redoMem': t.textContent = '정리하는 중…'; t.disabled = true; await api(`/api/memories/${id}/redo`, { method: 'POST' }); await reload(); break;
+        case 'delMem': {
+          const m = [...d.longs, ...d.shorts].find((x) => x.id === id);
+          const msg = m.kind === 'short' ? `단기 기억 #${m.no}부터 뒤의 단기 기억과, 이 구간을 품은 장기 기억을 지워요. 다음 정리 때 다시 만들어져요.` : `장기 기억 #${m.no}부터 뒤의 장기 기억을 지워요. 합쳐졌던 단기 기억은 다시 풀려요.`;
+          if (!confirm(msg)) return;
+          await api(`/api/memories/${id}`, { method: 'DELETE' }); await reload(); break;
+        }
+        case 'addNote': adding = true; draw(); document.getElementById('noteTitle')?.focus(); break;
+        case 'createNote': await api(`/api/characters/${d.character_id}/notes`, { method: 'POST', body: { title: document.getElementById('noteTitle').value, body: document.getElementById('noteBody').value } }); adding = false; await reload(); break;
+        case 'saveNote': await api(`/api/notes/${id}`, { method: 'PATCH', body: { title: document.getElementById('noteTitle').value, body: document.getElementById('noteBody').value } }); editing = null; await reload(); break;
+        case 'toggleNote': { const n = d.notes.find((x) => x.id === id); await api(`/api/notes/${id}`, { method: 'PATCH', body: { enabled: !n.enabled } }); await reload(); break; }
+        case 'delNote': if (!confirm('이 노트를 지울까요?')) return; await api(`/api/notes/${id}`, { method: 'DELETE' }); await reload(); break;
+      }
+    } catch (err) { toast(err.message); await reload(); }
+  };
+  draw();
+}
+
 // ---------- 길 찾기 ----------
 async function route() {
+  $app.onclick = null;
   const h = location.hash.replace(/^#/, '') || '/';
   if (!h.startsWith('/chat/')) applyView(loadView(null));
   try {
@@ -453,6 +610,8 @@ async function route() {
     if (h.startsWith('/chat/')) await viewChat(decodeURIComponent(h.slice(6)));
     else if (h.startsWith('/char/')) await viewChar(decodeURIComponent(h.slice(6)));
     else if (h === '/chats') await viewChats();
+    else if (h === '/memory') { const chats = await api('/api/chats'); if (chats[0]) location.replace(`#/memory/${chats[0].id}`); else $app.innerHTML = shell('memory', '<div class="page"><div class="page-head"><h1>기억</h1></div><div class="empty">대화를 시작하면 여기에 기억이 쌓여요.</div></div>'); }
+    else if (h.startsWith('/memory/')) await viewMemory(decodeURIComponent(h.slice(8)));
     else if (h === '/settings') await viewSettings();
     else await viewList();
   } catch (e) {

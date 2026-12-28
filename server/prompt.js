@@ -47,7 +47,8 @@ export function trimHistory(history, { budgetChars, chunk }) {
   return { kept: history.slice(dropped), dropped };
 }
 
-// tail: 마지막 사용자 메시지 앞에 붙일 가변 지침 문자열 배열
+// tail: 마지막 사용자 메시지에 붙일 가변 지침 문자열 배열,
+//       또는 (잘린 메시지 수) => 배열 함수 (잘린 부분에 맞춰 기억을 고를 때)
 export function buildMessages({ settings, card, history, tail = [] }) {
   const m = { char: card.name, user: settings.user_name || '나' };
   const system = buildSystemBlock({ settings, card });
@@ -61,7 +62,7 @@ export function buildMessages({ settings, card, history, tail = [] }) {
   if (kept.length && kept[0].role !== 'user') msgs.push({ role: 'user', content: '(이야기 시작)' });
   for (const h of kept) msgs.push({ role: h.role, content: h.content });
 
-  const extra = [...tail];
+  const extra = [...(typeof tail === 'function' ? tail(dropped) : tail)];
   if (card.post_history_instructions) extra.push(fillMacros(card.post_history_instructions, m));
   const extraText = extra.map((s) => String(s || '').trim()).filter(Boolean).join('\n\n');
 
