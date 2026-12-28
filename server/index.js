@@ -8,6 +8,8 @@ import { streamChat, cacheRatio } from './openrouter.js';
 import { authEnabled, loginRoute, logoutRoute, requireAuth } from './auth.js';
 import { loadPet, savePet, createPet, doCare, addDiary, applyEvent, petTail, ageDays, stage } from './pet.js';
 import { directiveFor, cleanComponents, componentsOf, EXT } from './commands.js';
+import { selectLore, importBook, exportBook, createBook, insertEntry, updateEntry, entryRow, booksFor } from './lore.js';
+import { generateComponent } from './jsxgen.js';
 import { catchUp, memoryTail, memoryOverview, pruneMemories, redoMemory, turnsInPrefix } from './memory.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -59,11 +61,18 @@ app.get('/api/characters', (req, res) => {
 app.post('/api/characters/import', express.raw({ type: '*/*', limit: '25mb' }), (req, res) => {
   try {
     if (!req.body?.length) throw new Error('파일이 비어 있어요.');
-    const { card, avatar, avatarType } = parseCardFile(req.body);
+    const { card, avatar, avatarType, book } = parseCardFile(req.body);
     const id = newId();
     db.prepare('INSERT INTO characters(id, name, card, avatar, avatar_type, created_at, updated_at) VALUES(?,?,?,?,?,?,?)')
       .run(id, card.name, JSON.stringify(card), avatar, avatarType, now(), now());
-    res.json({ id, name: card.name });
+    let lorebook = null;
+    if (book) {
+      // 카드에 들어 있던 로어북은 따로 만들어서 이 캐릭터에 연결한다
+      const r = importBook(book, `${card.name}의 로어북`);
+      db.prepare('INSERT OR IGNORE INTO character_lorebooks(character_id, book_id) VALUES(?,?)').run(id, r.id);
+      lorebook = { id: r.id, count: r.count };
+    }
+    res.json({ id, name: card.name, lorebook });
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
@@ -245,6 +254,70 @@ app.delete('/api/notes/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- 로어북 ----------
+const bookRow = (b) => ({ ...b, global: !!b.global });
+app.get('/api/lorebooks', (req, res) => {
+  const books = db.prepare('SELECT * FROM lorebooks ORDER BY updated_at DESC').all().map(bookRow);
+  for (const b of books) {
+    b.entry_count = db.prepare('SELECT COUNT(*) AS n FROM lore_entries WHERE book_id = ?').get(b.id).n;
+    b.characters = db.prepare('SELECT c.id, c.name FROM character_lorebooks cl JOIN characters c ON c.id = cl.character_id WHERE cl.book_id = ?').all(b.id);
+  }
+  res.json(books);
+});
+app.post('/api/lorebooks', (req, res) => res.json({ id: createBook(req.body || {}) }));
+app.post('/api/lorebooks/import', express.raw({ type: '*/*', limit: '20mb' }), (req, res) => {
+  try {
+    const json = JSON.parse(Buffer.from(req.body || '').toString('utf8'));
+    res.json(importBook(json.data?.character_book || json.character_book || json, String(req.query.name || '').slice(0, 80) || undefined));
+  } catch (e) { res.status(400).json({ error: e instanceof SyntaxError ? 'JSON 파일이 아니에요.' : e.message }); }
+});
+app.get('/api/lorebooks/:id', (req, res) => {
+  const b = db.prepare('SELECT * FROM lorebooks WHERE id = ?').get(req.params.id);
+  if (!b) return res.status(404).json({ error: '로어북이 없어요.' });
+  const entries = db.prepare('SELECT * FROM lore_entries WHERE book_id = ? ORDER BY priority DESC, created_at').all(b.id).map(entryRow);
+  const characters = db.prepare('SELECT c.id, c.name FROM character_lorebooks cl JOIN characters c ON c.id = cl.character_id WHERE cl.book_id = ?').all(b.id);
+  res.json({ ...bookRow(b), entries, characters });
+});
+app.patch('/api/lorebooks/:id', (req, res) => {
+  const b = db.prepare('SELECT * FROM lorebooks WHERE id = ?').get(req.params.id);
+  if (!b) return res.status(404).json({ error: '로어북이 없어요.' });
+  const v = req.body || {};
+  const depth = v.scan_depth === null || v.scan_depth === '' ? null : v.scan_depth !== undefined ? Math.max(1, Math.min(100, Number(v.scan_depth) || 4)) : b.scan_depth;
+  db.prepare('UPDATE lorebooks SET name = ?, description = ?, global = ?, scan_depth = ?, updated_at = ? WHERE id = ?').run(
+    typeof v.name === 'string' && v.name.trim() ? v.name.trim().slice(0, 80) : b.name,
+    typeof v.description === 'string' ? v.description.slice(0, 2000) : b.description,
+    typeof v.global === 'boolean' ? (v.global ? 1 : 0) : b.global, depth, now(), b.id);
+  res.json(bookRow(db.prepare('SELECT * FROM lorebooks WHERE id = ?').get(b.id)));
+});
+app.delete('/api/lorebooks/:id', (req, res) => { db.prepare('DELETE FROM lorebooks WHERE id = ?').run(req.params.id); res.json({ ok: true }); });
+app.get('/api/lorebooks/:id/export', (req, res) => {
+  try {
+    const out = exportBook(req.params.id);
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(out.name)}.json`);
+    res.json(out);
+  } catch (e) { res.status(404).json({ error: e.message }); }
+});
+app.post('/api/lorebooks/:id/entries', (req, res) => {
+  if (!db.prepare('SELECT 1 FROM lorebooks WHERE id = ?').get(req.params.id)) return res.status(404).json({ error: '로어북이 없어요.' });
+  const id = insertEntry(req.params.id, req.body || {});
+  db.prepare('UPDATE lorebooks SET updated_at = ? WHERE id = ?').run(now(), req.params.id);
+  res.json(entryRow(db.prepare('SELECT * FROM lore_entries WHERE id = ?').get(id)));
+});
+app.patch('/api/lore-entries/:id', (req, res) => { try { res.json(updateEntry(req.params.id, req.body || {})); } catch (e) { res.status(404).json({ error: e.message }); } });
+app.delete('/api/lore-entries/:id', (req, res) => { db.prepare('DELETE FROM lore_entries WHERE id = ?').run(req.params.id); res.json({ ok: true }); });
+// 캐릭터 ↔ 로어북 연결
+app.get('/api/characters/:id/lorebooks', (req, res) => res.json(booksFor(req.params.id).map(bookRow)));
+app.put('/api/characters/:id/lorebooks', (req, res) => {
+  if (!getChar(req.params.id)) return res.status(404).json({ error: '캐릭터가 없어요.' });
+  const ids = Array.isArray(req.body) ? req.body.map(String) : [];
+  const tx = db.transaction(() => {
+    db.prepare('DELETE FROM character_lorebooks WHERE character_id = ?').run(req.params.id);
+    for (const b of ids) if (db.prepare('SELECT 1 FROM lorebooks WHERE id = ?').get(b)) db.prepare('INSERT OR IGNORE INTO character_lorebooks(character_id, book_id) VALUES(?,?)').run(req.params.id, b);
+  });
+  tx();
+  res.json({ ok: true });
+});
+
 // ---------- JSX 러너 ----------
 // 캐릭터 UI 컴포넌트: 카드의 extensions.jsx_runner_lv.components 에 저장 (루미버스·엔키폼과 같은 자리)
 app.get('/api/characters/:id/components', (req, res) => {
@@ -261,6 +334,17 @@ app.put('/api/characters/:id/components', express.json({ limit: '4mb' }), (req, 
   const card = { ...c.card, extensions: { ...(c.card.extensions || {}), [EXT]: { ...(c.card.extensions?.[EXT] || {}), components: list } } };
   db.prepare('UPDATE characters SET card = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(card), now(), c.id);
   res.json(list);
+});
+
+// AI로 컴포넌트 만들기 / 고치기
+app.post('/api/jsx/generate', async (req, res) => {
+  const description = String(req.body?.description || '').trim();
+  if (!description) return res.status(400).json({ error: '만들고 싶은 화면을 적어 주세요.' });
+  const c = req.body?.character_id ? getChar(req.body.character_id) : null;
+  const s = getSettings();
+  try {
+    res.json(await generateComponent({ apiKey: API_KEY, model: req.body?.model || s.model, description: description.slice(0, 4000), base: req.body?.base || null, characterName: c?.name }));
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // lumi.get/set (대화별) 과 lumi.getGlobal/setGlobal (공용) 이 쓰는 저장소
@@ -334,9 +418,11 @@ async function generate(req, res, { chatId, targetId, history }) {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
   const c = getChar(chat.character_id);
   const s = getSettings();
+  const lore = selectLore({ characterId: c.id, history, settings: s });
   const { messages, dropped } = buildMessages({
-    settings: s, card: c.card, history,
+    settings: s, card: c.card, history, loreFront: lore.front,
     tail: (dropped) => [
+      ...lore.tail,
       ...memoryTail({ chatId, characterId: c.id, droppedTurns: turnsInPrefix(history, dropped), settings: s }),
       ...petTail(chatId, { char: c.name, user: s.user_name || '나' })
     ],
@@ -357,7 +443,7 @@ async function generate(req, res, { chatId, targetId, history }) {
     touchChat(chatId);
   };
   save(null);
-  send('start', { id: targetId, swipe_idx: idx, swipe_count: swipes.length, dropped });
+  send('start', { id: targetId, swipe_idx: idx, swipe_count: swipes.length, dropped, lore: lore.used });
 
   try {
     const out = await streamChat({

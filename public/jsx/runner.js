@@ -185,7 +185,24 @@ export async function previewInto(el, { lang, code, sample, avatars = [] }) {
   f.setAttribute('sandbox', 'allow-scripts');
   f.className = 'jsx-frame';
   f.setAttribute('title', '미리보기');
-  const onMsg = (e) => { if (e.source === f.contentWindow && e.data?.__jsxRunner === 1 && e.data.h) f.style.height = Math.min(e.data.h, 4000) + 'px'; };
+  // 미리보기용 lumi: 값은 이 화면 안에서만 기억한다 (실제 대화 변수는 건드리지 않음)
+  const mem = { chat: {}, global: {} };
+  const onMsg = (e) => {
+    if (e.source !== f.contentWindow) return;
+    const d = e.data || {};
+    if (d.__jsxRunner === 1 && d.h) { f.style.height = Math.min(d.h, 4000) + 'px'; return; }
+    if (d.__jsxReq !== 1) return;
+    const a = d.args || [];
+    let data = null;
+    if (d.method === 'get') data = mem.chat[a[0]] ?? null;
+    else if (d.method === 'set') { mem.chat[a[0]] = a[1]; data = true; }
+    else if (d.method === 'vars') data = { ...mem.chat };
+    else if (d.method === 'getGlobal') data = mem.global[a[0]] ?? null;
+    else if (d.method === 'setGlobal') { mem.global[a[0]] = a[1]; data = true; }
+    else if (d.method === 'messages') data = [];
+    else if (d.method === 'chat' || d.method === 'character') data = { id: 'preview', name: '미리보기' };
+    try { e.source.postMessage({ __jsxRes: 1, id: d.id, ok: true, data, error: '' }, '*'); } catch { /* 무시 */ }
+  };
   window.addEventListener('message', onMsg);
   el.innerHTML = '';
   el.appendChild(f);

@@ -16,7 +16,7 @@ export function fillMacros(text, { char, user }) {
     .replace(/<USER>/g, user);
 }
 
-export function buildSystemBlock({ settings, card }) {
+export function buildSystemBlock({ settings, card, loreFront = '' }) {
   const m = { char: card.name, user: settings.user_name || '나' };
   const parts = [];
   parts.push(fillMacros(card.system_prompt || settings.system_prompt, m));
@@ -25,6 +25,7 @@ export function buildSystemBlock({ settings, card }) {
   if (card.personality) charLines.push(`성격: ${fillMacros(card.personality, m)}`);
   if (card.scenario) charLines.push(`상황: ${fillMacros(card.scenario, m)}`);
   if (charLines.length) parts.push(`# ${card.name}\n${charLines.join('\n\n')}`);
+  if (loreFront) parts.push(`# 세계관\n${fillMacros(loreFront, m)}`); // 항상 켜진 앞쪽 로어북 (매 턴 같음)
   if (settings.user_persona) parts.push(`# ${m.user}\n${fillMacros(settings.user_persona, m)}`);
   if (card.mes_example) parts.push(`# 대화 예시\n${fillMacros(card.mes_example, m).replace(/<START>/gi, '---')}`);
   return parts.filter(Boolean).join('\n\n').trim();
@@ -50,9 +51,9 @@ export function trimHistory(history, { budgetChars, chunk }) {
 // tail: 마지막 사용자 메시지에 붙일 가변 지침 문자열 배열,
 //       또는 (잘린 메시지 수) => 배열 함수 (잘린 부분에 맞춰 기억을 고를 때)
 // finalText: <지침> 뒤, 마지막 사용자 메시지 맨 끝에 붙일 글 (채팅 명령어 지시처럼 모델이 마지막에 읽어야 하는 것)
-export function buildMessages({ settings, card, history, tail = [], finalText = '' }) {
+export function buildMessages({ settings, card, history, tail = [], finalText = '', loreFront = '' }) {
   const m = { char: card.name, user: settings.user_name || '나' };
-  const system = buildSystemBlock({ settings, card });
+  const system = buildSystemBlock({ settings, card, loreFront });
   const { kept, dropped } = trimHistory(history, {
     budgetChars: Number(settings.context_chars) || 60000,
     chunk: Number(settings.trim_chunk) || 20

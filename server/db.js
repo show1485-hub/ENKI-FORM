@@ -86,6 +86,9 @@ const DEFAULT_SETTINGS = {
   trim_chunk: 20,            // 기록을 자를 때 이 개수만큼 한 번에 잘라서 앞부분을 오래 고정한다
   user_name: '나',
   user_persona: '',
+  // 로어북
+  lore_scan_depth: 4,        // 최근 몇 개 메시지에서 키워드를 찾을지
+  lore_budget: 6000,         // 키워드로 켜진 항목에 쓸 최대 글자 수
   // 기억
   mem_enabled: true,
   mem_short_every: 5,        // 몇 턴마다 단기 기억 1개

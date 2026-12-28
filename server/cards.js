@@ -83,15 +83,22 @@ export function normalizeCard(raw) {
   };
 }
 
+// 카드 안에 들어 있는 로어북 (character_book)
+function bookOf(raw) {
+  const b = raw?.data?.character_book || raw?.character_book;
+  return b && (Array.isArray(b.entries) ? b.entries.length : b.entries && Object.keys(b.entries).length) ? b : null;
+}
+
 // 업로드된 파일 하나를 { card, avatar, avatarType } 로 바꾼다.
 export function parseCardFile(buf) {
   if (isPng(buf)) {
     const text = readPngText(buf);
     const payload = text.ccv3 || text.chara;
     if (!payload) throw new Error('이 PNG에는 캐릭터 카드 정보가 없어요.');
-    return { card: normalizeCard(decodeB64Json(payload)), avatar: buf, avatarType: 'image/png' };
+    const raw = decodeB64Json(payload);
+    return { card: normalizeCard(raw), avatar: buf, avatarType: 'image/png', book: bookOf(raw) };
   }
   let json;
   try { json = JSON.parse(buf.toString('utf8')); } catch { throw new Error('PNG 카드나 JSON 카드만 가져올 수 있어요.'); }
-  return { card: normalizeCard(json), avatar: null, avatarType: null };
+  return { card: normalizeCard(json), avatar: null, avatarType: null, book: bookOf(json) };
 }

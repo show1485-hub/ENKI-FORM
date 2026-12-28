@@ -23,6 +23,8 @@ const ICON = {
   book: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6"/></svg>',
   star: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.5-.8z"/></svg>',
   paw: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-8-4.5-8-10a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 10-8 10Z"/></svg>',
+  globe: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  code: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg>',
   gear: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>'
 };
 
@@ -76,11 +78,11 @@ function shell(active, inner) {
   const link = (href, key, icon, label) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ''}>${icon}${label}</a>`;
   return `<div class="shell">
     <aside class="side"><div class="brand">ENKI-FORM</div><nav aria-label="메인 메뉴">
-      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/settings', 'settings', ICON.gear, '설정')}
+      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/settings', 'settings', ICON.gear, '설정')}
     </nav></aside>
     <div class="content">${inner}</div>
     <nav class="tabbar" aria-label="메인 메뉴">
-      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/settings', 'settings', ICON.gear, '설정')}
+      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/settings', 'settings', ICON.gear, '설정')}
     </nav></div>`;
 }
 
@@ -125,7 +127,7 @@ async function viewList() {
     $app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; draw(); }));
     document.getElementById('importFile').onchange = async (e) => {
       for (const f of e.target.files) {
-        try { const r = await api('/api/characters/import', { method: 'POST', body: await f.arrayBuffer(), headers: { 'Content-Type': 'application/octet-stream' } }); toast(`${r.name}을(를) 가져왔어요.`); }
+        try { const r = await api('/api/characters/import', { method: 'POST', body: await f.arrayBuffer(), headers: { 'Content-Type': 'application/octet-stream' } }); toast(r.lorebook ? `${r.name}을(를) 가져왔어요. 카드 속 로어북 ${r.lorebook.count}개 항목도 연결했어요.` : `${r.name}을(를) 가져왔어요.`); }
         catch (err) { toast(`${f.name}: ${err.message}`); }
       }
       viewList();
@@ -160,9 +162,11 @@ async function viewChar(id) {
     </div>
     ${chats.length ? `<section style="display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;font-size:16px">지난 장</h2>
       ${chats.map((ch) => `<a href="#/chat/${esc(ch.id)}" style="display:flex;justify-content:space-between;padding:12px 14px;border-radius:12px;background:var(--field);text-decoration:none"><span>${esc(ch.title)}</span><span class="muted" style="font-size:12px">${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a>`).join('')}</section>` : ''}
+    <section id="charLore" style="display:flex;flex-direction:column;gap:10px"></section>
     <section id="comps" style="display:flex;flex-direction:column;gap:10px"></section>
   </div>`);
-  componentManager(document.getElementById('comps'), c);
+  charLore(document.getElementById('charLore'), c);
+  componentSummary(document.getElementById('comps'), c);
   document.getElementById('newChat').onclick = async () => { const r = await api('/api/chats', { method: 'POST', body: { character_id: id } }); location.hash = `#/chat/${r.id}`; };
   document.getElementById('delChar').onclick = async () => {
     if (!confirm(`${c.name}과(와) 모든 대화를 지울까요? 되돌릴 수 없어요.`)) return;
@@ -171,69 +175,158 @@ async function viewChar(id) {
 }
 
 
-// ---------- 캐릭터 UI 컴포넌트 (JSX 러너) ----------
-const COMP_BLANK = { name: '', tag: '', command: '', instruction: '', sample: '', code: 'function App() {\n  // RAW: 모델이 블록 안에 쓴 글자 그대로\n  const lines = RAW.split("\\n").filter(Boolean);\n  return (\n    <div style={{ padding: 14, borderRadius: 12, border: "1px solid #0002" }}>\n      {lines.map((l, i) => <div key={i}>{l}</div>)}\n    </div>\n  );\n}', enabled: true };
+// ---------- JSX 컴포넌트 (제작 · 관리 · 실행) ----------
+const STARTERS = [
+  { key: 'blank', name: '빈 컴포넌트', desc: '블록 글자(RAW)를 줄마다 보여 주는 기본 틀', make: () => ({ name: '새 컴포넌트', tag: '', command: '', instruction: '', sample: '첫 줄\n둘째 줄', code: 'function App() {\n  // RAW: 모델이 블록 안에 쓴 글자 그대로\n  const lines = String(RAW || "").split("\\n").filter(Boolean);\n  return (\n    <div style={{ padding: 14, borderRadius: 12, background: "#fff", color: "#222", border: "1px solid #0002" }}>\n      {lines.map((l, i) => <div key={i}>{l}</div>)}\n    </div>\n  );\n}' }) },
+  { key: 'status', name: '상태창', desc: 'HP·MP 같은 수치를 막대로', make: () => ({ name: '상태창', tag: 'status', command: '!상태', instruction: 'Show the current status of the characters in the scene. One line per stat: label|value|max. 3-6 lines. Use {arg} as a hint if given.', sample: 'HP|72|100\nMP|15|50\n호감도|38|100', code: 'function App() {\n  const rows = String(RAW || "").split("\\n").map((l) => l.split("|").map((s) => s.trim())).filter((r) => r[0]);\n  return (\n    <div style={{ padding: 14, borderRadius: 12, background: "#17121f", color: "#eee", border: "1px solid #403359" }}>\n      <div style={{ fontWeight: 700, marginBottom: 8 }}>⚔️ 상태</div>\n      {rows.map((r, i) => {\n        const v = Number(r[1]) || 0, max = Number(r[2]) || 100;\n        return (\n          <div key={i} style={{ marginBottom: 6 }}>\n            <div style={{ fontSize: 12, display: "flex", justifyContent: "space-between" }}><span>{r[0]}</span><span>{v}/{max}</span></div>\n            <div style={{ height: 8, background: "#2a2440", borderRadius: 5 }}><div style={{ height: "100%", width: Math.min(100, (v / max) * 100) + "%", background: "#c9a7ff", borderRadius: 5 }} /></div>\n          </div>\n        );\n      })}\n    </div>\n  );\n}' }) },
+  { key: 'inventory', name: '인벤토리', desc: '아이템 추가·버리기 (대화별 저장)', make: () => ({ name: '인벤토리', tag: 'inventory', command: '', instruction: '', sample: '', code: 'function App() {\n  const [items, setItems] = React.useState(null);\n  const [t, setT] = React.useState("");\n  React.useEffect(() => { lumi.get("inv").then((v) => setItems(v || ["물약", "단검"])); }, []);\n  if (!items) return <div style={{ padding: 10, opacity: 0.6 }}>…</div>;\n  const save = (a) => { setItems(a); lumi.set("inv", a); };\n  return (\n    <div style={{ padding: 14, borderRadius: 12, background: "#141a17", border: "1px solid #2f4a3a", color: "#eee" }}>\n      <div style={{ fontWeight: 700, marginBottom: 8 }}>🎒 인벤토리</div>\n      {items.map((it, i) => (\n        <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", borderBottom: "1px solid #ffffff14" }}>\n          <span>{it}</span><button onClick={() => save(items.filter((_, j) => j !== i))}>버리기</button>\n        </div>\n      ))}\n      <div style={{ display: "flex", gap: 6, marginTop: 8 }}>\n        <input value={t} onChange={(e) => setT(e.target.value)} placeholder="아이템명" style={{ flex: 1 }} />\n        <button onClick={() => { if (t.trim()) { save([...items, t.trim()]); setT(""); } }}>추가</button>\n      </div>\n    </div>\n  );\n}' }) },
+  { key: 'dice', name: '주사위', desc: 'd20 굴리기 (전체 횟수 공용 저장)', make: () => ({ name: '주사위', tag: 'dice', command: '', instruction: '', sample: '', code: 'function App() {\n  const [r, setR] = React.useState(null);\n  const [total, setTotal] = React.useState(0);\n  React.useEffect(() => { lumi.getGlobal("rolls").then((v) => setTotal(v || 0)); }, []);\n  const roll = () => {\n    setR(1 + Math.floor(Math.random() * 20));\n    lumi.getGlobal("rolls").then((v) => { const t = (v || 0) + 1; setTotal(t); lumi.setGlobal("rolls", t); });\n  };\n  return (\n    <div style={{ padding: 16, borderRadius: 12, background: "#1a1420", border: "1px solid #4a3359", color: "#eee", textAlign: "center" }}>\n      <div style={{ fontSize: 40, fontWeight: 800, color: r === 20 ? "#ffd36b" : r === 1 ? "#ff6b7a" : "#c9a7ff" }}>{r ?? "🎲"}</div>\n      <button onClick={roll} style={{ marginTop: 6 }}>d20 굴리기</button>\n      <div style={{ fontSize: 12, opacity: 0.6, marginTop: 6 }}>누적 {total}회</div>\n    </div>\n  );\n}' }) }
+];
 
-async function componentManager(root, character) {
-  let list = await api(`/api/characters/${character.id}/components`);
-  let editing = null; // 수정 중인 컴포넌트 (복사본), 새로 만들 땐 id 없음
-  let stopPreview = null;
+// 캐릭터 페이지의 요약 칸
+async function componentSummary(root, character) {
+  const list = await api(`/api/characters/${character.id}/components`);
+  root.innerHTML = `<div style="display:flex;align-items:center;gap:10px"><h2 style="margin:0;font-size:16px;flex:1">JSX 컴포넌트</h2>
+      <a class="btn" href="#/components/${esc(character.id)}" style="display:inline-flex;align-items:center;text-decoration:none">컴포넌트 만들기·관리</a></div>
+    ${list.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${list.map((x) => `<a class="chip" href="#/components/${esc(character.id)}/${esc(x.id)}" style="display:inline-flex;align-items:center;text-decoration:none;${x.enabled ? '' : 'opacity:.55'}">${esc(x.name || x.tag)} · \`\`\`${esc(x.tag)}</a>`).join('')}</div>`
+      : '<div class="muted" style="font-size:13px">아직 이 캐릭터의 컴포넌트가 없어요. AI에게 설명만 해도 만들어 줘요.</div>'}`;
+}
 
-  const save = async (next) => { list = await api(`/api/characters/${character.id}/components`, { method: 'PUT', body: next }); };
+// 컴포넌트 목록 (캐릭터 고르기 → 목록)
+async function viewComponents(charId) {
+  const chars = await api('/api/characters');
+  if (!charId && chars[0]) { location.replace(`#/components/${chars[0].id}`); return; }
+  if (!chars.length) { $app.innerHTML = shell('components', '<div class="page"><div class="page-head"><h1>JSX 컴포넌트</h1></div><div class="empty">먼저 캐릭터를 가져와 주세요. 컴포넌트는 캐릭터 카드에 함께 저장돼요.</div></div>'); return; }
+  const ch = chars.find((c) => c.id === charId) || chars[0];
+  let list = await api(`/api/characters/${ch.id}/components`);
+  const save = async (next) => { list = await api(`/api/characters/${ch.id}/components`, { method: 'PUT', body: next }); };
 
   function draw() {
-    stopPreview?.(); stopPreview = null;
-    if (editing) {
-      const e = editing;
-      root.innerHTML = `<h2 style="margin:0;font-size:16px">${e.id ? 'UI 컴포넌트 고치기' : '새 UI 컴포넌트'}</h2>
-        <form id="compForm" class="form comp-edit" style="max-width:none">
-          <div class="two">
-            <label>이름<input class="field" name="name" value="${esc(e.name)}" placeholder="예: 상태창" maxlength="60"></label>
-            <label>블록 이름 <small>영어 소문자로. 모델이 \`\`\`이름 블록을 쓰면 이 화면이 그려져요</small><input class="field" name="tag" value="${esc(e.tag)}" placeholder="예: status" pattern="[a-z][a-z0-9_-]{0,30}" required></label>
-          </div>
-          <label>명령어 <small>선택. 예: !상태 → 채팅창에 「!상태 …」를 보내면 그 턴에만 이 블록 형식으로 답해요</small><input class="field" name="command" value="${esc(e.command)}" placeholder="!상태" maxlength="40"></label>
-          <label>형식 지시 <small>명령어가 들어왔을 때 모델에게 줄 설명. {arg}는 명령어 뒤 글자로 바뀌어요</small><textarea class="field" name="instruction" rows="4">${esc(e.instruction)}</textarea></label>
-          <label>예시 데이터 <small>미리보기에 쓰여요 (블록 안에 들어갈 글자)</small><textarea class="field" name="sample" rows="4">${esc(e.sample)}</textarea></label>
-          <label>JSX 코드 <small>function App() 을 만들어 주세요. 블록 안의 글자는 RAW, 카톡 템플릿의 parse·Avatar·Phone 같은 도우미도 쓸 수 있어요</small><textarea class="field" name="code" rows="14" spellcheck="false">${esc(e.code)}</textarea></label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn primary" type="submit">저장</button>
-            <button class="btn" type="button" id="compPreview">미리보기</button>
-            <button class="btn" type="button" id="compCancel">취소</button>
-          </div>
-          <div id="compPrev"></div>
-        </form>`;
-      const f = root.querySelector('#compForm');
-      const read = () => ({ ...e, ...Object.fromEntries(new FormData(f)) });
-      root.querySelector('#compCancel').onclick = () => { editing = null; draw(); };
-      root.querySelector('#compPreview').onclick = async () => { const v = read(); stopPreview?.(); stopPreview = await previewInto(root.querySelector('#compPrev'), { lang: v.tag || 'preview', code: v.code, sample: v.sample }); };
-      f.onsubmit = async (ev) => {
-        ev.preventDefault();
-        const v = read();
-        if (v.command && !v.command.startsWith('!')) { toast('명령어는 !로 시작해야 해요.'); return; }
-        const next = v.id ? list.map((x) => (x.id === v.id ? v : x)) : [...list, v];
-        try { await save(next); editing = null; toast('저장했어요.'); draw(); } catch (err) { toast(err.message); }
-      };
-      return;
-    }
-    root.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0;font-size:16px;flex:1">UI 컴포넌트 <small class="muted" style="font-weight:400">JSX 러너</small></h2><button class="btn" id="compAdd">+ 컴포넌트 추가</button></div>
-      <div class="muted" style="font-size:13px;line-height:1.6">본문에 \`\`\`jsx 블록이 오면 그 자리에 React 화면이 그려져요. 기본으로 \`\`\`kakao · kakaopeek · boggle · bogglelog 템플릿과 채팅 명령어 <b>!카톡 이름 메시지</b>, <b>!훔쳐보기 카톡 이름</b>, <b>!검색 검색어</b>, <b>!슬쩍검색 이름</b>을 쓸 수 있어요. 아래 컴포넌트는 이 캐릭터의 카드에 함께 저장돼요.</div>
-      ${list.length ? list.map((x) => `<article class="mcard ${x.enabled ? '' : 'off'}"><div class="top"><b>${esc(x.name || x.tag)}</b>
-          <span class="range">\`\`\`${esc(x.tag)}</span>${x.command ? `<span class="muted" style="font-size:12px">${esc(x.command)}</span>` : ''}
-          <button class="switch" data-ctog="${esc(x.id)}" aria-pressed="${x.enabled}" aria-label="${esc(x.name || x.tag)} 사용"></button></div>
-        <div class="foot"><span>코드 ${x.code.length.toLocaleString()}자</span><button class="txt-btn" data-cedit="${esc(x.id)}">수정</button><button class="txt-btn gray" data-cdel="${esc(x.id)}">지우기</button></div></article>`).join('')
-      : '<div class="empty" style="padding:18px">아직 컴포넌트가 없어요.</div>'}`;
+    $app.innerHTML = shell('components', `<div class="page">
+      <div class="page-head"><h1>JSX 컴포넌트</h1><a class="btn primary" href="#/components/${esc(ch.id)}/new" style="display:inline-flex;align-items:center;text-decoration:none">+ 새 컴포넌트</a></div>
+      <div class="muted" style="font-size:13px;line-height:1.6">대화에 \`\`\`블록이름 블록이 나오면 그 자리에 컴포넌트 화면이 그려져요. 명령어를 정해 두면 채팅창에 「!명령어」를 보냈을 때 그 턴에만 그 형식으로 답해요. 기본 제공: \`\`\`kakao · kakaopeek · boggle · bogglelog, <b>!카톡</b> · <b>!훔쳐보기 카톡</b> · <b>!검색</b> · <b>!슬쩍검색</b>.</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${chars.map((c) => `<a class="chip" href="#/components/${esc(c.id)}" aria-pressed="${c.id === ch.id}" style="display:inline-flex;align-items:center;text-decoration:none;${c.id === ch.id ? 'background:var(--ui);color:var(--bg);border-color:var(--ui);font-weight:600' : ''}">${esc(c.name)}</a>`).join('')}</div>
+      ${list.length ? `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${list.map((x) => `<article class="mcard ${x.enabled ? '' : 'off'}">
+          <div class="top"><b>${esc(x.name || x.tag)}</b><span class="range">\`\`\`${esc(x.tag)}</span>
+            <button class="switch" data-ctog="${esc(x.id)}" aria-pressed="${x.enabled}" aria-label="${esc(x.name || x.tag)} 사용"></button></div>
+          <div class="muted" style="font-size:12px">${x.command ? `명령어 ${esc(x.command)}` : '명령어 없음'} · 코드 ${x.code.length.toLocaleString()}자</div>
+          <div class="foot"><span></span><a class="txt-btn" href="#/components/${esc(ch.id)}/${esc(x.id)}" style="display:inline-flex;align-items:center;text-decoration:none">편집</a>
+            <button class="txt-btn gray" data-cdup="${esc(x.id)}">복제</button><button class="txt-btn gray" data-cdel="${esc(x.id)}">지우기</button></div></article>`).join('')}</div>`
+        : `<div class="empty">${esc(ch.name)}의 컴포넌트가 아직 없어요. 「+ 새 컴포넌트」에서 AI에게 설명하거나 예시에서 시작할 수 있어요.</div>`}
+    </div>`);
+  }
+  $app.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    try {
+      if (b.dataset.ctog) await save(list.map((x) => (x.id === b.dataset.ctog ? { ...x, enabled: !x.enabled } : x)));
+      else if (b.dataset.cdel) { if (!confirm('이 컴포넌트를 지울까요?')) return; await save(list.filter((x) => x.id !== b.dataset.cdel)); }
+      else if (b.dataset.cdup) {
+        const o = list.find((x) => x.id === b.dataset.cdup);
+        let tag = `${o.tag}-2`; let n = 2;
+        while (list.some((x) => x.tag === tag)) tag = `${o.tag}-${++n}`;
+        await save([...list, { ...o, id: undefined, name: `${o.name} 복사본`, tag, command: '' }]);
+      }
+      draw();
+    } catch (err) { toast(err.message); }
+  };
+  draw();
+}
+
+// 컴포넌트 편집기: AI로 만들기/고치기 + 실시간 미리보기
+async function viewComponentEdit(charId, compId) {
+  const [c, list0] = await Promise.all([api(`/api/characters/${charId}`), api(`/api/characters/${charId}/components`)]);
+  let list = list0;
+  const isNew = compId === 'new';
+  let cur = isNew ? null : list.find((x) => x.id === compId);
+  if (!isNew && !cur) { toast('컴포넌트를 찾지 못했어요.'); location.replace(`#/components/${charId}`); return; }
+  let stopPreview = null; let timer = null; let busy = false;
+
+  function form(v) {
+    return `<form class="form comp-edit" id="compForm" style="max-width:none" autocomplete="off">
+      <div class="two">
+        <label>이름<input class="field" name="name" value="${esc(v.name)}" placeholder="예: 상태창" maxlength="60"></label>
+        <label>블록 이름 <small>영어 소문자. 모델이 \`\`\`이 이름 블록을 쓰면 그려져요</small><input class="field" name="tag" value="${esc(v.tag)}" placeholder="예: status" pattern="[a-z][a-z0-9_-]{0,30}" required></label>
+      </div>
+      <label>명령어 <small>선택. 예: !상태 → 채팅창에 「!상태 …」를 보내면 그 턴에만 이 블록으로 답해요</small><input class="field" name="command" value="${esc(v.command)}" placeholder="예: !상태" maxlength="40"></label>
+      <label>형식 지시 <small>명령어가 들어왔을 때 모델에게 줄 설명. {arg}는 명령어 뒤 글자로 바뀌어요</small><textarea class="field" name="instruction" rows="3">${esc(v.instruction)}</textarea></label>
+      <label>예시 데이터 <small>미리보기에 쓰는 블록 안 글자</small><textarea class="field" name="sample" rows="4">${esc(v.sample)}</textarea></label>
+      <label>JSX 코드 <small>function App() 을 만들어 주세요. 블록 글자는 RAW, React와 lumi는 바로 쓸 수 있어요</small><textarea class="field" name="code" rows="18" spellcheck="false">${esc(v.code)}</textarea></label>
+      <div class="row"><div class="lab">사용</div><button class="switch" type="button" id="compOn" aria-pressed="${v.enabled !== false}" aria-label="이 컴포넌트 사용"></button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">저장</button><a class="btn" href="#/components/${esc(charId)}" style="display:inline-flex;align-items:center;text-decoration:none">목록으로</a></div>
+    </form>`;
   }
 
-  root.addEventListener('click', async (ev) => {
-    const b = ev.target.closest('button'); if (!b) return;
+  function draw(v) {
+    stopPreview?.(); stopPreview = null;
+    $app.innerHTML = shell('components', `<div class="page" style="max-width:1280px">
+      <div class="page-head"><a class="icon-btn" href="#/components/${esc(charId)}" aria-label="컴포넌트 목록">${ICON.back}</a>
+        <div style="flex:1;min-width:0"><h1 style="margin:0">${v ? esc(v.name || v.tag || '컴포넌트') : '새 컴포넌트'}</h1><div class="muted" style="font-size:13px;margin-top:2px">${esc(c.name)}의 JSX 컴포넌트</div></div></div>
+      <section class="pet-box">
+        <h2>✨ AI로 ${v && !isNew ? '고치기' : '만들기'}</h2>
+        <label><span class="sr">만들고 싶은 화면 설명</span><textarea class="field" id="aiDesc" rows="3" placeholder="${v && !isNew ? '예: 막대 색을 수치에 따라 초록·노랑·빨강으로 바꿔 줘' : '예: 제르델의 금화 장부. 날짜|내용|금액 줄로 쓰고, 맨 아래에 합계를 보여 줘. 명령어는 !장부'}"></textarea></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn accent" id="aiGo">${v && !isNew ? 'AI로 고치기' : 'AI로 만들기'}</button><span class="muted" id="aiState" style="font-size:12px">결과는 아래에 채워지고, 저장을 눌러야 카드에 들어가요.</span></div>
+      </section>
+      ${v ? `<div class="mem-cols"><section>${form(v)}</section><section style="position:sticky;top:16px"><h2>미리보기</h2><div id="compPrev"></div><div class="muted" style="font-size:12px">코드나 예시 데이터를 고치면 잠시 뒤 다시 그려져요. 미리보기에서 저장한 lumi 값은 실제 대화와 따로예요.</div></section></div>`
+        : `<section style="display:flex;flex-direction:column;gap:10px"><h2 class="mem-h2">예시에서 시작하기</h2>
+            <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">${STARTERS.map((st) => `<button class="mcard" data-start="${st.key}" style="text-align:left;cursor:pointer"><b style="font-size:14px">${esc(st.name)}</b><span class="muted" style="font-size:12px">${esc(st.desc)}</span></button>`).join('')}
+            ${['kakao', 'kakaopeek', 'boggle', 'bogglelog'].map((k) => `<button class="mcard" data-builtin="${k}" style="text-align:left;cursor:pointer"><b style="font-size:14px">기본 ${k} 고쳐 쓰기</b><span class="muted" style="font-size:12px">같은 이름으로 저장하면 이 캐릭터에서는 기본 대신 이걸 써요</span></button>`).join('')}</div></section>`}
+    </div>`);
+    if (v) schedulePreview(0);
+  }
+
+  const readForm = () => {
+    const f = document.getElementById('compForm'); if (!f) return cur;
+    return { ...cur, ...Object.fromEntries(new FormData(f)), enabled: document.getElementById('compOn').getAttribute('aria-pressed') === 'true' };
+  };
+  function schedulePreview(delay = 800) {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const v = readForm(); const el = document.getElementById('compPrev'); if (!el || !v) return;
+      stopPreview?.();
+      stopPreview = await previewInto(el, { lang: v.tag || 'preview', code: v.code, sample: v.sample });
+    }, delay);
+  }
+
+  $app.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.start) { cur = STARTERS.find((x) => x.key === b.dataset.start).make(); cur.enabled = true; draw(cur); return; }
+    if (b.dataset.builtin) {
+      const { BUILTIN_BODIES, BUILTIN_SAMPLES } = await import('./jsx/templates.js');
+      cur = { name: `${b.dataset.builtin} (고친 것)`, tag: b.dataset.builtin, command: '', instruction: '', sample: BUILTIN_SAMPLES[b.dataset.builtin] || '', code: BUILTIN_BODIES[b.dataset.builtin], enabled: true };
+      draw(cur); return;
+    }
+    if (b.id === 'compOn') { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); return; }
+    if (b.id === 'aiGo') {
+      if (busy) return;
+      const desc = document.getElementById('aiDesc').value.trim();
+      if (!desc) { toast('만들고 싶은 화면을 적어 주세요.'); return; }
+      busy = true; b.disabled = true; document.getElementById('aiState').textContent = 'AI가 만드는 중이에요… (30초쯤 걸릴 수 있어요)';
+      try {
+        const base = cur && document.getElementById('compForm') ? readForm() : null;
+        const r = await api('/api/jsx/generate', { method: 'POST', body: { description: desc, character_id: charId, base: base && !isNew ? base : (base || null) } });
+        cur = { ...(cur || {}), ...r, enabled: cur?.enabled !== false };
+        draw(cur); toast('채워 넣었어요. 미리보기를 보고 저장해 주세요.');
+      } catch (err) { document.getElementById('aiState').textContent = err.message; }
+      busy = false; const g = document.getElementById('aiGo'); if (g) g.disabled = false;
+    }
+  };
+  $app.oninput = (e) => { if (e.target.name === 'code' || e.target.name === 'sample' || e.target.name === 'tag') schedulePreview(); };
+  $app.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = readForm();
+    if (v.command && !v.command.startsWith('!')) { toast('명령어는 !로 시작해야 해요.'); return; }
+    if (['jsx', 'tsx', 'react'].includes(v.tag)) { toast('jsx·tsx·react는 블록 이름으로 쓸 수 없어요.'); return; }
+    const next = v.id ? list.map((x) => (x.id === v.id ? v : x)) : [...list, v];
     try {
-      if (b.id === 'compAdd') { editing = { ...COMP_BLANK }; draw(); }
-      else if (b.dataset.cedit) { editing = { ...list.find((x) => x.id === b.dataset.cedit) }; draw(); }
-      else if (b.dataset.ctog) { await save(list.map((x) => (x.id === b.dataset.ctog ? { ...x, enabled: !x.enabled } : x))); draw(); }
-      else if (b.dataset.cdel) { if (!confirm('이 컴포넌트를 지울까요?')) return; await save(list.filter((x) => x.id !== b.dataset.cdel)); draw(); }
+      list = await api(`/api/characters/${charId}/components`, { method: 'PUT', body: next });
+      const saved = list.find((x) => x.tag === v.tag);
+      toast('저장했어요.');
+      if (isNew || !v.id) { location.replace(`#/components/${charId}/${saved.id}`); return; }
+      cur = saved; draw(cur);
     } catch (err) { toast(err.message); }
-  });
-  draw();
+  };
+  draw(cur);
+  pageCleanup = () => { clearTimeout(timer); stopPreview?.(); };
 }
 
 // ---------- 대화 목록 ----------
@@ -685,6 +778,143 @@ async function viewMemory(chatId) {
 }
 
 
+
+// ---------- 로어북 ----------
+const LOGIC_LABEL = { and_any: '하나라도 있으면', and_all: '모두 있으면', not_any: '하나도 없으면', not_all: '모두 있지는 않으면' };
+
+async function charLore(root, character) {
+  const [all, mine] = await Promise.all([api('/api/lorebooks'), api(`/api/characters/${character.id}/lorebooks`)]);
+  const linked = new Set(mine.filter((b) => !b.global).map((b) => b.id));
+  const draw = () => {
+    root.innerHTML = `<div style="display:flex;align-items:center;gap:10px"><h2 style="margin:0;font-size:16px;flex:1">로어북</h2><a class="btn" href="#/lore" style="display:inline-flex;align-items:center;text-decoration:none">로어북 관리</a></div>
+      ${all.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${all.map((b) => b.global
+        ? `<span class="chip" style="display:inline-flex;align-items:center;opacity:.8" title="모든 채팅에 적용 중">${esc(b.name)} · 전체</span>`
+        : `<button class="chip" data-lb="${esc(b.id)}" aria-pressed="${linked.has(b.id)}">${esc(b.name)}</button>`).join('')}</div>
+        <div class="muted" style="font-size:12px">누르면 이 캐릭터에 연결하거나 풀어요. 「전체」로 표시된 책은 모든 채팅에 이미 쓰이고 있어요.</div>`
+      : '<div class="muted" style="font-size:13px">아직 로어북이 없어요. 「로어북 관리」에서 만들거나 실리태번 월드 인포 JSON을 가져올 수 있어요.</div>'}`;
+  };
+  root.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-lb]'); if (!b) return;
+    const id = b.dataset.lb;
+    linked.has(id) ? linked.delete(id) : linked.add(id);
+    try { await api(`/api/characters/${character.id}/lorebooks`, { method: 'PUT', body: [...linked] }); } catch (err) { toast(err.message); }
+    draw();
+  });
+  draw();
+}
+
+async function viewLoreList() {
+  const books = await api('/api/lorebooks');
+  $app.innerHTML = shell('lore', `<div class="page">
+    <div class="page-head"><h1>로어북</h1>
+      <label class="btn" style="display:inline-flex;align-items:center;gap:6px">JSON 가져오기<input id="loreFile" type="file" accept=".json,application/json" multiple class="sr"></label>
+      <button class="btn primary" id="newBook">+ 새 로어북</button></div>
+    <div class="muted" style="font-size:13px;line-height:1.6">세계관·인물·장소 설정을 키워드로 넣어 두면, 대화에 그 키워드가 나올 때만 모델에게 알려 줘요. 실리태번 월드 인포 JSON과 캐릭터 카드 속 로어북을 그대로 가져올 수 있어요.</div>
+    ${books.length ? `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">${books.map((b) => `<a class="mcard" href="#/lore/${esc(b.id)}" style="text-decoration:none">
+        <div class="top"><b>${esc(b.name)}</b>${b.global ? '<span class="range">모든 채팅</span>' : ''}</div>
+        <div class="muted" style="font-size:13px">항목 ${b.entry_count}개${b.characters.length ? ' · ' + esc(b.characters.map((c) => c.name).join(', ')) : b.global ? '' : ' · 연결된 캐릭터 없음'}</div></a>`).join('')}</div>`
+      : '<div class="empty">아직 로어북이 없어요.</div>'}
+  </div>`);
+  document.getElementById('newBook').onclick = async () => { const r = await api('/api/lorebooks', { method: 'POST', body: { name: '새 로어북' } }); location.hash = `#/lore/${r.id}`; };
+  document.getElementById('loreFile').onchange = async (e) => {
+    for (const f of e.target.files) {
+      try { const r = await api(`/api/lorebooks/import?name=${encodeURIComponent(f.name.replace(/\.json$/i, ''))}`, { method: 'POST', body: await f.arrayBuffer(), headers: { 'Content-Type': 'application/octet-stream' } }); toast(`${f.name}: 항목 ${r.count}개를 가져왔어요.`); }
+      catch (err) { toast(`${f.name}: ${err.message}`); }
+    }
+    viewLoreList();
+  };
+}
+
+async function viewLoreBook(bookId) {
+  let b = await api(`/api/lorebooks/${bookId}`);
+  let open = null; // 펼친 항목 id
+  let q = '';
+  const kw = (a) => a.join(', ');
+
+  function entryForm(e) {
+    return `<form class="form" data-eform="${esc(e.id)}" style="max-width:none;margin-top:8px">
+      <label>제목 <small>나만 보는 이름이에요</small><input class="field" name="title" value="${esc(e.title)}" maxlength="120"></label>
+      <div class="two">
+        <label>키워드 <small>쉼표로 나눠요. /정규식/ 도 돼요</small><input class="field" name="keys" value="${esc(kw(e.keys))}" placeholder="제르델, 드래곤"></label>
+        <label>보조 키워드 <small>선택</small><input class="field" name="secondary" value="${esc(kw(e.secondary))}" placeholder="동굴, 금화"></label>
+      </div>
+      <label>보조 키워드 조건<select class="field" name="logic">${Object.entries(LOGIC_LABEL).map(([k, l]) => `<option value="${k}" ${e.logic === k ? 'selected' : ''}>보조 키워드가 ${l}</option>`).join('')}</select></label>
+      <label>내용<textarea class="field" name="content" rows="6">${esc(e.content)}</textarea></label>
+      <div class="two">
+        <label>우선순위 <small>클수록 먼저 골라요</small><input class="field" type="number" name="priority" value="${esc(e.priority)}" min="-9999" max="9999"></label>
+        <label>넣는 자리 <small>앞쪽은 「항상 켜기」 항목만 돼요 (캐시에 함께 들어가요)</small><select class="field" name="position"><option value="tail" ${e.position !== 'front' ? 'selected' : ''}>뒤쪽 (내 메시지 옆)</option><option value="front" ${e.position === 'front' ? 'selected' : ''}>앞쪽 (캐릭터 설정 옆)</option></select></label>
+      </div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:14px;font-weight:400">
+        <label style="flex-direction:row;align-items:center;gap:6px;font-weight:400"><input type="checkbox" name="constant" ${e.constant ? 'checked' : ''}> 키워드 없이 항상 켜기</label>
+        <label style="flex-direction:row;align-items:center;gap:6px;font-weight:400"><input type="checkbox" name="case_sensitive" ${e.case_sensitive ? 'checked' : ''}> 대소문자 구분</label>
+        <label style="flex-direction:row;align-items:center;gap:6px;font-weight:400"><input type="checkbox" name="whole_word" ${e.whole_word ? 'checked' : ''}> 영어 통단어만</label>
+      </div>
+      <div style="display:flex;gap:8px"><button class="btn primary" type="submit">저장</button><button class="btn" type="button" data-eclose>접기</button><button class="btn" type="button" data-edel="${esc(e.id)}">지우기</button></div>
+    </form>`;
+  }
+
+  function draw() {
+    const shown = b.entries.filter((e) => !q || [e.title, e.content, ...e.keys].join(' ').toLowerCase().includes(q.toLowerCase()));
+    $app.innerHTML = shell('lore', `<div class="page">
+      <div class="page-head"><a class="icon-btn" href="#/lore" aria-label="로어북 목록">${ICON.back}</a><h1>${esc(b.name)}</h1>
+        <a class="btn" href="/api/lorebooks/${esc(b.id)}/export" download style="display:inline-flex;align-items:center;text-decoration:none">내보내기</a></div>
+      <form class="form" id="bookForm" style="max-width:none">
+        <div class="two"><label>이름<input class="field" name="name" value="${esc(b.name)}" maxlength="80"></label>
+          <label>키워드 찾는 범위 <small>최근 몇 개 메시지에서 찾을지 (비우면 기본 4개)</small><input class="field" type="number" name="scan_depth" min="1" max="100" value="${b.scan_depth ?? ''}" placeholder="4"></label></div>
+        <label>설명<textarea class="field" name="description" rows="2">${esc(b.description)}</textarea></label>
+        <div class="row"><div class="lab">모든 채팅에 적용<small>끄면 연결한 캐릭터에서만 써요${b.characters.length ? ` · 연결: ${esc(b.characters.map((c) => c.name).join(', '))}` : ''}</small></div><button class="switch" type="button" id="bookGlobal" aria-pressed="${b.global}" aria-label="모든 채팅에 적용"></button></div>
+        <div style="display:flex;gap:8px"><button class="btn primary" type="submit">책 정보 저장</button><button class="btn" type="button" id="bookDel">로어북 지우기</button></div>
+      </form>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h2 class="mem-h2" style="flex:1">항목 ${b.entries.length}개</h2>
+        <label style="display:flex;flex:0 1 260px"><span class="sr">항목 검색</span><input class="field" id="entrySearch" placeholder="항목 검색" value="${esc(q)}"></label>
+        <button class="btn primary" id="addEntry">+ 항목 추가</button></div>
+      ${shown.map((e) => `<article class="mcard ${e.enabled ? '' : 'off'}">
+        <div class="top"><b>${esc(e.title || e.keys[0] || '(제목 없음)')}</b>
+          ${e.constant ? `<span class="range">항상${e.position === 'front' ? ' · 앞쪽' : ''}</span>` : ''}
+          <button class="switch" data-etog="${esc(e.id)}" aria-pressed="${e.enabled}" aria-label="${esc(e.title || '항목')} 사용"></button></div>
+        ${open === e.id ? entryForm(e) : `<div class="muted" style="font-size:12px">${e.constant ? '키워드 없이 항상' : esc(kw(e.keys) || '키워드 없음')}${e.secondary.length ? ` · 보조: ${esc(kw(e.secondary))}` : ''} · 우선순위 ${e.priority}</div>
+          <div class="body" style="max-height:4.9em;overflow:hidden">${esc(e.content)}</div>
+          <div class="foot"><span>${e.content.length.toLocaleString()}자</span><button class="txt-btn" data-eopen="${esc(e.id)}">편집</button></div>`}
+      </article>`).join('') || '<div class="empty">항목이 없어요.</div>'}
+    </div>`);
+    const s = document.getElementById('entrySearch');
+    s.oninput = () => { q = s.value; const pos = s.selectionStart; draw(); const n = document.getElementById('entrySearch'); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+
+  const reload = async () => { b = await api(`/api/lorebooks/${bookId}`); draw(); };
+  $app.onclick = async (e) => {
+    const t = e.target.closest('button'); if (!t) return;
+    try {
+      if (t.id === 'bookGlobal') { await api(`/api/lorebooks/${bookId}`, { method: 'PATCH', body: { global: !b.global } }); await reload(); }
+      else if (t.id === 'bookDel') { if (!confirm(`「${b.name}」과 항목을 모두 지울까요? 되돌릴 수 없어요.`)) return; await api(`/api/lorebooks/${bookId}`, { method: 'DELETE' }); location.hash = '#/lore'; }
+      else if (t.id === 'addEntry') { const r = await api(`/api/lorebooks/${bookId}/entries`, { method: 'POST', body: { title: '새 항목', keys: [], content: '' } }); open = r.id; await reload(); }
+      else if (t.dataset.eopen) { open = t.dataset.eopen; draw(); }
+      else if (t.hasAttribute('data-eclose')) { open = null; draw(); }
+      else if (t.dataset.etog) { const en = b.entries.find((x) => x.id === t.dataset.etog); await api(`/api/lore-entries/${en.id}`, { method: 'PATCH', body: { enabled: !en.enabled } }); await reload(); }
+      else if (t.dataset.edel) { if (!confirm('이 항목을 지울까요?')) return; await api(`/api/lore-entries/${t.dataset.edel}`, { method: 'DELETE' }); open = null; await reload(); }
+    } catch (err) { toast(err.message); }
+  };
+  $app.onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      if (f.id === 'bookForm') {
+        const d = Object.fromEntries(new FormData(f));
+        await api(`/api/lorebooks/${bookId}`, { method: 'PATCH', body: { name: d.name, description: d.description, scan_depth: d.scan_depth === '' ? null : Number(d.scan_depth) } });
+        toast('저장했어요.'); await reload();
+      } else if (f.dataset.eform) {
+        const d = Object.fromEntries(new FormData(f));
+        const body = { ...d, priority: Number(d.priority), constant: !!d.constant, case_sensitive: !!d.case_sensitive, whole_word: !!d.whole_word };
+        const r = await api(`/api/lore-entries/${f.dataset.eform}`, { method: 'PATCH', body });
+        if (d.position === 'front' && r.position !== 'front') toast('키워드 항목은 캐시를 지키려고 뒤쪽에 넣어요. 앞쪽은 「항상 켜기」 항목만 돼요.');
+        else toast('저장했어요.');
+        open = null; await reload();
+      }
+    } catch (err) { toast(err.message); }
+  };
+  draw();
+}
+
 // ---------- 펫 (My Little Family) ----------
 let SPECIES_CACHE = null;
 // 받침에 맞춰 조사 고르기 (서버의 josa와 같음)
@@ -814,7 +1044,7 @@ async function viewPet(chatId) {
 async function route() {
   try { pageCleanup?.(); } catch { /* 무시 */ }
   pageCleanup = null;
-  $app.onclick = null; $app.onchange = null; $app.onsubmit = null;
+  $app.onclick = null; $app.onchange = null; $app.onsubmit = null; $app.oninput = null;
   const h = location.hash.replace(/^#/, '') || '/';
   if (!h.startsWith('/chat/')) applyView(loadView(null));
   try {
@@ -825,6 +1055,11 @@ async function route() {
     else if (h === '/memory') { const chats = await api('/api/chats'); if (chats[0]) location.replace(`#/memory/${chats[0].id}`); else $app.innerHTML = shell('memory', '<div class="page"><div class="page-head"><h1>기억</h1></div><div class="empty">대화를 시작하면 여기에 기억이 쌓여요.</div></div>'); }
     else if (h.startsWith('/memory/')) await viewMemory(decodeURIComponent(h.slice(8)));
     else if (h.startsWith('/pet/')) await viewPet(decodeURIComponent(h.slice(5)));
+    else if (h === '/components') await viewComponents(null);
+    else if (/^\/components\/[^/]+\/[^/]+$/.test(h)) { const [, , cid, comp] = h.split('/'); await viewComponentEdit(decodeURIComponent(cid), decodeURIComponent(comp)); }
+    else if (h.startsWith('/components/')) await viewComponents(decodeURIComponent(h.slice(12)));
+    else if (h === '/lore') await viewLoreList();
+    else if (h.startsWith('/lore/')) await viewLoreBook(decodeURIComponent(h.slice(6)));
     else if (h === '/settings') await viewSettings();
     else await viewList();
   } catch (e) {
