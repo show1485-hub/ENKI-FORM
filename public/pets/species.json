@@ -1,0 +1,96 @@
+{
+ "species": {
+  "cream_korat": "크림 코숏",
+  "calico": "삼색 고양이",
+  "gray_cat": "회색 고양이",
+  "silver_tabby": "실버 태비",
+  "siamese": "샴",
+  "persian": "페르시안",
+  "cheese_tabby": "치즈 태비",
+  "scottish_fold": "스코티시폴드",
+  "poodle": "푸들",
+  "bichon": "비숑",
+  "shiba": "시바",
+  "golden": "골든 리트리버",
+  "maltese": "말티즈",
+  "corgi": "웰시코기",
+  "dachshund": "닥스훈트",
+  "white_dog": "흰색 소형견",
+  "guinea_brown": "기니피그(갈색)",
+  "guinea_calico": "기니피그(삼색)",
+  "chinchilla": "친칠라",
+  "gerbil": "저빌",
+  "hamster": "햄스터",
+  "ferret": "페럿",
+  "hedgehog": "고슴도치",
+  "sugar_glider": "슈가글라이더",
+  "rabbit_white": "흰 토끼",
+  "rabbit_brown": "갈색 토끼",
+  "rabbit_spotted": "점박이 토끼",
+  "parrot": "앵무새",
+  "java_sparrow": "문조",
+  "otter": "수달"
+ },
+ "groups": [
+  [
+   "고양이",
+   [
+    "cream_korat",
+    "calico",
+    "gray_cat",
+    "silver_tabby",
+    "siamese",
+    "persian",
+    "cheese_tabby",
+    "scottish_fold"
+   ]
+  ],
+  [
+   "강아지",
+   [
+    "poodle",
+    "bichon",
+    "shiba",
+    "golden",
+    "maltese",
+    "corgi",
+    "dachshund",
+    "white_dog"
+   ]
+  ],
+  [
+   "소동물",
+   [
+    "guinea_brown",
+    "guinea_calico",
+    "chinchilla",
+    "gerbil",
+    "hamster",
+    "ferret",
+    "hedgehog",
+    "sugar_glider"
+   ]
+  ],
+  [
+   "토끼",
+   [
+    "rabbit_white",
+    "rabbit_brown",
+    "rabbit_spotted"
+   ]
+  ],
+  [
+   "새",
+   [
+    "parrot",
+    "java_sparrow"
+   ]
+  ],
+  [
+   "기타",
+   [
+    "otter"
+   ]
+  ]
+ ]
+}

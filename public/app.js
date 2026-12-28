@@ -20,6 +20,7 @@ const ICON = {
   grid: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
   book: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6"/></svg>',
   star: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.5-.8z"/></svg>',
+  paw: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-8-4.5-8-10a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 10-8 10Z"/></svg>',
   gear: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>'
 };
 
@@ -222,6 +223,7 @@ async function viewChat(chatId) {
         <a class="icon-btn" href="#/char/${esc(character.id)}" aria-label="뒤로">${ICON.back}</a>
         <div class="title"><b>${esc(character.name)}</b><span>${esc(chat.title)}</span></div>
         <span class="cache" id="cache" title="최근 답변들의 입력 토큰 중 캐시로 읽은 비율"></span>
+        <a class="icon-btn" href="#/pet/${esc(chatId)}" aria-label="우리의 작은 가족 (펫)">${ICON.paw}</a>
         <a class="icon-btn" href="#/memory/${esc(chatId)}" aria-label="기억">${ICON.star}</a>
         <button class="icon-btn aa" id="aa" aria-label="보기 설정">Aa</button>
       </header>
@@ -322,6 +324,7 @@ async function viewChat(chatId) {
   async function send() {
     if (busy) { busy.abort(); return; }
     const text = $input.value.trim();
+    if (text === '!펫') { $input.value = ''; location.hash = `#/pet/${chatId}`; return; } // 펫 화면 열기
     const last = messages[messages.length - 1];
     if (!text && (!last || last.role !== 'user')) return;
     $input.value = ''; autoGrow();
@@ -600,9 +603,135 @@ async function viewMemory(chatId) {
   draw();
 }
 
+
+// ---------- 펫 (My Little Family) ----------
+let SPECIES_CACHE = null;
+// 받침에 맞춰 조사 고르기 (서버의 josa와 같음)
+function josa(word, withFinal, withoutFinal) {
+  const w = String(word || ''); const code = w.charCodeAt(w.length - 1);
+  if (code < 0xac00 || code > 0xd7a3) return `${w}${withFinal}(${withoutFinal})`;
+  return w + ((code - 0xac00) % 28 ? withFinal : withoutFinal);
+}
+async function speciesData() {
+  if (!SPECIES_CACHE) SPECIES_CACHE = await fetch('/pets/species.json').then((r) => r.json());
+  return SPECIES_CACHE;
+}
+const spriteSrc = (id, sp) => `/pets/${encodeURIComponent(sp.species[id] ? id : 'cream_korat')}.png`;
+function moodMark(c) {
+  if (!c) return '';
+  if (c.health < 40 || c.hunger < 22) return '💧';
+  if (c.energy < 28) return '💤';
+  if (c.mood >= 72) return '✨';
+  if (c.mood >= 50) return '💕';
+  return '';
+}
+const CARE_LABELS = [['feed', '🍚 밥 주기'], ['water', '💧 물 갈아주기'], ['walk', '🦮 산책'], ['play', '🧸 놀아주기'], ['cuddle', '🤲 쓰다듬기'], ['rest', '🛏️ 휴식 돕기'], ['clean', '🧼 위생 관리']];
+
+async function viewPet(chatId) {
+  const sp = await speciesData();
+  let d = await api(`/api/chats/${chatId}/pet`);
+  const chatData = await api(`/api/chats/${chatId}`);
+  let view = 'home';
+  let hop = false;
+  let actor = 'user';
+  const dateLabel = (x) => (x ? new Date(x + 'T00:00:00').toLocaleDateString('ko-KR') : '미설정');
+  const stat = (label, n) => `<div><div class="lbl"><b style="font-weight:600">${label}</b><span class="muted">${n}/100</span></div><div class="bar"><i style="width:${Math.max(0, Math.min(100, Number(n) || 0))}%"></i></div></div>`;
+  const logItem = (e, star) => `<div class="pet-log"><b>${star ? '✦ ' : ''}${dateLabel(e.date)} · ${esc(e.type)}</b><p>${esc(e.text)}</p></div>`;
+  const petImg = (id, cls = '') => `<div class="pet-wrap"><img class="pet-sprite ${cls}" src="${spriteSrc(id, sp)}" alt="${esc(sp.species[id] || '반려동물')}">${d.state.pet && moodMark(d.state.care) ? `<span class="pet-mood" aria-hidden="true">${moodMark(d.state.care)}</span>` : ''}</div>`;
+
+  function createForm() {
+    const first = sp.groups[0][1][0];
+    return `<section class="pet-box"><h2>새로운 가족을 맞이해요</h2>
+      <p class="muted" style="margin:0;font-size:13px;line-height:1.6">이 대화방에서 ${esc(josa(d.names.char, '과', '와'))} 함께 키울 반려동물 한 마리를 등록해요. 장마다 따로 키울 수 있어요.</p>
+      <div id="petPrev">${petImg(first)}</div>
+      <form id="petCreate" class="pet-form">
+        <label>종류<select class="field" name="species" id="petSpecies">${sp.groups.map(([g, ids]) => `<optgroup label="${esc(g)}">${ids.map((id) => `<option value="${id}">${esc(sp.species[id])}</option>`).join('')}</optgroup>`).join('')}</select></label>
+        <label>이름<input class="field" name="name" maxlength="30" required></label>
+        <label>생일<input class="field" type="date" name="birthDate" max="${new Date().toISOString().slice(0, 10)}"></label>
+        <label>성별<select class="field" name="sex"><option>미상</option><option>암컷</option><option>수컷</option></select></label>
+        <label style="grid-column:1/-1">성격 / 특징<input class="field" name="personality" maxlength="100" placeholder="예: 겁이 많지만 간식 앞에선 용감함"></label>
+        <div style="grid-column:1/-1"><button class="btn primary" type="submit">우리 가족으로 맞이하기</button></div>
+      </form></section>`;
+  }
+
+  function hero() {
+    const p = d.state.pet;
+    return `<section class="pet-hero">${petImg(p.species, hop ? 'hop' : '')}
+      <div class="pet-eyebrow">OUR LITTLE FAMILY</div><div class="pet-name">${esc(p.name)}</div>
+      <div style="font-size:14px">${esc(p.speciesLabel || sp.species[p.species] || '')} · 약 ${d.age_days}일 · ${esc(d.stage)}</div>
+      <div class="muted" style="font-size:12px;line-height:1.6">생일 ${dateLabel(p.birthDate)} · 입양일 ${dateLabel(p.adoptedAt)} · ${esc(p.sex)} · 성격 ${esc(p.personality || '미설정')}</div></section>`;
+  }
+
+  function body() {
+    const st = d.state;
+    if (!st.pet) return createForm();
+    if (view === 'care') return `${hero()}<section class="pet-box"><h2>함께 돌보기</h2>
+      <div class="row"><div class="lab">돌본 사람</div>
+        <button class="opt" data-actor="user" aria-pressed="${actor === 'user'}">${esc(d.names.user)}</button>
+        <button class="opt" data-actor="character" aria-pressed="${actor === 'character'}">${esc(d.names.char)}</button></div>
+      <div class="pet-actions">${CARE_LABELS.map(([k, l]) => `<button class="btn" data-care="${k}">${l}</button>`).join('')}</div>
+      <p class="muted" style="margin:0;font-size:12px">앱을 꺼 둔 시간만큼 수치가 떨어지지는 않아요. 돌보면 폴짝 반응해요!</p></section>`;
+    if (view === 'diary') return `<section class="pet-box"><h2>육성일지 기록</h2>
+      <form id="petDiary" class="pet-form">
+        <label>기록 종류<select class="field" name="category"><option>일상</option><option>특별한 추억</option><option>건강</option><option>성장</option></select></label>
+        <label style="grid-column:1/-1">내용<textarea class="field" name="text" rows="3" maxlength="500" required></textarea></label>
+        <div style="grid-column:1/-1"><button class="btn primary" type="submit">기록하기</button></div>
+      </form></section>
+      <section class="pet-box"><h2>전체 기록</h2>${st.diary.slice().reverse().map((e) => logItem(e)).join('') || '<p class="muted" style="margin:0">아직 기록이 없어요.</p>'}</section>`;
+    if (view === 'memories') {
+      const a = st.diary.filter((e) => ['특별한 추억', '첫 만남', '성장'].includes(e.type));
+      return `<section class="pet-box"><h2>소중한 순간들</h2>${a.slice().reverse().map((e) => logItem(e, true)).join('') || '<p class="muted" style="margin:0">아직 앨범에 담긴 순간이 없어요.</p>'}</section>`;
+    }
+    return `${hero()}
+      <div style="display:flex;justify-content:center"><button class="btn" data-act="event">🎲 오늘의 한 컷</button></div>
+      <section class="pet-box"><h2>오늘의 컨디션</h2><div class="pet-stats">${stat('기분', st.care.mood)}${stat('건강', st.care.health)}${stat('포만감', st.care.hunger)}${stat('수분', st.care.hydration)}${stat('에너지', st.care.energy)}${stat('위생', st.care.hygiene)}</div></section>
+      <section class="pet-box"><h2>우리와의 유대감</h2><p class="muted" style="margin:0;font-size:12px">펫은 ${esc(josa(d.names.char, '과', '와'))} ${esc(josa(d.names.user, '을', '를'))} 구분해 알아봐요.</p><div class="pet-stats">${stat(esc(d.names.char), st.bond.character)}${stat(esc(d.names.user), st.bond.user)}</div></section>
+      <section class="pet-box"><h2>최근 일상</h2>${st.diary.slice(-3).reverse().map((e) => logItem(e)).join('') || '<p class="muted" style="margin:0">아직 기록이 없어요.</p>'}</section>
+      <div><button class="linkbtn" data-act="farewell" style="align-self:flex-start">이 대화방의 펫과 기록 지우기</button></div>`;
+  }
+
+  function draw() {
+    $app.innerHTML = shell('chats', `<div class="page" style="max-width:760px">
+      <div class="page-head"><a class="icon-btn" href="#/chat/${esc(chatId)}" aria-label="채팅으로">${ICON.back}</a>
+        <div style="flex:1;min-width:0"><h1 style="margin:0">우리의 작은 가족</h1><div class="muted" style="font-size:13px;margin-top:2px">${esc(chatData.character.name)} · ${esc(chatData.chat.title)}</div></div></div>
+      ${d.state.pet ? `<div class="seg">${[['home', '펫 홈'], ['care', '돌보기'], ['diary', '육성일지'], ['memories', '추억 앨범']].map(([k, l]) => `<button data-view="${k}" aria-pressed="${view === k}">${l}</button>`).join('')}</div>` : ''}
+      ${body()}
+      <p class="muted" style="font-size:12px;line-height:1.6;margin:0">펫 상황은 답변을 만들 때 마지막 내 메시지 쪽에 붙어서 캐릭터가 자연스럽게 알아요. 채팅창에 <b>!펫</b>이라고 보내도 이 화면이 열려요.</p>
+    </div>`);
+    hop = false;
+  }
+
+  const act = async (path, body) => {
+    try { d = await api(`/api/chats/${chatId}/pet/${path}`, { method: 'POST', body }); hop = path !== 'create'; draw(); }
+    catch (e) { toast(e.message); }
+  };
+
+  $app.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.view) { view = b.dataset.view; draw(); }
+    else if (b.dataset.actor) { actor = b.dataset.actor; draw(); }
+    else if (b.dataset.care) await act('care', { care: b.dataset.care, actor });
+    else if (b.dataset.act === 'event') await act('event', {});
+    else if (b.dataset.act === 'farewell') {
+      if (!confirm(`${josa(d.state.pet.name, '과', '와')} 모든 기록을 지울까요? 되돌릴 수 없어요.`)) return;
+      await api(`/api/chats/${chatId}/pet`, { method: 'DELETE' }); d = await api(`/api/chats/${chatId}/pet`); view = 'home'; draw();
+    }
+  };
+  $app.onchange = (e) => {
+    if (e.target.id === 'petSpecies') document.getElementById('petPrev').innerHTML = petImg(e.target.value);
+  };
+  $app.onsubmit = async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    if (e.target.id === 'petCreate') await act('create', { pet: { ...f, speciesLabel: sp.species[f.species] || f.species } });
+    if (e.target.id === 'petDiary') await act('diary', f);
+  };
+  draw();
+}
+
 // ---------- 길 찾기 ----------
 async function route() {
-  $app.onclick = null;
+  $app.onclick = null; $app.onchange = null; $app.onsubmit = null;
   const h = location.hash.replace(/^#/, '') || '/';
   if (!h.startsWith('/chat/')) applyView(loadView(null));
   try {
@@ -612,6 +741,7 @@ async function route() {
     else if (h === '/chats') await viewChats();
     else if (h === '/memory') { const chats = await api('/api/chats'); if (chats[0]) location.replace(`#/memory/${chats[0].id}`); else $app.innerHTML = shell('memory', '<div class="page"><div class="page-head"><h1>기억</h1></div><div class="empty">대화를 시작하면 여기에 기억이 쌓여요.</div></div>'); }
     else if (h.startsWith('/memory/')) await viewMemory(decodeURIComponent(h.slice(8)));
+    else if (h.startsWith('/pet/')) await viewPet(decodeURIComponent(h.slice(5)));
     else if (h === '/settings') await viewSettings();
     else await viewList();
   } catch (e) {

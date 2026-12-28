@@ -157,3 +157,28 @@ input[type="color"] { width: 36px; height: 36px; border: 1px solid var(--line); 
 .switch[aria-pressed="true"] { background: var(--accent); justify-content: flex-end; }
 .switch::after { content: ''; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF; }
 .badge { font-size: 12px; color: var(--accent); }
+
+/* 펫 (My Little Family) */
+.pet-hero { text-align: center; border: 1px solid var(--line); border-radius: 18px; padding: 18px 16px; background: var(--panel); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pet-wrap { position: relative; display: flex; justify-content: center; align-items: flex-end; height: 128px; margin: 2px 0 6px; }
+.pet-sprite { height: 112px; width: auto; image-rendering: pixelated; image-rendering: crisp-edges; animation: petbob 2.6s ease-in-out infinite; transform-origin: bottom center; }
+.pet-sprite.hop { animation: pethop .55s ease; }
+.pet-mood { position: absolute; top: 0; left: 62%; font-size: 20px; animation: petfloat 2.1s ease-in-out infinite; pointer-events: none; }
+@keyframes petbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes pethop { 0% { transform: translateY(0); } 28% { transform: translateY(-24px); } 52% { transform: translateY(0); } 70% { transform: translateY(-8px); } 100% { transform: translateY(0); } }
+@keyframes petfloat { 0%, 100% { transform: translateY(2px); opacity: .65; } 50% { transform: translateY(-7px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pet-sprite, .pet-sprite.hop, .pet-mood { animation: none; } }
+.pet-eyebrow { font-size: 11px; letter-spacing: .12em; color: var(--muted); }
+.pet-name { font-size: 22px; font-weight: 800; }
+.pet-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.pet-stats .lbl { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+.pet-box { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; background: var(--panel); display: flex; flex-direction: column; gap: 10px; }
+.pet-box h2 { margin: 0; font-size: 15px; }
+.pet-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.pet-actions .btn { font-weight: 500; }
+.pet-log { border-left: 2px solid var(--line); padding: 2px 0 2px 12px; }
+.pet-log b { font-size: 12px; color: var(--muted); font-weight: 600; }
+.pet-log p { margin: 4px 0 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
+.pet-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.pet-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.pet-form select { appearance: auto; }

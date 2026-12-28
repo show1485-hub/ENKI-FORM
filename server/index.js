@@ -6,6 +6,7 @@ import { parseCardFile, normalizeCard } from './cards.js';
 import { buildMessages, fillMacros } from './prompt.js';
 import { streamChat, cacheRatio } from './openrouter.js';
 import { authEnabled, loginRoute, logoutRoute, requireAuth } from './auth.js';
+import { loadPet, savePet, createPet, doCare, addDiary, applyEvent, petTail, ageDays, stage } from './pet.js';
 import { catchUp, memoryTail, memoryOverview, pruneMemories, redoMemory, turnsInPrefix } from './memory.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -243,6 +244,45 @@ app.delete('/api/notes/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- 펫 (My Little Family) ----------
+function petResponse(chatId) {
+  const st = loadPet(chatId);
+  const days = st.pet ? ageDays(st.pet.birthDate) : 0;
+  return { state: st, age_days: days, stage: st.pet ? stage(days) : null };
+}
+function petNames(chatId) {
+  const chat = db.prepare('SELECT character_id FROM chats WHERE id = ?').get(chatId);
+  const c = chat && getChar(chat.character_id);
+  return { char: c?.name || '캐릭터', user: getSettings().user_name || '나' };
+}
+const petChat = (req, res, next) => (db.prepare('SELECT 1 FROM chats WHERE id = ?').get(req.params.id) ? next() : res.status(404).json({ error: '채팅이 없어요.' }));
+
+app.get('/api/chats/:id/pet', petChat, (req, res) => res.json({ ...petResponse(req.params.id), names: petNames(req.params.id) }));
+
+app.post('/api/chats/:id/pet/:action', petChat, (req, res) => {
+  const id = req.params.id;
+  const st = loadPet(id);
+  try {
+    const a = req.params.action;
+    if (a === 'create') createPet(st, req.body?.pet || req.body);
+    else {
+      if (!st.pet) throw new Error('먼저 이 대화방의 반려동물을 맞이해 주세요.');
+      if (a === 'care') doCare(st, req.body?.care, req.body?.actor, petNames(id));
+      else if (a === 'diary') addDiary(st, req.body?.text, req.body?.category);
+      else if (a === 'event') applyEvent(st);
+      else return res.status(404).json({ error: '알 수 없는 동작이에요.' });
+    }
+    savePet(id, st);
+    res.json({ ...petResponse(id), names: petNames(id) });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// 작별: 이 대화방의 펫과 기록을 모두 지운다
+app.delete('/api/chats/:id/pet', petChat, (req, res) => {
+  db.prepare('DELETE FROM pets WHERE chat_id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
 // ---------- 생성 (SSE) ----------
 function sse(res) {
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -259,7 +299,10 @@ async function generate(req, res, { chatId, targetId, history }) {
   const s = getSettings();
   const { messages, dropped } = buildMessages({
     settings: s, card: c.card, history,
-    tail: (dropped) => memoryTail({ chatId, characterId: c.id, droppedTurns: turnsInPrefix(history, dropped), settings: s })
+    tail: (dropped) => [
+      ...memoryTail({ chatId, characterId: c.id, droppedTurns: turnsInPrefix(history, dropped), settings: s }),
+      ...petTail(chatId, { char: c.name, user: s.user_name || '나' })
+    ]
   });
   const send = sse(res);
   const ctrl = new AbortController();
