@@ -7,6 +7,7 @@ import { buildMessages, fillMacros, applyRegex, samplerBody } from './prompt.js'
 import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
 import { STYLES as COMMUNITY_STYLES, getMeta as communityMeta, saveMeta as saveCommunityMeta, listPosts, getPost, refreshFeed, moreComments, addMyPost, toggleLike } from './community.js';
 import { migrateConnections, listConnections, publicConn, getConnection, saveConnection, resolve as resolveConn, resolveChat, resolveAux, fetchModels, openKey, PROVIDERS, providerList, modelEndpoints } from './connections.js';
+import { loadStats as hamStats, record as hamRecord, resetStats as hamReset, setInject as hamInject, hamdokuTail, makeLine as hamLine } from './hamdoku.js';
 import { askHelper, HELPER_SETTING_KEYS, HELPER_CARD_KEYS } from './helper.js';
 import { semanticPick, vectorsFor, embedStats } from './embed.js';
 import { recordReceipt, receiptForMessage, listReceipts, hashText } from './receipts.js';
@@ -629,7 +630,8 @@ function assemble(chatId, history, sem = null) {
       ...lore.tail,
       ...(sem?.loreText ? [sem.loreText] : []),
       ...memoryTail({ chatId, characterId: c.id, droppedTurns: turnsInPrefix(history, dropped), settings: s, pickIds: sem?.memIds || null }),
-      ...petTail(chatId, { char: c.name, user: s.user_name || '나' })
+      ...petTail(chatId, { char: c.name, user: s.user_name || '나' }),
+      ...hamdokuTail(chatId, c.name)
     ],
     // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
     finalText: (() => { const u = [...history].reverse().find((h) => h.role === 'user'); return (u && directiveFor(u.content, c.card)) || ''; })()
@@ -818,6 +820,20 @@ app.post('/api/embed/rebuild', async (req, res) => {
     await vectorsFor({ apiKey: orKey(), model: s.embed_model || 'openai/text-embedding-3-small', kind: 'lore', items });
     res.json({ ok: true, count: items.length, stats: embedStats() });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ---------- 캣타워: 햄도쿠 ----------
+const hamChat = (req, res, next) => { const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id); if (!chat) return res.status(404).json({ error: '대화방이 없어요.' }); req.chat = chat; next(); };
+app.get('/api/chats/:id/hamdoku', hamChat, (req, res) => res.json({ stats: hamStats(req.chat.id), charName: getChar(req.chat.character_id)?.name || '' }));
+app.post('/api/chats/:id/hamdoku/record', hamChat, (req, res) => res.json({ stats: hamRecord(req.chat.id, req.body?.result) }));
+app.post('/api/chats/:id/hamdoku/inject', hamChat, (req, res) => res.json({ stats: hamInject(req.chat.id, req.body?.value) }));
+app.post('/api/chats/:id/hamdoku/reset', hamChat, (req, res) => res.json({ stats: hamReset(req.chat.id) }));
+app.post('/api/chats/:id/hamdoku/line', hamChat, async (req, res) => {
+  const c = getChar(req.chat.character_id);
+  const s = settingsFor(req.chat.id);
+  const conn = req.body?.connectionId && getConnection(req.body.connectionId) ? resolveConn(req.body.connectionId) : resolveChat(req.chat);
+  try { res.json({ text: await hamLine({ conn, chatId: req.chat.id, card: c.card, name: c.name, userName: s.user_name || '나', frame: req.body || {} }), charName: c.name }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // ---------- 숨숨집 도우미 ----------

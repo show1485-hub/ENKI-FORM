@@ -679,3 +679,29 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .room-links a { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; color: var(--muted); }
 .room-links a svg { width: 17px; height: 17px; }
 @media (hover: hover) { .room-links a:hover { background: var(--field); color: var(--accent); } }
+
+/* 캣타워 */
+.tower-hero { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: 24px; background: var(--panel); border: 2px solid var(--line); }
+.tower-hero img { width: 150px; height: auto; flex-shrink: 0; }
+.tower-hero div { display: flex; flex-direction: column; gap: 4px; }
+.tower-hero b { font-size: 18px; }
+.tower-hero span { font-size: 13px; color: var(--muted); }
+.tower { position: relative; display: flex; flex-direction: column; gap: 22px; padding: 10px 0 0; }
+.tower::before { content: ''; position: absolute; left: 50%; top: 20px; bottom: 30px; width: 22px; transform: translateX(-50%); border-radius: 6px;
+  background: repeating-linear-gradient(0deg, #E8CFA8 0 6px, #D9B98C 6px 8px); box-shadow: inset 0 0 0 2px #CDAA7A; }
+.tower-floor { position: relative; display: flex; }
+.tower-floor.left { justify-content: flex-start; }
+.tower-floor.right { justify-content: flex-end; }
+.tower-floor.soon { justify-content: center; }
+.tower-board { position: absolute; left: 50%; bottom: -8px; width: 62%; height: 14px; transform: translateX(-50%); border-radius: 10px; background: #F2DFC2; box-shadow: 0 3px 0 #D9B98C; z-index: 0; }
+.tower-floor.left .tower-board { left: 32%; } .tower-floor.right .tower-board { left: 68%; }
+.tower-card { position: relative; z-index: 1; width: min(420px, 78%); display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 22px; border: 2px solid var(--line); background: var(--panel); text-decoration: none; text-align: left; box-shadow: 0 6px 16px rgba(74, 58, 48, .08); transition: transform .15s; }
+@media (hover: hover) { .tower-card:hover { transform: translateY(-3px); } }
+.tower-card img { width: 64px; height: 64px; object-fit: contain; flex-shrink: 0; }
+.tower-card div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tower-card b { font-size: 16px; }
+.tower-card span { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.tower-floor.soon .tower-card { border-style: dashed; opacity: .75; width: min(300px, 70%); }
+.tower-base { height: 18px; margin: 4px 10%; border-radius: 12px; background: #E8D3B4; box-shadow: 0 4px 0 #CDAA7A; }
+@media (max-width: 760px) { .tower-card { width: 88%; padding: 10px 12px; } .tower-card img { width: 52px; height: 52px; } .tower-hero img { width: 110px; } }
+#hdRoot.hd { border-radius: 22px; }

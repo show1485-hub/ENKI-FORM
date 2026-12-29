@@ -27,6 +27,8 @@ const ICON = {
   globe: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/></svg>',
   code: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="M5 8.5c4-1 8 .5 11.5 4M4.2 12.5c4.5-1.5 9 .5 11 5M9 3.8c-1 4 .5 9.5 5.5 14"/><path d="M17 16.5c1.5 1.5 3 2 4 1.5"/></svg>',
   menu: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>',
+  tower: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="9" height="3" rx="1.2"/><rect x="10" y="10" width="10" height="3" rx="1.2"/><path d="M8.5 6v15M15 13v8M4 21h16"/><path d="M8.5 9h-.01M8.5 12h-.01M8.5 15h-.01"/></svg>',
+  ham: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 8.5 5 4.5l4 2M17.5 8.5 19 4.5l-4 2"/><path d="M4 15c0-4.4 3.6-8 8-8s8 3.6 8 8c0 2.8-3.6 4.5-8 4.5S4 17.8 4 15z"/><circle cx="9.3" cy="13" r=".9" fill="currentColor" stroke="none"/><circle cx="14.7" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>',
   talk: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M17 9h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-3"/></svg>',
   receipt: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
   gear: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>'
@@ -84,11 +86,11 @@ function shell(active, inner) {
   const link = (href, key, icon, label) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ''}>${icon}${label}</a>`;
   return `<div class="shell">
     <aside class="side"><a class="brand" href="#/"><img src="/icon-192.png" alt="" width="36" height="36"><span>SUMSUM HOUSE<small>숨숨집</small></span></a><nav aria-label="메인 메뉴">
-      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/receipts', 'receipts', ICON.receipt, '영수증')}${link('#/settings', 'settings', ICON.gear, '설정')}
+      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/tower', 'tower', ICON.tower, '캣타워')}${link('#/settings', 'settings', ICON.gear, '설정')}
     </nav><img class="side-peek" src="${hashPick(ART.scenes, active)}" alt=""></aside>
     <div class="content">${inner}</div>
     <nav class="tabbar" aria-label="메인 메뉴">
-      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/receipts', 'receipts', ICON.receipt, '영수증')}${link('#/settings', 'settings', ICON.gear, '설정')}
+      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/tower', 'tower', ICON.tower, '캣타워')}${link('#/settings', 'settings', ICON.gear, '설정')}
     </nav></div>`;
 }
 
@@ -231,7 +233,7 @@ function openRoomMenu(chatId, extra = []) {
 }
 
 // ---------- 화면 장식 (빈 화면 수채화, 제목 옆 스티커) ----------
-const HEAD_ART = { chats: ART.houses, memory: ART.sleepy, lore: ART.dogs, components: ART.houses, settings: ART.cats, receipts: ART.dogs };
+const HEAD_ART = { chats: ART.houses, memory: ART.sleepy, lore: ART.dogs, components: ART.houses, settings: ART.cats, receipts: ART.dogs, tower: ART.cats };
 function decorate() {
   for (const el of document.querySelectorAll('.empty:not([data-art])')) {
     el.dataset.art = '1';
@@ -270,7 +272,7 @@ function helperDraw() {
   let root = document.getElementById('helper');
   if (!root) { root = document.createElement('div'); root.id = 'helper'; document.body.appendChild(root); }
   const h = location.hash || '#/';
-  const hideFab = /^#\/chat\//.test(h) || !document.querySelector('.shell, .chat');
+  const hideFab = /^#\/(chat|tower\/hamdoku)\//.test(h) || !document.querySelector('.shell, .chat');
   if (!helper.open) {
     root.innerHTML = hideFab ? '' : `<button class="h-fab" id="hFab" aria-label="숨숨집 도우미 열기"><img src="${hashPick(ART.cats, 'helper')}" alt=""><span>도우미</span></button>`;
     return;
@@ -1295,6 +1297,53 @@ async function viewSettings() {
   draw();
 }
 
+
+// ---------- 캣타워 (영수증·햄도쿠 같은 놀거리 모음) ----------
+const TOWER = [
+  { key: 'hamdoku', title: '햄도쿠', desc: '캐릭터와 함께 햄스터 찾기 퍼즐 · 협동·대결·구경', art: '/art/ham-happy.png', needChat: true, href: (id) => `#/tower/hamdoku/${id}` },
+  { key: 'receipts', title: '영수증', desc: '답변마다 모델·토큰·캐시·비용 · 이번 달 합계', art: '/art/st-pair-eat.webp', href: () => '#/receipts' },
+  { key: 'community', title: '익명 커뮤니티', desc: '이야기를 본 그 세계 사람들의 게시판', art: '/art/st-heads.webp', needChat: true, href: (id) => `#/community/${id}` },
+  { key: 'pet', title: '우리의 작은 가족', desc: '대화방마다 함께 키우는 반려동물', art: '/art/st-dog-play.webp', needChat: true, href: (id) => `#/pet/${id}` },
+  { key: 'helper', title: '도우미 숨숨이', desc: '설정·캐릭터·로어북을 같이 다듬어요', art: '/art/st-cat-lick.webp', run: () => { helper.open = true; helperDraw(); } }
+];
+async function viewTower(sub = '') {
+  const [key, chatId] = sub.split('/');
+  const item = TOWER.find((t) => t.key === key);
+  if (item && item.needChat && !chatId) {
+    // 대화방 고르기
+    const chats = await api('/api/chats');
+    $app.innerHTML = shell('tower', `<div class="page" style="max-width:760px">
+      <div class="page-head"><a class="icon-btn" href="#/tower" aria-label="캣타워로">${ICON.back}</a><h1>${esc(item.title)}</h1></div>
+      <p class="muted" style="margin:-8px 0 0;font-size:14px">어느 대화방에서 할까요?</p>
+      ${chats.length ? `<div class="room-list">${chats.map((ch) => `<div class="room-row"><a class="room-main" href="${item.href(esc(ch.id))}"><b>${esc(ch.character_name)}</b><span class="muted">${esc(ch.title)} · ${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a></div>`).join('')}</div>` : '<div class="empty">대화방이 아직 없어요. 캐릭터와 대화를 먼저 시작해 주세요.</div>'}
+    </div>`);
+    return;
+  }
+  if (key === 'hamdoku' && chatId) return viewHamdoku(chatId);
+  $app.innerHTML = shell('tower', `<div class="page" style="max-width:820px">
+    <div class="page-head"><h1>캣타워</h1></div>
+    <section class="tower-hero"><img src="${randPick(ART.scenes)}" alt=""><div><b>놀거리가 층층이</b><span>캣타워 칸마다 기능이 하나씩 올라가 있어요.</span></div></section>
+    <div class="tower">
+      <div class="tower-floor soon"><span class="tower-board"></span><div class="tower-card"><img src="/art/st-cat-box.webp" alt=""><div><b>새 칸 준비 중</b><span>더 올라올 거예요</span></div></div></div>
+      ${TOWER.slice().reverse().map((t, i) => `<div class="tower-floor ${i % 2 ? 'right' : 'left'}"><span class="tower-board"></span>
+        ${t.run ? `<button class="tower-card" data-tower="${t.key}">` : `<a class="tower-card" href="${t.needChat ? `#/tower/${t.key}` : t.href()}">`}
+          <img src="${t.art}" alt=""><div><b>${esc(t.title)}</b><span>${esc(t.desc)}</span></div>${t.run ? '</button>' : '</a>'}</div>`).join('')}
+      <div class="tower-base"></div>
+    </div></div>`);
+  $app.onclick = (e) => { const b = e.target.closest('[data-tower]'); if (b) TOWER.find((t) => t.key === b.dataset.tower)?.run(); };
+}
+async function viewHamdoku(chatId) {
+  const [data, conns] = await Promise.all([api(`/api/chats/${chatId}`), api('/api/connections')]);
+  $app.innerHTML = shell('tower', `<div class="page" style="max-width:640px">
+    <div class="page-head"><a class="icon-btn" href="#/chat/${esc(chatId)}" aria-label="대화로">${ICON.back}</a>
+      <div style="flex:1;min-width:0"><h1 style="margin:0">햄도쿠</h1><div class="muted" style="font-size:13px;margin-top:2px">${esc(data.character.name)} · ${esc(data.chat.title)} · <a href="#/tower">캣타워</a></div></div></div>
+    <div id="hdRoot"></div></div>`);
+  const mod = await import('/tower/hamdoku.js');
+  const recent = data.messages.slice(-8).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', text: m.content })).filter((m) => m.text);
+  const unmount = mod.mountHamdoku(document.getElementById('hdRoot'), { chatId, recent, connections: conns.list.map((c) => ({ id: c.id, name: c.name, model: c.model })) });
+  pageCleanup = () => { try { unmount(); } catch { /* 무시 */ } };
+}
+
 // ---------- 익명 커뮤니티 ----------
 const STYLE_LABEL = { auto: '세계관 맞춤', dc: '갤러리', everytime: '익명 커뮤', sns: 'SNS', news: '소식·제보' };
 function ago(t) {
@@ -1404,10 +1453,10 @@ async function viewReceipts(chatId = '') {
     const fresh = Math.max(0, t.prompt_tokens - t.cached_tokens);
     const saved = Math.max(0, (t.standard || 0) - (t.final || 0));
     const label = range === 'today' ? '오늘' : range === 'month' ? '이번 달' : '지금까지';
-    $app.innerHTML = shell(room ? 'chats' : 'receipts', `<div class="page">
+    $app.innerHTML = shell(room ? 'chats' : 'tower', `<div class="page">
       ${room ? `<div class="page-head"><a class="icon-btn" href="#/chat/${esc(chatId)}" aria-label="채팅으로">${ICON.back}</a>
         <div style="flex:1;min-width:0"><h1 style="margin:0">이 대화의 영수증</h1><div class="muted" style="font-size:13px;margin-top:2px">${esc(room.character.name)} · ${esc(room.chat.title)} · <a href="#/receipts">전체 영수증 보기</a></div></div></div>
-      ${roomTabs(chatId, 'receipts')}` : '<div class="page-head"><h1>영수증</h1></div>'}
+      ${roomTabs(chatId, 'receipts')}` : `<div class="page-head"><a class="icon-btn" href="#/tower" aria-label="캣타워로">${ICON.back}</a><h1>영수증</h1></div>`}
       <div style="display:flex;gap:6px">${[['today', '오늘'], ['month', '이번 달'], ['all', '전체']].map(([k, l]) => `<button class="chip" data-range="${k}" aria-pressed="${range === k}">${l}</button>`).join('')}</div>
       <div class="rc-layout">
         <section class="rq total-paper" aria-label="합계">
@@ -1492,6 +1541,7 @@ async function viewChat(chatId) {
   const $send = document.getElementById('send');
   const $modelBtn = document.getElementById('modelBtn');
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
+    { key: 'ham', label: '햄도쿠', icon: ICON.ham, run: () => { location.hash = `#/tower/hamdoku/${chatId}`; } },
     { key: 'conn', label: '연결·페르소나', icon: ICON.gear, run: () => $modelBtn.click() },
     { key: 'view', label: '보기 설정', icon: '<b style="font-size:15px">Aa</b>', run: () => document.getElementById('aa').click() }
   ]);
@@ -1626,6 +1676,7 @@ async function viewChat(chatId) {
     if (busy) { busy.abort(); return; }
     const text = $input.value.trim();
     if (text === '!펫') { $input.value = ''; location.hash = `#/pet/${chatId}`; return; } // 펫 화면 열기
+    if (text === '!햄도쿠' || text === '!햄스터') { $input.value = ''; location.hash = `#/tower/hamdoku/${chatId}`; return; } // 햄도쿠 열기
     const last = messages[messages.length - 1];
     if (!text && (!last || last.role !== 'user')) return;
     $input.value = ''; autoGrow();
@@ -2197,6 +2248,7 @@ async function route() {
     else if (h.split('?')[0] === '/settings') await viewSettings();
     else if (h.split('?')[0] === '/receipts') await viewReceipts(new URLSearchParams(h.split('?')[1] || '').get('chat') || '');
     else if (h.startsWith('/community/')) await viewCommunity(decodeURIComponent(h.slice(11)));
+    else if (h === '/tower' || h.startsWith('/tower/')) await viewTower(h.slice(7).replace(/^\//, ''));
     else await viewList();
   } catch (e) {
     if (e.message !== '로그인이 필요해요.') { $app.innerHTML = shell('', `<div class="page"><div class="err" role="alert">${esc(e.message)}</div><a href="#/">처음으로</a></div>`); }
