@@ -103,7 +103,10 @@ const DEFAULT_SETTINGS = {
   models: [{ id: 'google/gemini-2.5-flash', label: '' }],
   default_connection: '',    // 기본 연결 프로필 id // 바로 고를 수 있게 등록해 둔 모델들
   temperature: 1.0,
-  krw_rate: 1400,            // 영수증에 원화로 어림해 보여 줄 때 쓰는 환율
+  krw_rate: 1400,            // 환율을 못 받아올 때·직접 입력할 때 쓰는 값
+  fx_auto: true,             // 실시간 환율 쓰기
+  flex_pct: 50,              // flex 할인율 (%)
+  flex_models: {},           // { '모델 이름': true } 이 모델은 flex로 계산
   max_tokens: 1200,
   // 생성 (샘플러). 기본값이면 요청에 넣지 않는다 (지원 안 하는 모델에서 오류가 나지 않게)
   top_p: 1,

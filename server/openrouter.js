@@ -49,6 +49,7 @@ export async function streamChat({ apiKey, body, onDelta, signal, receipt, base 
   let usage = null;
   let model = null;
   let provider = null;
+  let tier = null;
 
   for await (const chunk of res.body) {
     buf += decoder.decode(chunk, { stream: true });
@@ -64,6 +65,7 @@ export async function streamChat({ apiKey, body, onDelta, signal, receipt, base 
       if (json.error) throw new Error(`오픈라우터 오류: ${json.error.message || JSON.stringify(json.error)}`);
       if (json.model) model = json.model;
       if (json.provider) provider = json.provider;
+      if (json.service_tier) tier = json.service_tier;
       const delta = json.choices?.[0]?.delta?.content;
       if (delta) {
         text += delta;
@@ -72,7 +74,7 @@ export async function streamChat({ apiKey, body, onDelta, signal, receipt, base 
       if (json.usage) usage = json.usage;
     }
   }
-  const u = usage ? { ...usage, model, provider } : null;
+  const u = usage ? { ...usage, model, provider, service_tier: usage.service_tier || tier } : null;
   return { text, usage: u, receipt: receiptOf(receipt, body.model, u, t0) };
 }
 
@@ -93,7 +95,7 @@ export async function complete({ apiKey, body, signal, receipt, base = BASE, kin
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error) throw new Error(`${label(kind)} 오류 ${res.status}: ${data.error?.message || JSON.stringify(data).slice(0, 300)}`);
-  const u = data.usage ? { ...data.usage, model: data.model || body.model, provider: data.provider || null } : null;
+  const u = data.usage ? { ...data.usage, model: data.model || body.model, provider: data.provider || null, service_tier: data.service_tier || null } : null;
   return { text: String(data.choices?.[0]?.message?.content || '').trim(), usage: u, receipt: receiptOf(receipt, body.model, u, t0) };
 }
 

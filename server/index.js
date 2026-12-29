@@ -10,6 +10,7 @@ import { migrateConnections, listConnections, publicConn, getConnection, saveCon
 import { askHelper, HELPER_SETTING_KEYS, HELPER_CARD_KEYS } from './helper.js';
 import { semanticPick, vectorsFor, embedStats } from './embed.js';
 import { recordReceipt, receiptForMessage, listReceipts, hashText } from './receipts.js';
+import { catalog as priceCatalog, fx as fxRate, priceReceipt } from './pricing.js';
 import { authEnabled, loginRoute, logoutRoute, requireAuth } from './auth.js';
 import { loadPet, savePet, createPet, doCare, addDiary, applyEvent, petTail, ageDays, stage } from './pet.js';
 import { directiveFor, cleanComponents, componentsOf, EXT } from './commands.js';
@@ -320,14 +321,15 @@ app.post('/api/chats', (req, res) => {
   res.json({ id });
 });
 
-app.get('/api/chats/:id', (req, res) => {
+app.get('/api/chats/:id', async (req, res) => {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
   const c = getChar(chat.character_id);
   const msgs = listMessages(chat.id);
   // 답변마다 영수증 요약을 붙여 준다 (토큰·캐시·비용)
-  const rec = db.prepare("SELECT message_id, model, prompt_tokens, cached_tokens, completion_tokens, cost FROM receipts WHERE chat_id = ? AND kind = 'chat' AND message_id IS NOT NULL ORDER BY created_at").all(chat.id);
-  const byMsg = new Map(rec.map((x) => [x.message_id, x]));
+  const rec = db.prepare("SELECT message_id, model, tier, prompt_tokens, cached_tokens, completion_tokens, reasoning_tokens, cost FROM receipts WHERE chat_id = ? AND kind = 'chat' AND message_id IS NOT NULL ORDER BY created_at").all(chat.id);
+  const st = getSettings(); const cat = await priceCatalog();
+  const byMsg = new Map(rec.map((x) => [x.message_id, { ...x, final: priceReceipt(x, st, cat).final }]));
   res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
 });
 
@@ -861,27 +863,44 @@ app.post('/api/helper/apply', (req, res) => {
 
 // ---------- 영수증 ----------
 setReceiptHook(recordReceipt);
-app.get('/api/receipts', (req, res) => {
+// 글자 수: 전체 / 순수(코드블록·HTML 태그 뺀 본문)
+function charCounts(messageId) {
+  const m = messageId && db.prepare('SELECT swipes, swipe_idx FROM messages WHERE id = ?').get(messageId);
+  if (!m) return null;
+  let t = '';
+  try { t = JSON.parse(m.swipes)[m.swipe_idx] || ''; } catch { /* 무시 */ }
+  const pure = t.replace(/```[\s\S]*?```/g, '').replace(/<[^>]+>/g, '');
+  return { total: t.length, pure: pure.trim().length };
+}
+async function enrich(items) {
+  const s = getSettings();
+  const [cat, rate] = await Promise.all([priceCatalog(), fxRate(s)]);
+  return { fx: rate, items: items.map((r) => ({ ...r, price: priceReceipt(r, s, cat) })) };
+}
+app.get('/api/receipts', async (req, res) => {
   const range = String(req.query.range || 'month');
   const d = new Date(); let from = 0;
   if (range === 'today') from = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   else if (range === 'month') from = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-  res.json(listReceipts({ chatId: req.query.chat || null, from, limit: Number(req.query.limit) || 100, before: Number(req.query.before) || 0 }));
+  const base = listReceipts({ chatId: req.query.chat || null, from, limit: Number(req.query.limit) || 100, before: Number(req.query.before) || 0 });
+  const { fx, items } = await enrich(base.items);
+  // 합계는 기간 전체를 다시 계산 (단가·flex 반영)
+  const all = (await enrich(listReceipts({ chatId: req.query.chat || null, from, limit: 5000 }).items)).items;
+  const sum = (f) => all.reduce((a, r) => a + (f(r) || 0), 0);
+  const byModel = {};
+  for (const r of all) { const k = r.model || '?'; (byModel[k] ||= { model: k, calls: 0, prompt_tokens: 0, cached_tokens: 0, completion_tokens: 0, final: 0, flexed: r.price.flexed }); const b = byModel[k]; b.calls++; b.prompt_tokens += r.prompt_tokens; b.cached_tokens += r.cached_tokens; b.completion_tokens += r.completion_tokens; b.final += r.price.final || 0; }
+  res.json({ fx, items, total: { ...base.total, final: sum((r) => r.price.final), standard: sum((r) => r.price.standard ?? r.price.final), reasoning_tokens: sum((r) => r.reasoning_tokens) }, byModel: Object.values(byModel).sort((a, b) => b.final - a.final) });
 });
-app.get('/api/messages/:id/receipt', (req, res) => res.json(receiptForMessage(req.params.id)));
+app.get('/api/messages/:id/receipt', async (req, res) => {
+  const r = receiptForMessage(req.params.id);
+  if (!r) return res.json(null);
+  const { fx, items } = await enrich([r]);
+  res.json({ ...items[0], fx, chars: charCounts(req.params.id) });
+});
+app.get('/api/fx', async (req, res) => res.json(await fxRate(getSettings())));
 
 // ---------- 모델 목록 (오픈라우터 카탈로그, 6시간 보관) ----------
-let CATALOG = { at: 0, list: [] };
-app.get('/api/models/catalog', async (req, res) => {
-  if (Date.now() - CATALOG.at < 6 * 3600 * 1000 && CATALOG.list.length) return res.json(CATALOG.list);
-  try {
-    const base = (process.env.OPENROUTER_BASE || 'https://openrouter.ai/api/v1').replace(/\/$/, '');
-    const r = await fetch(`${base}/models`, { signal: AbortSignal.timeout(10000) });
-    const j = await r.json();
-    CATALOG = { at: Date.now(), list: (j.data || []).map((m) => ({ id: m.id, name: m.name, context: m.context_length, prompt: Number(m.pricing?.prompt) || 0, completion: Number(m.pricing?.completion) || 0 })) };
-    res.json(CATALOG.list);
-  } catch { res.json(CATALOG.list); }
-});
+app.get('/api/models/catalog', async (req, res) => res.json((await priceCatalog()).list));
 
 // ---------- 화면 ----------
 app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'] }));

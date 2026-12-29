@@ -24,6 +24,11 @@ CREATE TABLE IF NOT EXISTS receipts (
 CREATE INDEX IF NOT EXISTS receipts_chat ON receipts(chat_id, created_at);
 CREATE INDEX IF NOT EXISTS receipts_time ON receipts(created_at);
 `);
+{
+  const have = db.prepare('PRAGMA table_info(receipts)').all().map((c) => c.name);
+  if (!have.includes('reasoning_tokens')) db.exec('ALTER TABLE receipts ADD COLUMN reasoning_tokens INTEGER NOT NULL DEFAULT 0');
+  if (!have.includes('tier')) db.exec('ALTER TABLE receipts ADD COLUMN tier TEXT');
+}
 
 export const KIND_LABEL = { chat: '대화', memory: '기억 정리', jsx: '컴포넌트 만들기', community: '커뮤니티', embed: '임베딩', helper: '도우미' };
 export const CACHE_MIN = 4096; // Gemini 암시적 캐시가 붙기 시작하는 대략적인 입력 크기
@@ -58,6 +63,8 @@ export function recordReceipt({ meta = {}, model, usage, ms }) {
     prompt_tokens: Number(u.prompt_tokens) || 0,
     cached_tokens: Number(u.prompt_tokens_details?.cached_tokens) || 0,
     completion_tokens: Number(u.completion_tokens) || 0,
+    reasoning_tokens: Number(u.completion_tokens_details?.reasoning_tokens ?? u.reasoning_tokens) || 0,
+    tier: u.service_tier || null,
     cost: typeof u.cost === 'number' ? u.cost : null,
     ms: ms ?? null,
     prefix_hash: meta.prefixHash || null,
@@ -68,8 +75,8 @@ export function recordReceipt({ meta = {}, model, usage, ms }) {
     ? db.prepare("SELECT * FROM receipts WHERE chat_id = ? AND kind = 'chat' ORDER BY created_at DESC LIMIT 1").get(r.chat_id)
     : null;
   r.notes = JSON.stringify(diagnose(r, prev));
-  db.prepare(`INSERT INTO receipts(id, chat_id, message_id, kind, model, provider, prompt_tokens, cached_tokens, completion_tokens, cost, ms, prefix_hash, dropped, notes, created_at)
-    VALUES(@id, @chat_id, @message_id, @kind, @model, @provider, @prompt_tokens, @cached_tokens, @completion_tokens, @cost, @ms, @prefix_hash, @dropped, @notes, @created_at)`).run(r);
+  db.prepare(`INSERT INTO receipts(id, chat_id, message_id, kind, model, provider, prompt_tokens, cached_tokens, completion_tokens, reasoning_tokens, tier, cost, ms, prefix_hash, dropped, notes, created_at)
+    VALUES(@id, @chat_id, @message_id, @kind, @model, @provider, @prompt_tokens, @cached_tokens, @completion_tokens, @reasoning_tokens, @tier, @cost, @ms, @prefix_hash, @dropped, @notes, @created_at)`).run(r);
   return shape(r);
 }
 

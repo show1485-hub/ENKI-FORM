@@ -101,44 +101,82 @@ function modelLabel(id, settings) {
   return (m && m.label) || shortModel(id);
 }
 const n0 = (v) => Number(v || 0).toLocaleString();
+let FXRATE = 0; // 마지막으로 받은 실시간 환율
 function money(usd, settings) {
   if (usd == null) return '—';
-  const krw = usd * (Number(settings?.krw_rate) || 1400);
+  const krw = usd * (FXRATE || Number(settings?.krw_rate) || 1400);
   return `$${usd < 0.01 ? usd.toFixed(5) : usd.toFixed(4)} <small>≈ ₩${krw < 10 ? krw.toFixed(1) : Math.round(krw).toLocaleString()}</small>`;
 }
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const when = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const usd = (v) => (v == null ? '—' : `$${v === 0 ? '0' : v < 0.0001 ? v.toFixed(6) : v < 0.01 ? v.toFixed(5) : v.toFixed(4)}`);
+const won = (v, rate) => { const k = v * rate; return `₩${k < 10 ? k.toFixed(1) : Math.round(k).toLocaleString()}`; };
 
+// 종량제 영수증 한 장
 function receiptPaper(r, settings) {
-  const ratio = pct(r.cached_tokens, r.prompt_tokens);
+  const p = r.price || {};
+  const rate = r.fx?.rate || FXRATE || Number(settings?.krw_rate) || 1400;
+  const reasoning = Number(r.reasoning_tokens) || 0;
   const fresh = Math.max(0, r.prompt_tokens - r.cached_tokens);
-  return `<div class="paper">
-    <div class="paper-head"><img class="paper-px" src="${hashPick(ART.pets, r.id)}" alt=""><b>SUMSUM HOUSE</b><span>숨숨집 영수증 · ${esc(r.kind_label || '대화')}</span></div>
-    <div class="paper-meta"><span>${esc(when(r.created_at))}</span><span>${r.ms ? `${(r.ms / 1000).toFixed(1)}초` : ''}</span></div>
-    ${r.character_name ? `<div class="paper-meta"><span>${esc(r.character_name)}</span><span>${esc(r.chat_title || '')}</span></div>` : ''}
-    <hr>
-    <div class="paper-row"><span>모델</span><b>${esc(modelLabel(r.model, settings))}</b></div>
-    <div class="paper-sub">${esc(r.model || '')}${r.provider ? ` · ${esc(r.provider)}` : ''}</div>
-    <hr>
-    <div class="paper-row"><span>입력 (새로 읽음)</span><span>${n0(fresh)}</span></div>
-    <div class="paper-row"><span>입력 (캐시)</span><span>${n0(r.cached_tokens)}</span></div>
-    <div class="paper-row"><span>출력</span><span>${n0(r.completion_tokens)}</span></div>
-    <div class="paper-bar" aria-label="캐시 적중 ${ratio}%"><i style="width:${ratio}%"></i></div>
-    <div class="paper-row"><span>캐시 적중</span><b>${ratio}%</b></div>
-    <hr>
-    <div class="paper-row total"><span>합계</span><b>${money(r.cost, settings)}</b></div>
-    ${r.notes?.length ? `<hr><div class="paper-notes"><b><img class="paw-i" src="/art/st-paw-pink.webp" alt="">캐시 메모</b>${r.notes.map((t) => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
-    <div class="paper-foot"><img class="paper-foot-px" src="${hashPick(ART.pairs, r.id + 'f')}" alt="">이용해 주셔서 고마워요</div>
+  const part = (v) => (p.priced ? ` <span class="rq-usd">(${usd(v)})</span>` : '');
+  const row = (chip, cls, label, n, v) => `<div class="rq-row"><span class="rq-chip ${cls}">${chip}</span><b>${label}</b><span class="rq-v"><b>${n0(n)}</b> 토큰${part(v)}</span></div>`;
+  return `<div class="rq">
+    <div class="rq-head"><b>🧾 종량제 영수증</b><small>USAGE RECEIPT</small></div>
+    <div class="rq-meta"><span>${esc(r.kind_label || '대화')} · ${esc(when(r.created_at))}</span><span>${r.ms ? `${(r.ms / 1000).toFixed(1)}초` : ''}</span></div>
+    ${r.character_name ? `<div class="rq-meta"><span>${esc(r.character_name)}</span><span>${esc(r.chat_title || '')}</span></div>` : ''}
+    <div class="rq-dash"></div>
+    <div class="rq-pill"><span class="rq-k">✦ 모델</span><span class="rq-model"><b>${esc(modelLabel(r.model, settings))}</b>${p.flexed ? '<span class="rq-flex">⚡FLEX</span>' : ''}</span></div>
+    ${r.chars ? `<div class="rq-row"><span class="rq-k">📄 총 글자수</span><span class="rq-v"><b>${n0(r.chars.total)}</b>자</span></div>
+      <div class="rq-row"><span class="rq-k">⌨ 순 글자수</span><span class="rq-v"><b>${n0(r.chars.pure)}</b>자<small>코드·HTML 제외</small></span></div><div class="rq-dash"></div>` : '<div class="rq-dash"></div>'}
+    ${row('→', 'in', '입력', fresh, p.parts?.input)}
+    ${r.cached_tokens ? row('↺', 'ca', '캐시', r.cached_tokens, p.parts?.cache) : ''}
+    ${row('←', 'out', '출력', Math.max(0, r.completion_tokens - reasoning), p.parts?.output)}
+    ${reasoning ? row('🧠', 're', '추론', reasoning, p.parts?.reasoning) : ''}
+    <div class="rq-bar" aria-label="캐시 적중 ${pct(r.cached_tokens, r.prompt_tokens)}%"><i style="width:${pct(r.cached_tokens, r.prompt_tokens)}%"></i></div>
+    <div class="rq-row small"><span class="rq-k">캐시 적중</span><span class="rq-v"><b>${pct(r.cached_tokens, r.prompt_tokens)}%</b></span></div>
+    ${p.discount_pct ? `<div class="rq-disc"><span>🏷️ ${p.promo ? '할인' : 'flex 할인'} (−${p.discount_pct}%)</span><span>( − ${usd(p.discount_usd)})</span></div>` : ''}
+    <div class="rq-rule"></div>
+    <div class="rq-total"><span class="lab">🪙 총</span><span><b class="big">${usd(p.final)}</b><span class="krw">(${p.final == null ? '—' : won(p.final, rate)})</span></span></div>
+    <div class="rq-fx">* USD 1 = ₩${rate.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} ${r.fx?.auto === false ? '(직접 입력한 환율)' : `(실시간 환율${r.fx?.source ? ` · ${esc(r.fx.source)}` : ''}${r.fx?.date ? ` · ${esc(r.fx.date)}` : ''})`}</div>
+    ${!p.priced ? '<div class="rq-note">이 모델은 오픈라우터 단가표에서 못 찾아서, 오픈라우터가 알려 준 청구액으로 보여 줘요.</div>' : r.cost != null && Math.abs(r.cost - p.final) > 0.000001 ? `<div class="rq-note">오픈라우터 실제 청구액: ${usd(r.cost)}</div>` : ''}
+    <details class="rq-more"><summary><span>⌄ 오픈라우터 실시간 단가</span><span>⤢</span></summary>
+      ${p.rates ? `<div class="rq-rates"><div><span>입력</span><span>$${p.rates.prompt.toFixed(3)} / 1M</span></div><div><span>캐시 읽기</span><span>$${p.rates.cache_read.toFixed(3)} / 1M</span></div><div><span>출력</span><span>$${p.rates.completion.toFixed(3)} / 1M</span></div><div class="muted"><span>단가 기준</span><span>${esc(p.rates.matched)}</span></div></div>` : '<p class="muted" style="margin:6px 0">단가를 찾지 못했어요.</p>'}
+      <div class="rq-detect">감지된 티어: ${esc(r.tier || '표준(표기 없음)')}${p.flex_auto ? ' · flex 자동 감지됨' : ''}</div>
+      <div class="rq-flexset"><span>Flex 할인율</span><input type="number" min="0" max="100" step="any" value="${esc(p.flex_pct ?? 50)}" data-flexpct aria-label="Flex 할인율"><span>%</span><button type="button" data-flexsave>저장</button></div>
+      ${p.flex_auto ? '' : `<label class="rq-mflex"><input type="checkbox" data-flexmodel="${esc(r.model || '')}" ${p.flexed ? 'checked' : ''}> 이 모델을 flex로 계산 (${esc(r.model || '')})</label>`}
+    </details>
+    ${r.notes?.length ? `<div class="rq-notes"><b><img class="paw-i" src="/art/st-paw-pink.webp" alt="">캐시 메모</b>${r.notes.map((t) => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
+    <div class="rq-foot"><div class="rq-barcode"></div><img src="${hashPick(ART.pairs, r.id || 'r')}" alt=""></div>
   </div>`;
 }
-function openReceipt(r, settings) {
+function openReceipt(r, settings, refetch) {
+  if (r?.fx?.rate) FXRATE = r.fx.rate;
   const bg = document.createElement('div');
   bg.className = 'sheet-bg center';
-  bg.innerHTML = `<div class="receipt-sheet" role="dialog" aria-modal="true" aria-label="영수증">
-    <button class="icon-btn close" aria-label="닫기">${ICON.close}</button>${r ? receiptPaper(r, settings) : '<div class="paper"><p class="muted" style="text-align:center">이 답변은 영수증이 없어요.<br>영수증 기능을 넣기 전에 만든 답변이거나, 사용량을 받지 못했어요.</p></div>'}</div>`;
+  const paint = (rr) => {
+    bg.innerHTML = `<div class="receipt-sheet" role="dialog" aria-modal="true" aria-label="영수증">
+      <button class="icon-btn close" aria-label="닫기">${ICON.close}</button>${rr ? receiptPaper(rr, settings) : '<div class="rq"><p class="muted" style="text-align:center">이 답변은 영수증이 없어요.<br>영수증 기능을 넣기 전에 만든 답변이거나, 사용량을 받지 못했어요.</p></div>'}</div>`;
+  };
+  paint(r);
   const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
-  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('.close')) close(); });
+  bg.addEventListener('click', async (e) => {
+    if (e.target === bg || e.target.closest('.close')) { close(); return; }
+    if (e.target.closest('[data-flexsave]')) {
+      const v = Number(bg.querySelector('[data-flexpct]').value);
+      settings.flex_pct = Math.max(0, Math.min(100, v || 0));
+      await api('/api/settings', { method: 'PUT', body: { flex_pct: settings.flex_pct } });
+      if (refetch) { r = await refetch(); paint(r); bg.querySelector('.rq-more').open = true; } toast('flex 할인율을 저장했어요.');
+    }
+  });
+  bg.addEventListener('change', async (e) => {
+    const cb = e.target.closest('[data-flexmodel]'); if (!cb) return;
+    const fm = { ...(settings.flex_models || {}) };
+    if (cb.checked) fm[cb.dataset.flexmodel] = true; else delete fm[cb.dataset.flexmodel];
+    settings.flex_models = fm;
+    await api('/api/settings', { method: 'PUT', body: { flex_models: fm } });
+    if (refetch) { r = await refetch(); paint(r); bg.querySelector('.rq-more').open = true; }
+  });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(bg);
   bg.querySelector('.close').focus();
@@ -740,6 +778,7 @@ async function viewSettings() {
   const sw = (key, label, desc) => `<div class="row"><div class="lab">${label}${desc ? `<small>${desc}</small>` : ''}</div><button type="button" class="switch" data-sw="${key}" aria-pressed="${!!s[key]}" aria-label="${label}"></button></div>`;
   const chipsInput = (key, label, desc, ph) => `<div class="mk-field"><span class="lbl">${label}</span>${desc ? `<small>${desc}</small>` : ''}
       <div class="mk-tags" data-chips="${key}">${(s[key] || []).map((t, i) => `<span>${esc(t)}<button type="button" data-unchip="${key}:${i}" aria-label="${esc(t)} 빼기">×</button></span>`).join('')}<input data-chipin="${key}" placeholder="${esc(ph)}" aria-label="${label} 추가"></div></div>`;
+  const chipsFlex = () => `<div class="mk-tags">${Object.keys(s.flex_models || {}).map((m) => `<span>${esc(m)}<button type="button" data-unflex="${esc(m)}" aria-label="${esc(m)} flex 끄기">×</button></span>`).join('')}</div>`;
   const saveBar = () => `<div class="savebar"><button class="btn primary" type="button" data-save>저장</button><span class="muted" style="font-size:12px">${dirty.size ? '저장하지 않은 변경이 있어요' : ''}</span></div>`;
   const set = (k, v) => { s[k] = v; dirty.add(k); const bar = document.querySelector('.savebar span'); if (bar) bar.textContent = '저장하지 않은 변경이 있어요'; };
 
@@ -822,7 +861,12 @@ async function viewSettings() {
       <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn" type="button" data-embed-build>로어북 미리 임베딩하기</button><span class="muted" id="embedStat" style="font-size:12px"></span></div>
     </section>
     <section class="set-card"><h2>영수증</h2>
-      <label class="mk-field"><span class="lbl">원화 환율</span><small>영수증에 ₩로 어림해 보여 줄 때 써요</small><input class="field" type="number" min="100" step="10" data-numfield="krw_rate" value="${esc(s.krw_rate)}" style="max-width:160px"></label>
+      <p class="hint">금액은 <b>오픈라우터 실시간 단가</b>(입력·캐시·출력·추론)로 계산해요. flex로 돌린 모델은 영수증의 「오픈라우터 실시간 단가」를 펼쳐서 「이 모델을 flex로 계산」을 켜면 할인돼요.</p>
+      ${sw('fx_auto', '실시간 환율 쓰기', '1시간마다 USD→KRW 환율을 새로 받아요 (frankfurter, 안 되면 ExchangeRate-API)')}
+      <div class="row" style="gap:8px"><span class="muted" style="font-size:13px" id="fxNow">지금 환율 불러오는 중…</span></div>
+      <label class="mk-field"><span class="lbl">직접 입력 환율</span><small>실시간 환율을 끄거나 못 받아올 때 써요</small><input class="field" type="number" min="100" step="1" data-numfield="krw_rate" value="${esc(s.krw_rate)}" style="max-width:160px"></label>
+      <label class="mk-field"><span class="lbl">Flex 할인율 (%)</span><small>flex로 계산하는 모델에 적용돼요</small><input class="field" type="number" min="0" max="100" step="any" data-numfield="flex_pct" value="${esc(s.flex_pct ?? 50)}" style="max-width:160px"></label>
+      ${Object.keys(s.flex_models || {}).length ? `<div class="mk-field"><span class="lbl">flex로 계산하는 모델</span>${chipsFlex()}</div>` : ''}
       <a class="btn" href="#/receipts" style="align-self:flex-start;display:inline-flex;align-items:center;gap:6px;text-decoration:none">${ICON.receipt}영수증 보기</a></section>
     ${saveBar()}`;
 
@@ -984,6 +1028,7 @@ async function viewSettings() {
     $app.innerHTML = shell('settings', `<div class="page" style="max-width:1100px"><div class="page-head"><h1>설정</h1></div>
       <div class="set-layout"><nav class="set-tabs" aria-label="설정 분류">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('')}</nav>
       <div class="set-body">${body}</div></div></div>`);
+    if (tab === 'conn') api('/api/fx').then((f) => { const el = document.getElementById('fxNow'); if (el) el.textContent = `지금: USD 1 = ₩${Number(f.rate).toLocaleString('ko-KR', { maximumFractionDigits: 2 })} · ${f.source}${f.date ? ` · ${f.date}` : ''}`; }).catch(() => {});
     if (tab === 'style') { const p = document.getElementById('stylePreview'); if (p) p.textContent = styleLocal(); }
     if (tab === 'regex') for (const el of document.querySelectorAll('[data-rtest]')) testRegex(el.dataset.rtest);
   }
@@ -1058,6 +1103,7 @@ async function viewSettings() {
     if ('save' in d) { await save(); return; }
     if (d.reset) { set(d.reset, Number(d.def)); draw(); return; }
     if (d.sw) { set(d.sw, !s[d.sw]); b.setAttribute('aria-pressed', String(!!s[d.sw])); return; }
+    if (d.unflex) { const fm = { ...(s.flex_models || {}) }; delete fm[d.unflex]; set('flex_models', fm); draw(); return; }
     if (d.unchip) { const [k, i] = d.unchip.split(':'); const arr = [...(s[k] || [])]; arr.splice(Number(i), 1); set(k, arr); draw(); return; }
     // 연결
     if ('cnew' in d) { editing = 'new'; draft = { id: '', name: '', folder: '', provider: 'openrouter', base_url: '', api_key: '', model: '', reasoning_effort: '' }; modelOpen = false; draw(); document.querySelector('[data-cf="name"]')?.focus(); return; }
@@ -1240,39 +1286,50 @@ async function viewReceipts() {
   let range = 'month';
   async function draw() {
     const d = await api(`/api/receipts?range=${range}&limit=200`);
+    if (d.fx?.rate) FXRATE = d.fx.rate;
+    const rate = d.fx?.rate || Number(settings.krw_rate) || 1400;
     const t = d.total;
     const fresh = Math.max(0, t.prompt_tokens - t.cached_tokens);
+    const saved = Math.max(0, (t.standard || 0) - (t.final || 0));
+    const label = range === 'today' ? '오늘' : range === 'month' ? '이번 달' : '지금까지';
     $app.innerHTML = shell('receipts', `<div class="page">
       <div class="page-head"><h1>영수증</h1></div>
       <div style="display:flex;gap:6px">${[['today', '오늘'], ['month', '이번 달'], ['all', '전체']].map(([k, l]) => `<button class="chip" data-range="${k}" aria-pressed="${range === k}">${l}</button>`).join('')}</div>
       <div class="rc-layout">
-        <section class="paper total-paper" aria-label="합계">
-          <div class="paper-head"><img class="paper-px" src="${hashPick(ART.houses, range)}" alt=""><b>SUMSUM HOUSE</b><span>${range === 'today' ? '오늘' : range === 'month' ? '이번 달' : '지금까지'} 합계</span></div>
-          <hr>
-          <div class="paper-row"><span>요청</span><span>${n0(t.calls)}번</span></div>
-          <div class="paper-row"><span>입력 (새로 읽음)</span><span>${n0(fresh)}</span></div>
-          <div class="paper-row"><span>입력 (캐시)</span><span>${n0(t.cached_tokens)}</span></div>
-          <div class="paper-row"><span>출력</span><span>${n0(t.completion_tokens)}</span></div>
-          <div class="paper-bar"><i style="width:${pct(t.cached_tokens, t.prompt_tokens)}%"></i></div>
-          <div class="paper-row"><span>캐시 적중</span><b>${pct(t.cached_tokens, t.prompt_tokens)}%</b></div>
-          <hr>
-          <div class="paper-row total"><span>합계</span><b>${money(t.cost ?? (t.calls ? 0 : null), settings)}</b></div>
-          ${d.byModel.length ? `<hr><div class="paper-sub" style="margin-bottom:6px">모델별</div>${d.byModel.map((m) => `<div class="paper-row"><span>${esc(modelLabel(m.model, settings))} <small>${n0(m.calls)}번 · 캐시 ${pct(m.cached_tokens, m.prompt_tokens)}%</small></span><span>${money(m.cost, settings)}</span></div>`).join('')}` : ''}
-          <div class="paper-foot"><img class="paper-foot-px" src="/art/st-pair-eat.webp" alt="">비용은 오픈라우터가 알려 준 값이에요</div>
+        <section class="rq total-paper" aria-label="합계">
+          <div class="rq-head"><b>🧾 ${label} 합계</b><small>MONTHLY STATEMENT</small></div>
+          <div class="rq-dash"></div>
+          <div class="rq-row"><span class="rq-k">요청</span><span class="rq-v"><b>${n0(t.calls)}</b>번</span></div>
+          <div class="rq-row"><span class="rq-chip in">→</span><b>입력</b><span class="rq-v"><b>${n0(fresh)}</b> 토큰</span></div>
+          <div class="rq-row"><span class="rq-chip ca">↺</span><b>캐시</b><span class="rq-v"><b>${n0(t.cached_tokens)}</b> 토큰</span></div>
+          <div class="rq-row"><span class="rq-chip out">←</span><b>출력</b><span class="rq-v"><b>${n0(t.completion_tokens)}</b> 토큰</span></div>
+          ${t.reasoning_tokens ? `<div class="rq-row"><span class="rq-chip re">🧠</span><b>추론 (출력 중)</b><span class="rq-v"><b>${n0(t.reasoning_tokens)}</b> 토큰</span></div>` : ''}
+          <div class="rq-bar"><i style="width:${pct(t.cached_tokens, t.prompt_tokens)}%"></i></div>
+          <div class="rq-row small"><span class="rq-k">캐시 적중</span><span class="rq-v"><b>${pct(t.cached_tokens, t.prompt_tokens)}%</b></span></div>
+          ${saved > 0.000001 ? `<div class="rq-disc"><span>🏷️ 할인 받은 금액</span><span>( − ${usd(saved)})</span></div>` : ''}
+          <div class="rq-rule"></div>
+          <div class="rq-total"><span class="lab">🪙 총</span><span><b class="big">${usd(t.final || 0)}</b><span class="krw">(${won(t.final || 0, rate)})</span></span></div>
+          <div class="rq-fx">* USD 1 = ₩${rate.toLocaleString('ko-KR', { maximumFractionDigits: 2 })} ${d.fx?.auto === false ? '(직접 입력)' : `(실시간 환율${d.fx?.source ? ` · ${esc(d.fx.source)}` : ''})`}</div>
+          ${d.byModel.length ? `<div class="rq-dash"></div><div class="rq-k" style="margin-bottom:6px">모델별</div>${d.byModel.map((m) => `<div class="rq-row"><span>${esc(modelLabel(m.model, settings))}${m.flexed ? ' <span class="rq-flex sm">⚡FLEX</span>' : ''} <small class="muted">${n0(m.calls)}번 · 캐시 ${pct(m.cached_tokens, m.prompt_tokens)}%</small></span><span class="rq-v">${usd(m.final)}</span></div>`).join('')}` : ''}
+          <div class="rq-foot"><div class="rq-barcode"></div><img src="/art/st-pair-eat.webp" alt=""></div>
         </section>
         <section class="rc-list" aria-label="영수증 목록">
           ${d.items.length ? d.items.map((r, i) => `<button class="rc-item" data-i="${i}">
               <span class="rc-top"><b>${esc(r.character_name || r.kind_label)}</b><span>${esc(when(r.created_at))}</span></span>
-              <span class="rc-mid"><span class="rc-kind">${esc(r.kind_label)}</span>${esc(modelLabel(r.model, settings))}</span>
-              <span class="rc-bot"><span>입력 ${n0(r.prompt_tokens)} · 출력 ${n0(r.completion_tokens)}</span><span class="rc-cache ${r.cache_ratio >= 0.5 ? 'good' : ''}">캐시 ${pct(r.cached_tokens, r.prompt_tokens)}%</span><b>${money(r.cost, settings)}</b></span>
+              <span class="rc-mid"><span class="rc-kind">${esc(r.kind_label)}</span>${esc(modelLabel(r.model, settings))}${r.price?.flexed ? ' <span class="rq-flex sm">⚡FLEX</span>' : ''}</span>
+              <span class="rc-bot"><span>입력 ${n0(r.prompt_tokens)} · 출력 ${n0(r.completion_tokens)}</span><span class="rc-cache ${r.cache_ratio >= 0.5 ? 'good' : ''}">캐시 ${pct(r.cached_tokens, r.prompt_tokens)}%</span><b>${usd(r.price?.final)} <small>${r.price?.final == null ? '' : won(r.price.final, rate)}</small></b></span>
               ${r.notes?.length ? `<span class="rc-note"><img class="paw-i" src="/art/st-paw-pink.webp" alt="">${esc(r.notes[0])}</span>` : ''}
             </button>`).join('') : '<div class="empty">아직 영수증이 없어요.<br>대화를 하면 답변마다 영수증이 쌓여요.</div>'}
         </section>
       </div></div>`);
-    $app.onclick = (e) => {
+    $app.onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.range) { range = b.dataset.range; draw(); }
-      if (b.dataset.i) openReceipt(d.items[Number(b.dataset.i)], settings);
+      if (b.dataset.i) {
+        const it = d.items[Number(b.dataset.i)];
+        const get = async () => (it.message_id ? (await api(`/api/messages/${it.message_id}/receipt`)) || it : { ...it, fx: d.fx });
+        openReceipt(await get(), settings, async () => { const r = await get(); draw(); return r; });
+      }
     };
   }
   await draw();
@@ -1370,7 +1427,7 @@ async function viewChat(chatId) {
           ${isLast && messages.length > 1 ? `<button class="icon-btn" data-act="regen" aria-label="다시 쓰기">${ICON.redo}</button>` : ''}
           <button class="icon-btn" data-act="edit" data-id="${m.id}" aria-label="수정">${ICON.edit}</button>
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
-          ${m.role === 'assistant' ? `<button class="icon-btn" data-act="receipt" data-id="${m.id}" aria-label="영수증">${ICON.receipt}</button>${m.receipt ? `<span class="rc-mini">캐시 ${pct(m.receipt.cached_tokens, m.receipt.prompt_tokens)}%${m.receipt.cost != null ? ` · ₩${Math.max(0.1, m.receipt.cost * (Number(settings.krw_rate) || 1400)).toFixed(m.receipt.cost * (Number(settings.krw_rate) || 1400) < 10 ? 1 : 0)}` : ''}</span>` : ''}` : ''}
+          ${m.role === 'assistant' ? `<button class="icon-btn" data-act="receipt" data-id="${m.id}" aria-label="영수증">${ICON.receipt}</button>${m.receipt ? `<span class="rc-mini">캐시 ${pct(m.receipt.cached_tokens, m.receipt.prompt_tokens)}%${m.receipt.final != null ? ` · ${usd(m.receipt.final)}` : ''}</span>` : ''}` : ''}
           <button class="icon-btn" data-act="rewind" data-id="${m.id}" aria-label="여기서부터 지우기">${ICON.trash}</button>
         </div>`;
       return `<div class="turn ${cls}${isLast ? ' last' : ''}" id="m-${m.id}"><div class="turn-body"></div>${tools}</div>`;
@@ -1479,7 +1536,7 @@ async function viewChat(chatId) {
         const r = await api(`/api/messages/${id}`, { method: 'PATCH', body: { content: document.getElementById('editBox').value } });
         Object.assign(m, r); editing = null; drawMessages(); break;
       }
-      case 'receipt': openReceipt(await api(`/api/messages/${id}/receipt`), settings); break;
+      case 'receipt': { const get = () => api(`/api/messages/${id}/receipt`); openReceipt(await get(), settings, get); break; }
       case 'copy': await navigator.clipboard.writeText(m.content).then(() => toast('복사했어요.'), () => toast('복사하지 못했어요.')); break;
       case 'rewind':
         if (!confirm('이 메시지와 그 뒤를 모두 지울까요?')) return;
