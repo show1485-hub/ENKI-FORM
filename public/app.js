@@ -834,6 +834,24 @@ async function viewSettings() {
   let provs = [];               // 오픈라우터 공급자 전체 목록
   const endpoints = {};         // 모델 → 그 모델을 돌리는 공급자들
   const epModel = { g: '', c: '' };
+  const pvQuery = { g: null, c: null, i: null }; // 열려 있는 검색어 (null = 닫힘)
+  // 고를 수 있는 공급자: 오픈라우터 공급자 목록 + 불러온 모델별 공급자의 세부 이름(…/global, …/flex 등)
+  function pvChoices() {
+    const map = new Map(provs.map((p) => [p.slug, p.name]));
+    for (const list of Object.values(endpoints)) for (const e of list || []) if (e.tag && !map.has(e.tag)) {
+      const [base, ...rest] = e.tag.split('/');
+      map.set(e.tag, `${map.get(base) || e.name}${rest.length ? ` — ${rest.map((x) => x[0].toUpperCase() + x.slice(1)).join(' / ')}` : ''}`);
+    }
+    return [...map.entries()].map(([slug, name]) => ({ slug, name })).sort((a, b) => a.slug.localeCompare(b.slug));
+  }
+  const pvList = (t) => (t === 'i' ? (s.provider_ignore || []) : t === 'g' ? (s.provider_order || []) : (draft?.provider_order || []));
+  function pvInput(t, ph) {
+    const order = pvList(t); const q = pvQuery[t];
+    const shown = q == null ? [] : pvChoices().filter((p) => !order.includes(p.slug) && (!q || p.slug.includes(q.toLowerCase()) || p.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 40);
+    return `<div class="mk-tags">${order.map((x, i) => `<span>${t === 'i' ? '' : `${i + 1}. `}${esc(x)}${i && t !== 'i' ? `<button type="button" data-pv-up="${t}:${i}" aria-label="${esc(x)} 앞으로">↑</button>` : ''}<button type="button" data-pv-del="${t}:${i}" aria-label="${esc(x)} 빼기">×</button></span>`).join('')}
+        <input data-pv-in="${t}" value="${esc(q || '')}" placeholder="${order.length ? '' : esc(ph)}" aria-label="공급자 검색" autocomplete="off" role="combobox" aria-expanded="${shown.length > 0}"></div>
+      ${shown.length ? `<div class="combo-list pv-drop" role="listbox">${shown.map((p) => `<button type="button" role="option" data-pv-add="${t}:${esc(p.slug)}"><b>${esc(p.name)}</b><span>${esc(p.slug)}</span></button>`).join('')}</div>` : ''}`;
+  }
   const fmt1M = (v) => (v == null ? '—' : `$${(v * 1e6).toFixed(v * 1e6 < 1 ? 3 : 2)}`);
   function providerBox(t) {
     const order = t === 'g' ? (s.provider_order || []) : (draft?.provider_order || []);
@@ -841,9 +859,7 @@ async function viewSettings() {
     const eps = endpoints[model];
     const orConns = conns.list.filter((c) => c.provider === 'openrouter');
     return `<div class="pv-box">
-      <div class="mk-tags">${order.map((x, i) => `<span>${i + 1}. ${esc(x)}${i ? `<button type="button" data-pv-up="${t}:${i}" aria-label="${esc(x)} 앞으로">↑</button>` : ''}<button type="button" data-pv-del="${t}:${i}" aria-label="${esc(x)} 빼기">×</button></span>`).join('')}
-        <input data-pv-in="${t}" list="provList" placeholder="${order.length ? '' : '공급자 이름 입력 또는 아래에서 고르기'}" aria-label="공급자 추가"></div>
-      <datalist id="provList">${provs.map((p) => `<option value="${esc(p.slug)}">${esc(p.name)}</option>`).join('')}</datalist>
+      ${pvInput(t, '공급자 검색 (예: google)')}
       <div class="pv-head">${t === 'g' ? `<label style="flex:1"><span class="sr">모델</span><select class="field" data-pv-model>${orConns.map((c) => `<option value="${esc(c.model)}" ${c.model === model ? 'selected' : ''}>${esc(c.name)} · ${esc(c.model)}</option>`).join('')}</select></label>` : `<span class="muted" style="flex:1;font-size:12px">${esc(model || '모델을 먼저 골라 주세요')}</span>`}
         <button type="button" class="btn" data-pv-load="${t}" ${model ? '' : 'disabled'}>이 모델의 공급자 보기</button></div>
       ${eps ? (eps.length ? `<div class="pv-list">${eps.map((e) => `<div class="pv-item">
@@ -854,8 +870,8 @@ async function viewSettings() {
           <p class="muted" style="margin:0;font-size:12px">캐시 단가가 「없음」인 곳은 캐시가 안 되거나 할인이 없어요. 캐시를 쓰려면 캐시 단가가 있는 곳을 앞에 두세요.</p>` : '<p class="muted" style="margin:0;font-size:13px">이 모델을 돌리는 공급자를 찾지 못했어요.</p>') : ''}
     </div>`;
   }
-  const pvOrder = (t) => [...(t === 'g' ? (s.provider_order || []) : (draft?.provider_order || []))];
-  const pvSet = (t, arr) => { if (t === 'g') set('provider_order', arr); else draft.provider_order = arr; draw(); };
+  const pvOrder = (t) => [...pvList(t)];
+  const pvSet = (t, arr) => { if (t === 'i') set('provider_ignore', arr); else if (t === 'g') set('provider_order', arr); else draft.provider_order = arr; pvQuery[t] = null; draw(); };
 
   async function loadModels() {
     const d = draft; const key = cacheKey(d);
@@ -875,6 +891,9 @@ async function viewSettings() {
     <section class="set-card"><h2>공급자 지정 <small>오픈라우터</small></h2><p class="hint">같은 모델도 여러 회사(공급자)가 돌려요. 공급자를 고정하면 <b>캐시가 같은 곳에 쌓여서</b> 더 잘 맞아요. 대화마다 같은 공급자로 보내는 건 기본으로 하고 있어요.</p>
       <div class="mk-field"><span class="lbl">먼저 쓸 공급자</span><small>순서대로 시도해요. 연결 편집에서 연결마다 따로 정하면 그쪽이 먼저예요.</small>${providerBox('g')}</div>
       ${sw('provider_fallbacks', '다른 공급자로 넘어가도 됨', '끄면 위 목록에 있는 공급자만 써요 (실패하면 오류)')}
+      <div class="mk-field"><span class="lbl">제외할 공급자</span><small>여기 넣은 곳으로는 절대 보내지 않아요</small>${pvInput('i', '제외할 공급자 검색')}</div>
+      <div class="mk-field"><span class="lbl">양자화 수준</span><small>고른 양자화로 돌리는 공급자만 써요. 아무것도 안 고르면 상관없음</small>
+        <div class="tone-chips">${['int4', 'int8', 'fp4', 'fp6', 'fp8', 'fp16', 'bf16', 'fp32', 'unknown'].map((q) => `<button type="button" class="chip" data-quant="${q}" aria-pressed="${(s.provider_quantizations || []).includes(q)}">${q === 'unknown' ? '모름(표기 없음)' : q}</button>`).join('')}</div></div>
       ${sel('provider_sort', '정렬 기준', '공급자 목록이 비어 있을 때 고르는 방법', [['', '오픈라우터에 맡기기'], ['price', '싼 곳'], ['throughput', '빠른 곳 (처리량)'], ['latency', '첫 글자가 빨리 오는 곳']])}
       ${sel('provider_data_collection', '데이터 학습', '', [['', '상관없음'], ['deny', '내 대화로 학습하는 공급자는 빼기']])}
     </section>
@@ -1076,7 +1095,9 @@ async function viewSettings() {
   const reload = async () => { [presets, personas] = await Promise.all([api('/api/presets'), api('/api/personas')]); };
   await reload();
   conns = await api('/api/connections');
-  api('/api/providers').then((l) => { provs = l || []; const dl = document.getElementById('provList'); if (dl) dl.innerHTML = provs.map((p) => `<option value="${esc(p.slug)}">${esc(p.name)}</option>`).join(''); }).catch(() => {});
+  api('/api/providers').then((l) => { provs = l || []; }).catch(() => {});
+  // 기본 연결 모델의 공급자도 미리 받아 둔다 (…/global, …/flex 같은 세부 공급자가 검색에 나오게)
+  { const dm = (conns.list.find((c) => c.id === conns.default) || conns.list[0])?.model; if (dm) api(`/api/providers/endpoints?model=${encodeURIComponent(dm)}`).then((l) => { endpoints[dm] = l; }).catch(() => {}); }
 
   $app.oninput = (e) => {
     const t = e.target; const d = t.dataset;
@@ -1086,6 +1107,7 @@ async function viewSettings() {
       const rb = row.querySelector('[data-reset]'); rb.hidden = v === Number(rb.dataset.def);
     } else if (d.text) set(d.text, t.value);
     else if (d.numfield) set(d.numfield, Number(t.value));
+    else if (d.pvIn) { pvQuery[d.pvIn] = t.value; const pos = t.selectionStart; draw(); const el = document.querySelector(`[data-pv-in="${d.pvIn}"]`); el?.focus(); el?.setSelectionRange(pos, pos); }
     else if (d.cf && draft) {
       draft[d.cf] = t.type === 'checkbox' ? t.checked : t.value;
       if (d.cf === 'model') { modelOpen = true; const pos = t.selectionStart; draw(); const el = document.querySelector('[data-cf="model"]'); el?.focus(); el?.setSelectionRange(pos, pos); }
@@ -1100,7 +1122,6 @@ async function viewSettings() {
   $app.onchange = async (e) => {
     const t = e.target; const d = t.dataset;
     if (d.sel) set(d.sel, t.value);
-    else if (d.pvIn && t.value.trim() && provs.some((p) => p.slug === t.value.trim())) { const arr = pvOrder(d.pvIn); if (!arr.includes(t.value.trim())) arr.push(t.value.trim()); pvSet(d.pvIn, arr.slice(0, 10)); }
     else if ('pvModel' in d) { epModel.g = t.value; draw(); }
     else if (d.cf === 'provider' && draft) { draft.provider = t.value; modelOpen = false; draw(); }
     else if (d.cwhere) {
@@ -1143,13 +1164,15 @@ async function viewSettings() {
     if (d.unflex) { const fm = { ...(s.flex_models || {}) }; delete fm[d.unflex]; set('flex_models', fm); draw(); return; }
     if (d.unchip) { const [k, i] = d.unchip.split(':'); const arr = [...(s[k] || [])]; arr.splice(Number(i), 1); set(k, arr); draw(); return; }
     // 연결
+    if (!d.pvAdd && !b.closest('.pv-drop') && Object.values(pvQuery).some((v) => v != null)) { for (const k in pvQuery) pvQuery[k] = null; }
     if (d.pvLoad) {
       const t = d.pvLoad; const model = t === 'g' ? (document.querySelector('[data-pv-model]')?.value || '') : draft?.model;
       if (!model) return; epModel[t] = model; b.textContent = '불러오는 중…';
       try { endpoints[model] = await api(`/api/providers/endpoints?model=${encodeURIComponent(model)}${t === 'c' && draft?.id ? `&conn=${draft.id}` : ''}`); } catch (err) { toast(err.message); }
       draw(); return;
     }
-    if (d.pvAdd) { const [t, tag] = [d.pvAdd.slice(0, 1), d.pvAdd.slice(2)]; const arr = pvOrder(t); if (!arr.includes(tag)) arr.push(tag); pvSet(t, arr.slice(0, 10)); return; }
+    if (d.quant) { const cur = s.provider_quantizations || []; set('provider_quantizations', cur.includes(d.quant) ? cur.filter((x) => x !== d.quant) : [...cur, d.quant]); draw(); return; }
+    if (d.pvAdd) { const [t, tag] = [d.pvAdd.slice(0, 1), d.pvAdd.slice(2)]; const arr = pvOrder(t); if (!arr.includes(tag)) arr.push(tag); pvSet(t, arr.slice(0, 20)); return; }
     if (d.pvDel) { const [t, i] = d.pvDel.split(':'); const arr = pvOrder(t); arr.splice(Number(i), 1); pvSet(t, arr); return; }
     if (d.pvUp) { const [t, i] = d.pvUp.split(':'); const arr = pvOrder(t); const k = Number(i); [arr[k - 1], arr[k]] = [arr[k], arr[k - 1]]; pvSet(t, arr); return; }
     if ('cnew' in d) { editing = 'new'; draft = { id: '', name: '', folder: '', provider: 'openrouter', base_url: '', api_key: '', model: '', reasoning_effort: '', provider_order: [] }; modelOpen = false; draw(); document.querySelector('[data-cf="name"]')?.focus(); return; }
@@ -1225,9 +1248,10 @@ async function viewSettings() {
     }
     if (b.id === 'logout') { await api('/api/logout', { method: 'POST' }); showLogin(); }
   };
+  $app.onfocusin = (e) => { const t = e.target.dataset?.pvIn; if (t && pvQuery[t] == null) { pvQuery[t] = ''; draw(); document.querySelector(`[data-pv-in="${t}"]`)?.focus(); } };
   const warn = (e) => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } };
   window.addEventListener('beforeunload', warn);
-  pageCleanup = () => window.removeEventListener('beforeunload', warn);
+  pageCleanup = () => { window.removeEventListener('beforeunload', warn); $app.onfocusin = null; };
   draw();
 }
 

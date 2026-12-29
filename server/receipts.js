@@ -64,7 +64,7 @@ export function recordReceipt({ meta = {}, model, usage, ms }) {
     cached_tokens: Number(u.prompt_tokens_details?.cached_tokens) || 0,
     completion_tokens: Number(u.completion_tokens) || 0,
     reasoning_tokens: Number(u.completion_tokens_details?.reasoning_tokens ?? u.reasoning_tokens) || 0,
-    tier: u.service_tier || null,
+    tier: meta.tier || u.service_tier || null, // 공급자 순서 맨 앞이 …/flex 면 flex 로 기록
     cost: typeof u.cost === 'number' ? u.cost : null,
     ms: ms ?? null,
     prefix_hash: meta.prefixHash || null,

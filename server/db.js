@@ -123,6 +123,8 @@ const DEFAULT_SETTINGS = {
   // 오픈라우터 공급자 지정
   provider_order: [],        // 예: ['google-vertex', 'google-ai-studio']
   provider_fallbacks: true,
+  provider_ignore: [],       // 절대 보내지 않을 공급자
+  provider_quantizations: [], // 이 양자화로 돌리는 공급자만
   provider_sort: '',         // '' | 'price' | 'throughput' | 'latency'
   provider_data_collection: '', // '' | 'deny'
   // 프롬프트 관리자: 앞쪽 시스템 블록의 순서와 켜기/끄기, 내가 만든 블록

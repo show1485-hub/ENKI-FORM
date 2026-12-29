@@ -689,7 +689,7 @@ async function generate(req, res, { chatId, targetId, history }) {
         ...(conn.kind === 'openrouter' ? { session_id: chatId } : {}) // 같은 채팅은 같은 공급자로 보내 캐시를 살린다
       },
       onDelta: (d) => { text += d; send('delta', { t: d }); },
-      receipt: { chatId, messageId: targetId, kind: 'chat', prefixHash: hashText(messages[0]?.content), dropped }
+      receipt: { chatId, messageId: targetId, kind: 'chat', prefixHash: hashText(messages[0]?.content), dropped, tier: conn.kind === 'openrouter' && /\/flex$/i.test(String((sp.provider_order || [])[0] || '')) ? 'flex' : null }
     });
     text = applyRegex(out.text || text, s.regex_scripts, 'output');
     save(out.usage);

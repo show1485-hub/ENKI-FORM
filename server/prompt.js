@@ -109,6 +109,10 @@ export function samplerBody(s) {
   if (s.provider_fallbacks === false) prov.allow_fallbacks = false;
   if (s.provider_sort) prov.sort = s.provider_sort;
   if (s.provider_data_collection === 'deny') prov.data_collection = 'deny';
+  const ign = (Array.isArray(s.provider_ignore) ? s.provider_ignore : []).map((x) => String(x).trim()).filter(Boolean);
+  if (ign.length) prov.ignore = ign;
+  const qz = (Array.isArray(s.provider_quantizations) ? s.provider_quantizations : []).filter(Boolean);
+  if (qz.length) prov.quantizations = qz;
   if (Object.keys(prov).length) b.provider = prov;
   return b;
 }
