@@ -65,11 +65,12 @@ function transcript(parts, { char, user }) {
   return parts.map((m) => `${m.role === 'user' ? user : char}: ${m.content.trim()}`).join('\n\n');
 }
 
-async function summarize({ apiKey, settings, guide, len, input, charName }) {
+async function summarize({ apiKey, settings, guide, len, input, charName, chatId }) {
   const userName = settings.user_name || '나';
   const sys = `${fillMacros(guide, { char: charName, user: userName })}\n\n분량: 한국어 ${len}자 안팎. 제목·머리말·목록 없이 문단 하나로만 써.\n등장인물 이름: ${charName}, ${userName}`;
   const { text } = await complete({
     apiKey,
+    receipt: { chatId, kind: 'memory' },
     body: {
       model: settings.mem_model || settings.model,
       temperature: 0.3,
@@ -109,7 +110,7 @@ export function catchUp(chatId, apiKey) {
         const end = start + every - 1;
         if (turns.length < end) break;
         const parts = turns.slice(start - 1, end).flatMap((t) => t.parts);
-        const text = await summarize({ apiKey, settings: s, guide: s.mem_short_guide, len: Number(s.mem_short_len) || 150, input: transcript(parts, { char: charName, user: s.user_name || '나' }), charName });
+        const text = await summarize({ apiKey, settings: s, guide: s.mem_short_guide, len: Number(s.mem_short_len) || 150, input: transcript(parts, { char: charName, user: s.user_name || '나' }), charName, chatId });
         db.prepare('INSERT INTO memories(id, chat_id, kind, no, start_turn, end_turn, text, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
           .run(newId(), chatId, 'short', nextNo, start, end, text, now(), now());
         made.push(`단기 #${nextNo}`);
@@ -123,7 +124,7 @@ export function catchUp(chatId, apiKey) {
         const lastL = db.prepare("SELECT MAX(no) AS no FROM memories WHERE chat_id = ? AND kind = 'long'").get(chatId);
         const no = (lastL.no || 0) + 1;
         const input = group.map((g) => `[단기 기억 #${g.no} · ${g.start_turn}~${g.end_turn}턴]\n${g.text}`).join('\n\n');
-        const text = await summarize({ apiKey, settings: s, guide: s.mem_long_guide, len: Number(s.mem_long_len) || 300, input, charName });
+        const text = await summarize({ apiKey, settings: s, guide: s.mem_long_guide, len: Number(s.mem_long_len) || 300, input, charName, chatId });
         const id = newId();
         const tx = db.transaction(() => {
           db.prepare('INSERT INTO memories(id, chat_id, kind, no, start_turn, end_turn, text, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
@@ -148,17 +149,18 @@ export const isRunning = (chatId) => running.has(chatId);
 export async function redoMemory(id, apiKey) {
   const m = db.prepare('SELECT * FROM memories WHERE id = ?').get(id);
   if (!m) throw new Error('기억이 없어요.');
+  const chatId = m.chat_id;
   const s = getSettings();
   const chat = db.prepare('SELECT character_id FROM chats WHERE id = ?').get(m.chat_id);
   const charName = db.prepare('SELECT name FROM characters WHERE id = ?').get(chat.character_id)?.name || '캐릭터';
   let text;
   if (m.kind === 'short') {
     const parts = turnsOf(m.chat_id).slice(m.start_turn - 1, m.end_turn).flatMap((t) => t.parts);
-    text = await summarize({ apiKey, settings: s, guide: s.mem_short_guide, len: Number(s.mem_short_len) || 150, input: transcript(parts, { char: charName, user: s.user_name || '나' }), charName });
+    text = await summarize({ apiKey, settings: s, guide: s.mem_short_guide, len: Number(s.mem_short_len) || 150, input: transcript(parts, { char: charName, user: s.user_name || '나' }), charName, chatId });
   } else {
     const group = db.prepare('SELECT * FROM memories WHERE merged_into = ? ORDER BY no').all(m.id);
     const input = group.map((g) => `[단기 기억 #${g.no} · ${g.start_turn}~${g.end_turn}턴]\n${g.text}`).join('\n\n');
-    text = await summarize({ apiKey, settings: s, guide: s.mem_long_guide, len: Number(s.mem_long_len) || 300, input, charName });
+    text = await summarize({ apiKey, settings: s, guide: s.mem_long_guide, len: Number(s.mem_long_len) || 300, input, charName, chatId });
   }
   db.prepare('UPDATE memories SET text = ?, edited = 0, updated_at = ? WHERE id = ?').run(text, now(), id);
   return db.prepare('SELECT * FROM memories WHERE id = ?').get(id);

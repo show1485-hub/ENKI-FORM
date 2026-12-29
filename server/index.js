@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { db, now, newId, getSettings, saveSettings } from './db.js';
 import { parseCardFile, normalizeCard, writeCardPng, toCardV2, isPng } from './cards.js';
 import { buildMessages, fillMacros } from './prompt.js';
-import { streamChat, cacheRatio } from './openrouter.js';
+import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
+import { recordReceipt, receiptForMessage, listReceipts, hashText } from './receipts.js';
 import { authEnabled, loginRoute, logoutRoute, requireAuth } from './auth.js';
 import { loadPet, savePet, createPet, doCare, addDiary, applyEvent, petTail, ageDays, stage } from './pet.js';
 import { directiveFor, cleanComponents, componentsOf, EXT } from './commands.js';
@@ -189,10 +190,15 @@ app.get('/api/chats/:id', (req, res) => {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
   const c = getChar(chat.character_id);
-  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, messages: listMessages(chat.id) });
+  const msgs = listMessages(chat.id);
+  // 답변마다 영수증 요약을 붙여 준다 (토큰·캐시·비용)
+  const rec = db.prepare("SELECT message_id, model, prompt_tokens, cached_tokens, completion_tokens, cost FROM receipts WHERE chat_id = ? AND kind = 'chat' AND message_id IS NOT NULL ORDER BY created_at").all(chat.id);
+  const byMsg = new Map(rec.map((x) => [x.message_id, x]));
+  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
 });
 
 app.patch('/api/chats/:id', (req, res) => {
+  if ('model' in (req.body || {})) db.prepare('UPDATE chats SET model = ? WHERE id = ?').run(String(req.body.model || '').trim().slice(0, 120) || null, req.params.id);
   if (typeof req.body?.title === 'string') db.prepare('UPDATE chats SET title = ? WHERE id = ?').run(req.body.title.slice(0, 100), req.params.id);
   res.json({ ok: true });
 });
@@ -391,7 +397,7 @@ app.post('/api/jsx/generate', async (req, res) => {
   const c = req.body?.character_id ? getChar(req.body.character_id) : null;
   const s = getSettings();
   try {
-    res.json(await generateComponent({ apiKey: API_KEY, model: req.body?.model || s.model, description: description.slice(0, 4000), base: req.body?.base || null, characterName: c?.name }));
+    res.json(await generateComponent({ apiKey: API_KEY, chatId: req.body?.chatId || null, model: req.body?.model || s.model, description: description.slice(0, 4000), base: req.body?.base || null, characterName: c?.name }));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -466,6 +472,7 @@ async function generate(req, res, { chatId, targetId, history }) {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
   const c = getChar(chat.character_id);
   const s = getSettings();
+  const model = chat.model || s.model;
   const lore = selectLore({ characterId: c.id, history, settings: s });
   const { messages, dropped } = buildMessages({
     settings: s, card: c.card, history, loreFront: lore.front,
@@ -498,17 +505,18 @@ async function generate(req, res, { chatId, targetId, history }) {
       apiKey: API_KEY,
       signal: ctrl.signal,
       body: {
-        model: s.model,
+        model,
         messages,
         temperature: Number(s.temperature),
         max_tokens: Number(s.max_tokens),
         session_id: chatId // 같은 채팅은 같은 공급자로 보내 캐시를 살린다
       },
-      onDelta: (d) => { text += d; send('delta', { t: d }); }
+      onDelta: (d) => { text += d; send('delta', { t: d }); },
+      receipt: { chatId, messageId: targetId, kind: 'chat', prefixHash: hashText(messages[0]?.content), dropped }
     });
     text = out.text || text;
     save(out.usage);
-    send('done', { id: targetId, content: text, usage: out.usage, cache_ratio: cacheRatio(out.usage) });
+    send('done', { id: targetId, content: text, usage: out.usage, cache_ratio: cacheRatio(out.usage), receipt: out.receipt });
     // 답변이 끝나면 밀린 기억을 뒤에서 만든다 (화면은 기다리지 않음)
     catchUp(chatId, API_KEY).then((made) => { if (made.length) console.log(`기억 생성 ${chatId}: ${made.join(', ')}`); })
       .catch((e) => console.warn(`기억 생성 실패 ${chatId}: ${e.message}`));
@@ -541,6 +549,30 @@ app.post('/api/chats/:id/regenerate', async (req, res) => {
   if (!last || last.role !== 'assistant' || msgs.length < 2) return res.status(400).json({ error: '다시 쓸 답변이 없어요.' });
   const history = msgs.slice(0, -1).map((m) => ({ role: m.role, content: m.content }));
   await generate(req, res, { chatId: req.params.id, targetId: last.id, history });
+});
+
+// ---------- 영수증 ----------
+setReceiptHook(recordReceipt);
+app.get('/api/receipts', (req, res) => {
+  const range = String(req.query.range || 'month');
+  const d = new Date(); let from = 0;
+  if (range === 'today') from = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  else if (range === 'month') from = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  res.json(listReceipts({ chatId: req.query.chat || null, from, limit: Number(req.query.limit) || 100, before: Number(req.query.before) || 0 }));
+});
+app.get('/api/messages/:id/receipt', (req, res) => res.json(receiptForMessage(req.params.id)));
+
+// ---------- 모델 목록 (오픈라우터 카탈로그, 6시간 보관) ----------
+let CATALOG = { at: 0, list: [] };
+app.get('/api/models/catalog', async (req, res) => {
+  if (Date.now() - CATALOG.at < 6 * 3600 * 1000 && CATALOG.list.length) return res.json(CATALOG.list);
+  try {
+    const base = (process.env.OPENROUTER_BASE || 'https://openrouter.ai/api/v1').replace(/\/$/, '');
+    const r = await fetch(`${base}/models`, { signal: AbortSignal.timeout(10000) });
+    const j = await r.json();
+    CATALOG = { at: Date.now(), list: (j.data || []).map((m) => ({ id: m.id, name: m.name, context: m.context_length, prompt: Number(m.pricing?.prompt) || 0, completion: Number(m.pricing?.completion) || 0 })) };
+    res.json(CATALOG.list);
+  } catch { res.json(CATALOG.list); }
 });
 
 // ---------- 화면 ----------

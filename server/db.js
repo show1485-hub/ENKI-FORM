@@ -75,12 +75,18 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 `);
 
+// 예전 데이터베이스에 없는 칸 채우기
+const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+if (!cols('chats').includes('model')) db.exec('ALTER TABLE chats ADD COLUMN model TEXT'); // 이 대화만 쓰는 모델 (비우면 기본 모델)
+
 export const now = () => Date.now();
 export const newId = () => crypto.randomUUID();
 
 const DEFAULT_SETTINGS = {
   model: 'google/gemini-2.5-flash',
+  models: [{ id: 'google/gemini-2.5-flash', label: '' }], // 바로 고를 수 있게 등록해 둔 모델들
   temperature: 1.0,
+  krw_rate: 1400,            // 영수증에 원화로 어림해 보여 줄 때 쓰는 환율
   max_tokens: 1200,
   context_chars: 60000,      // 기록에 쓸 최대 글자 수 (대략 토큰 x 2~3)
   trim_chunk: 20,            // 기록을 자를 때 이 개수만큼 한 번에 잘라서 앞부분을 오래 고정한다

@@ -65,6 +65,7 @@ async function stream(path, body, { onEvent, signal }) {
 }
 
 function toast(msg) {
+  document.querySelectorAll('.toast').forEach((x) => x.remove()); // 앞 알림은 치우고 새것만
   const t = document.createElement('div');
   t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
   document.body.appendChild(t);
@@ -79,12 +80,82 @@ function shell(active, inner) {
   const link = (href, key, icon, label) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ''}>${icon}${label}</a>`;
   return `<div class="shell">
     <aside class="side"><a class="brand" href="#/"><img src="/icon.svg" alt="" width="34" height="34"><span>SUMSUM HOUSE<small>숨숨집</small></span></a><nav aria-label="메인 메뉴">
-      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/settings', 'settings', ICON.gear, '설정')}
+      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/receipts', 'receipts', ICON.receipt, '영수증')}${link('#/settings', 'settings', ICON.gear, '설정')}
     </nav><img class="side-peek" src="/deco/peek.svg" alt=""></aside>
     <div class="content">${inner}</div>
     <nav class="tabbar" aria-label="메인 메뉴">
       ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/settings', 'settings', ICON.gear, '설정')}
     </nav></div>`;
+}
+
+
+// ---------- 모델·영수증 도우미 ----------
+const shortModel = (id) => String(id || '').split('/').pop() || '모델';
+function modelLabel(id, settings) {
+  const m = (settings?.models || []).find((x) => x.id === id);
+  return (m && m.label) || shortModel(id);
+}
+const n0 = (v) => Number(v || 0).toLocaleString();
+function money(usd, settings) {
+  if (usd == null) return '—';
+  const krw = usd * (Number(settings?.krw_rate) || 1400);
+  return `$${usd < 0.01 ? usd.toFixed(5) : usd.toFixed(4)} <small>≈ ₩${krw < 10 ? krw.toFixed(1) : Math.round(krw).toLocaleString()}</small>`;
+}
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const when = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+function receiptPaper(r, settings) {
+  const ratio = pct(r.cached_tokens, r.prompt_tokens);
+  const fresh = Math.max(0, r.prompt_tokens - r.cached_tokens);
+  return `<div class="paper">
+    <div class="paper-head"><img src="/icon.svg" alt="" width="30" height="30"><b>SUMSUM HOUSE</b><span>숨숨집 영수증 · ${esc(r.kind_label || '대화')}</span></div>
+    <div class="paper-meta"><span>${esc(when(r.created_at))}</span><span>${r.ms ? `${(r.ms / 1000).toFixed(1)}초` : ''}</span></div>
+    ${r.character_name ? `<div class="paper-meta"><span>${esc(r.character_name)}</span><span>${esc(r.chat_title || '')}</span></div>` : ''}
+    <hr>
+    <div class="paper-row"><span>모델</span><b>${esc(modelLabel(r.model, settings))}</b></div>
+    <div class="paper-sub">${esc(r.model || '')}${r.provider ? ` · ${esc(r.provider)}` : ''}</div>
+    <hr>
+    <div class="paper-row"><span>입력 (새로 읽음)</span><span>${n0(fresh)}</span></div>
+    <div class="paper-row"><span>입력 (캐시)</span><span>${n0(r.cached_tokens)}</span></div>
+    <div class="paper-row"><span>출력</span><span>${n0(r.completion_tokens)}</span></div>
+    <div class="paper-bar" aria-label="캐시 적중 ${ratio}%"><i style="width:${ratio}%"></i></div>
+    <div class="paper-row"><span>캐시 적중</span><b>${ratio}%</b></div>
+    <hr>
+    <div class="paper-row total"><span>합계</span><b>${money(r.cost, settings)}</b></div>
+    ${r.notes?.length ? `<hr><div class="paper-notes"><b>🐾 캐시 메모</b>${r.notes.map((t) => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
+    <div class="paper-foot">이용해 주셔서 고마워요 🐾</div>
+  </div>`;
+}
+function openReceipt(r, settings) {
+  const bg = document.createElement('div');
+  bg.className = 'sheet-bg center';
+  bg.innerHTML = `<div class="receipt-sheet" role="dialog" aria-modal="true" aria-label="영수증">
+    <button class="icon-btn close" aria-label="닫기">${ICON.close}</button>${r ? receiptPaper(r, settings) : '<div class="paper"><p class="muted" style="text-align:center">이 답변은 영수증이 없어요.<br>영수증 기능을 넣기 전에 만든 답변이거나, 사용량을 받지 못했어요.</p></div>'}</div>`;
+  const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('.close')) close(); });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(bg);
+  bg.querySelector('.close').focus();
+}
+
+// 대화 화면의 모델 고르기
+function openModelPicker({ settings, current, onPick }) {
+  const bg = document.createElement('div');
+  bg.className = 'sheet-bg';
+  const list = settings.models?.length ? settings.models : [{ id: settings.model, label: '' }];
+  bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="이 대화의 모델">
+    <div class="vhead"><b>이 대화의 모델</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+    <button class="model-opt" data-pick="" aria-pressed="${!current}"><b>기본 모델 따르기</b><span>${esc(modelLabel(settings.model, settings))}</span></button>
+    ${list.map((m) => `<button class="model-opt" data-pick="${esc(m.id)}" aria-pressed="${current === m.id}"><b>${esc(m.label || shortModel(m.id))}</b><span>${esc(m.id)}</span></button>`).join('')}
+    <p class="note">모델을 바꾸면 캐시가 처음부터 다시 쌓여요. 모델 목록은 「설정 → 연결」에서 추가해요.</p>
+  </div>`;
+  const close = () => bg.remove();
+  bg.addEventListener('click', (e) => {
+    if (e.target === bg || e.target.closest('.close')) return close();
+    const b = e.target.closest('[data-pick]'); if (b) { close(); onPick(b.dataset.pick); }
+  });
+  document.body.appendChild(bg);
 }
 
 // ---------- 로그인 ----------
@@ -548,7 +619,15 @@ async function viewSettings() {
   $app.innerHTML = shell('settings', `<div class="page"><div class="page-head"><h1>설정</h1></div>
     <form class="form" id="setForm">
       ${me.hasKey ? '' : '<div class="note" style="color:#B3261E">서버에 OPENROUTER_API_KEY가 없어요. .env 파일에 넣고 다시 켜 주세요.</div>'}
-      <label>모델 <small>오픈라우터 모델 이름 (예: google/gemini-2.5-flash)</small><input class="field" name="model" value="${esc(s.model)}"></label>
+      <section class="models-box"><div class="mem-h2">연결 · 모델</div>
+        <p class="muted" style="margin:0;font-size:13px;line-height:1.6">자주 쓰는 오픈라우터 모델을 여러 개 등록해 두고, 대화 화면 위쪽에서 대화마다 바로 바꿀 수 있어요. ◉ 표시가 기본 모델이에요.</p>
+        <div id="modelList"></div>
+        <div class="model-add"><label style="flex:1"><span class="sr">추가할 모델 이름</span><input class="field" id="modelNew" list="modelCatalog" placeholder="모델 검색 · 예: anthropic/claude-sonnet" autocomplete="off"></label>
+          <button class="btn" type="button" id="modelAdd">추가</button></div>
+        <datalist id="modelCatalog"></datalist>
+        <label>원화 환율 <small>영수증에 ₩로 어림해 보여 줄 때 써요</small><input class="field" name="krw_rate" type="number" min="100" step="10" value="${esc(s.krw_rate)}" style="max-width:160px"></label>
+        <a class="btn" href="#/receipts" style="align-self:flex-start;display:inline-flex;align-items:center;gap:6px;text-decoration:none">${ICON.receipt}영수증 보기</a>
+      </section>
       <div class="two">
         <label>온도<input class="field" name="temperature" type="number" step="0.05" min="0" max="2" value="${esc(s.temperature)}"></label>
         <label>답변 최대 토큰<input class="field" name="max_tokens" type="number" min="64" max="16000" value="${esc(s.max_tokens)}"></label>
@@ -562,14 +641,93 @@ async function viewSettings() {
       <label>기본 시스템 프롬프트 <small>카드에 시스템 프롬프트가 없을 때 써요. 시간·랜덤 값처럼 매번 바뀌는 글자는 넣지 마세요. 캐시가 깨져요.</small><textarea class="field" name="system_prompt" rows="6">${esc(s.system_prompt)}</textarea></label>
       <div style="display:flex;gap:8px"><button class="btn primary" type="submit">저장</button><button class="btn" type="button" id="logout">로그아웃</button></div>
     </form></div>`);
+  let models = (s.models?.length ? s.models : [{ id: s.model, label: '' }]).map((m) => ({ ...m }));
+  if (!models.some((m) => m.id === s.model)) models.unshift({ id: s.model, label: '' });
+  let active = s.model;
+  let catalog = [];
+  const priceOf = (id) => { const c = catalog.find((x) => x.id === id); return c ? `입력 $${(c.prompt * 1e6).toFixed(2)} · 출력 $${(c.completion * 1e6).toFixed(2)} / 백만 토큰` : ''; };
+  const drawModels = () => {
+    document.getElementById('modelList').innerHTML = models.map((m, i) => `<div class="model-row">
+      <button type="button" class="radio" data-active="${i}" aria-pressed="${m.id === active}" aria-label="${esc(m.id)}을 기본 모델로"></button>
+      <div class="model-fields"><label><span class="sr">${esc(m.id)} 별명</span><input class="field" data-mlabel="${i}" value="${esc(m.label || '')}" placeholder="별명 (예: 제미니 빠른 거)"></label>
+        <span class="model-id">${esc(m.id)}</span>${priceOf(m.id) ? `<span class="model-price">${esc(priceOf(m.id))}</span>` : ''}</div>
+      <button type="button" class="icon-btn" data-mdel="${i}" aria-label="${esc(m.id)} 빼기" ${models.length < 2 ? 'disabled' : ''}>${ICON.trash}</button></div>`).join('');
+  };
+  drawModels();
+  api('/api/models/catalog').then((list) => {
+    catalog = list || [];
+    document.getElementById('modelCatalog').innerHTML = catalog.slice(0, 2000).map((c) => `<option value="${esc(c.id)}">${esc(c.name || '')}</option>`).join('');
+    drawModels();
+  }).catch(() => {});
+  const addModel = () => {
+    const inp = document.getElementById('modelNew'); const id = inp.value.trim();
+    if (!id) return;
+    if (!/^[\w.-]+\/[\w.:@-]+$/.test(id)) { toast('「회사/모델」 모양으로 적어 주세요. 예: google/gemini-2.5-flash'); return; }
+    if (models.some((m) => m.id === id)) { toast('이미 있는 모델이에요.'); return; }
+    models.push({ id, label: '' }); inp.value = ''; drawModels();
+  };
+  document.getElementById('modelAdd').onclick = addModel;
+  document.getElementById('modelNew').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addModel(); } };
+  document.getElementById('modelList').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.active) { active = models[Number(b.dataset.active)].id; drawModels(); }
+    if (b.dataset.mdel) { const [gone] = models.splice(Number(b.dataset.mdel), 1); if (gone.id === active) active = models[0].id; drawModels(); }
+  };
+  document.getElementById('modelList').oninput = (e) => { if (e.target.dataset.mlabel) models[Number(e.target.dataset.mlabel)].label = e.target.value.slice(0, 40); };
   const f = document.getElementById('setForm');
   f.onsubmit = async (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f));
-    for (const k of ['temperature', 'max_tokens', 'context_chars', 'trim_chunk']) d[k] = Number(d[k]);
+    for (const k of ['temperature', 'max_tokens', 'context_chars', 'trim_chunk', 'krw_rate']) d[k] = Number(d[k]);
+    d.models = models; d.model = active;
     await api('/api/settings', { method: 'PUT', body: d }); toast('저장했어요.');
   };
   document.getElementById('logout').onclick = async () => { await api('/api/logout', { method: 'POST' }); showLogin(); };
+}
+
+
+// ---------- 영수증 ----------
+async function viewReceipts() {
+  const settings = await api('/api/settings');
+  let range = 'month';
+  async function draw() {
+    const d = await api(`/api/receipts?range=${range}&limit=200`);
+    const t = d.total;
+    const fresh = Math.max(0, t.prompt_tokens - t.cached_tokens);
+    $app.innerHTML = shell('receipts', `<div class="page">
+      <div class="page-head"><h1>영수증</h1></div>
+      <div style="display:flex;gap:6px">${[['today', '오늘'], ['month', '이번 달'], ['all', '전체']].map(([k, l]) => `<button class="chip" data-range="${k}" aria-pressed="${range === k}">${l}</button>`).join('')}</div>
+      <div class="rc-layout">
+        <section class="paper total-paper" aria-label="합계">
+          <div class="paper-head"><img src="/icon.svg" alt="" width="30" height="30"><b>SUMSUM HOUSE</b><span>${range === 'today' ? '오늘' : range === 'month' ? '이번 달' : '지금까지'} 합계</span></div>
+          <hr>
+          <div class="paper-row"><span>요청</span><span>${n0(t.calls)}번</span></div>
+          <div class="paper-row"><span>입력 (새로 읽음)</span><span>${n0(fresh)}</span></div>
+          <div class="paper-row"><span>입력 (캐시)</span><span>${n0(t.cached_tokens)}</span></div>
+          <div class="paper-row"><span>출력</span><span>${n0(t.completion_tokens)}</span></div>
+          <div class="paper-bar"><i style="width:${pct(t.cached_tokens, t.prompt_tokens)}%"></i></div>
+          <div class="paper-row"><span>캐시 적중</span><b>${pct(t.cached_tokens, t.prompt_tokens)}%</b></div>
+          <hr>
+          <div class="paper-row total"><span>합계</span><b>${money(t.cost ?? (t.calls ? 0 : null), settings)}</b></div>
+          ${d.byModel.length ? `<hr><div class="paper-sub" style="margin-bottom:6px">모델별</div>${d.byModel.map((m) => `<div class="paper-row"><span>${esc(modelLabel(m.model, settings))} <small>${n0(m.calls)}번 · 캐시 ${pct(m.cached_tokens, m.prompt_tokens)}%</small></span><span>${money(m.cost, settings)}</span></div>`).join('')}` : ''}
+          <div class="paper-foot">비용은 오픈라우터가 알려 준 값이에요</div>
+        </section>
+        <section class="rc-list" aria-label="영수증 목록">
+          ${d.items.length ? d.items.map((r, i) => `<button class="rc-item" data-i="${i}">
+              <span class="rc-top"><b>${esc(r.character_name || r.kind_label)}</b><span>${esc(when(r.created_at))}</span></span>
+              <span class="rc-mid"><span class="rc-kind">${esc(r.kind_label)}</span>${esc(modelLabel(r.model, settings))}</span>
+              <span class="rc-bot"><span>입력 ${n0(r.prompt_tokens)} · 출력 ${n0(r.completion_tokens)}</span><span class="rc-cache ${r.cache_ratio >= 0.5 ? 'good' : ''}">캐시 ${pct(r.cached_tokens, r.prompt_tokens)}%</span><b>${money(r.cost, settings)}</b></span>
+              ${r.notes?.length ? `<span class="rc-note">🐾 ${esc(r.notes[0])}</span>` : ''}
+            </button>`).join('') : '<div class="empty">아직 영수증이 없어요.<br>대화를 하면 답변마다 영수증이 쌓여요.</div>'}
+        </section>
+      </div></div>`);
+    $app.onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.range) { range = b.dataset.range; draw(); }
+      if (b.dataset.i) openReceipt(d.items[Number(b.dataset.i)], settings);
+    };
+  }
+  await draw();
 }
 
 // ---------- 채팅 ----------
@@ -592,6 +750,7 @@ async function viewChat(chatId) {
       <header class="chat-head" id="chatHead">
         <a class="icon-btn" href="#/char/${esc(character.id)}" aria-label="뒤로">${ICON.back}</a>
         <div class="title"><b>${esc(character.name)}</b><span>${esc(chat.title)}</span></div>
+        <button class="model-chip" id="modelBtn" type="button" aria-label="이 대화의 모델 바꾸기"></button>
         <span class="cache" id="cache" title="최근 답변들의 입력 토큰 중 캐시로 읽은 비율"></span>
         <a class="icon-btn" href="#/pet/${esc(chatId)}" aria-label="우리의 작은 가족 (펫)">${ICON.paw}</a>
         <a class="icon-btn" href="#/memory/${esc(chatId)}" aria-label="기억">${ICON.star}</a>
@@ -610,6 +769,15 @@ async function viewChat(chatId) {
   const $inner = document.getElementById('storyInner');
   const $input = document.getElementById('input');
   const $send = document.getElementById('send');
+  const $modelBtn = document.getElementById('modelBtn');
+  const drawModelChip = () => { $modelBtn.textContent = modelLabel(chat.model || settings.model, settings); $modelBtn.classList.toggle('own', !!chat.model); };
+  drawModelChip();
+  $modelBtn.onclick = () => openModelPicker({ settings, current: chat.model || '', onPick: async (id) => {
+    if ((id || null) === (chat.model || null)) return;
+    await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { model: id } });
+    chat.model = id || null; drawModelChip();
+    toast(`이제 ${modelLabel(chat.model || settings.model, settings)}로 답해요. 캐시는 처음부터 다시 쌓여요.`);
+  } });
   // 방석 구석에 이 대화의 펫(없으면 고양이·강아지)이 앉아 있다
   (async () => {
     const box = document.querySelector('.composer'); if (!box) return;
@@ -644,6 +812,7 @@ async function viewChat(chatId) {
           ${isLast && messages.length > 1 ? `<button class="icon-btn" data-act="regen" aria-label="다시 쓰기">${ICON.redo}</button>` : ''}
           <button class="icon-btn" data-act="edit" data-id="${m.id}" aria-label="수정">${ICON.edit}</button>
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
+          ${m.role === 'assistant' ? `<button class="icon-btn" data-act="receipt" data-id="${m.id}" aria-label="영수증">${ICON.receipt}</button>${m.receipt ? `<span class="rc-mini">캐시 ${pct(m.receipt.cached_tokens, m.receipt.prompt_tokens)}%${m.receipt.cost != null ? ` · ₩${Math.max(0.1, m.receipt.cost * (Number(settings.krw_rate) || 1400)).toFixed(m.receipt.cost * (Number(settings.krw_rate) || 1400) < 10 ? 1 : 0)}` : ''}</span>` : ''}` : ''}
           <button class="icon-btn" data-act="rewind" data-id="${m.id}" aria-label="여기서부터 지우기">${ICON.trash}</button>
         </div>`;
       return `<div class="turn ${cls}${isLast ? ' last' : ''}" id="m-${m.id}"><div class="turn-body"></div>${tools}</div>`;
@@ -690,6 +859,7 @@ async function viewChat(chatId) {
             if (target) paintBody(target, text);
             if (follow) toBottom();
           } else if (ev === 'done') {
+            if (d.receipt) { const mm = messages.find((x) => x.id === d.id); if (mm) mm.receipt = d.receipt; }
             if (d.usage) {
               const p = d.usage.prompt_tokens || 0; const c = d.usage.prompt_tokens_details?.cached_tokens || 0;
               document.getElementById('cache').textContent = p ? `캐시 ${Math.round((c / p) * 100)}%` : '';
@@ -751,6 +921,7 @@ async function viewChat(chatId) {
         const r = await api(`/api/messages/${id}`, { method: 'PATCH', body: { content: document.getElementById('editBox').value } });
         Object.assign(m, r); editing = null; drawMessages(); break;
       }
+      case 'receipt': openReceipt(await api(`/api/messages/${id}/receipt`), settings); break;
       case 'copy': await navigator.clipboard.writeText(m.content).then(() => toast('복사했어요.'), () => toast('복사하지 못했어요.')); break;
       case 'rewind':
         if (!confirm('이 메시지와 그 뒤를 모두 지울까요?')) return;
@@ -1279,6 +1450,7 @@ async function route() {
     else if (h === '/lore') await viewLoreList();
     else if (h.startsWith('/lore/')) await viewLoreBook(decodeURIComponent(h.slice(6)));
     else if (h === '/settings') await viewSettings();
+    else if (h === '/receipts') await viewReceipts();
     else await viewList();
   } catch (e) {
     if (e.message !== '로그인이 필요해요.') { $app.innerHTML = shell('', `<div class="page"><div class="err" role="alert">${esc(e.message)}</div><a href="#/">처음으로</a></div>`); }
