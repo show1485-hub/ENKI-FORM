@@ -1,4 +1,4 @@
-# ENKI-FORM
+# SUMSUM HOUSE (숨숨집)
 
 소설처럼 읽히는 AI 캐릭터 채팅 웹앱이에요. 휴대폰과 PC 브라우저에서 같이 쓸 수 있어요.
 오픈라우터(OpenRouter)로 모델을 부르고, Gemini 같은 **암시적 캐싱이 잘 맞도록 프롬프트 순서를 직접 관리**해요.
@@ -44,7 +44,7 @@
 
 ## 캐시를 지키는 방법
 
-암시적 캐싱은 **요청의 앞부분이 바이트 단위로 똑같을 때만** 적중해요. 그래서 ENKI-FORM은 이렇게 보내요.
+암시적 캐싱은 **요청의 앞부분이 바이트 단위로 똑같을 때만** 적중해요. 그래서 숨숨집은 이렇게 보내요.
 
 1. **맨 앞 시스템 블록은 항상 같은 글자**: 시스템 프롬프트 + 캐릭터 설명 + 페르소나 + 대화 예시. 시간이나 랜덤 값은 넣지 않아요.
 2. **바뀌는 지침은 마지막 사용자 메시지 안에만** 붙여요. 중간에 시스템 메시지를 끼우면 일부 공급자가 맨 앞으로 합쳐 버려서 캐시가 깨지거든요.
@@ -69,7 +69,7 @@ cd ENKI-FORM
 
 # 3) 설정 파일 만들기
 cp .env.example .env
-nano .env   # OPENROUTER_API_KEY 와 ENKI_PASSWORD 를 채우기
+nano .env   # OPENROUTER_API_KEY 와 SUMSUM_PASSWORD 를 채우기
 
 # 4) 켜기
 docker compose up -d --build
@@ -99,7 +99,8 @@ docker compose up -d --build
 ## 주의
 
 - `.env` 파일(API 키, 비밀번호)은 **절대 GitHub에 올리지 마세요.** `.gitignore`에 이미 들어 있어요.
-- `ENKI_PASSWORD`를 비워 두면 로그인 없이 열려요. 서버에 올릴 땐 꼭 정해 주세요.
+- 예전 이름인 `ENKI_PASSWORD`도 그대로 읽어요.
+- `SUMSUM_PASSWORD`를 비워 두면 로그인 없이 열려요. 서버에 올릴 땐 꼭 정해 주세요.
 
 ## 개발
 

@@ -78,8 +78,8 @@ export function normalizeCard(raw) {
     creator_notes: str(d.creator_notes || raw.creatorcomment),
     creator: str(d.creator),
     character_version: str(d.character_version),
-    tagline: str(d.tagline || d.extensions?.enki?.tagline).slice(0, 120), // 한 줄 소개 (ENKI-FORM 확장)
-    user_role: str(d.user_role || d.extensions?.enki?.user_role),         // 유저 역할 (ENKI-FORM 확장)
+    tagline: str(d.tagline || d.extensions?.enki?.tagline).slice(0, 120), // 한 줄 소개 (숨숨집 확장)
+    user_role: str(d.user_role || d.extensions?.enki?.user_role),         // 유저 역할 (숨숨집 확장)
     alternate_greetings: Array.isArray(d.alternate_greetings) ? d.alternate_greetings.map(str).filter(Boolean) : [],
     tags: Array.isArray(d.tags) ? d.tags.map(str).filter(Boolean).slice(0, 30) : [],
     // 확장 데이터는 그대로 보관한다 (JSX 러너 컴포넌트 jsx_runner_lv 등). 너무 크면 버린다.

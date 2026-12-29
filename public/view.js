@@ -1,5 +1,7 @@
 // 보기 설정: 테마·글씨색·글자 크기·간격. 브라우저(localStorage)에 기기별로 저장한다.
 export const PRESETS = {
+  sumsum: { label: '숨숨집', chrome: { panel: '#FFF9F1', ui: '#4A3A30', muted: '#85705F', line: '#EBDCC8', field: '#F5EAD9', accent: '#B4572F', onAccent: '#FFFFFF' }, colors: { bg: '#FCF6EE', cN: '#4A3A30', cD: '#3A2C23', cS: '#7F6A5B', uN: '#9A4F31', uD: '#B4572F', uS: '#A07E69' } },
+  night:  { label: '밤 숨숨집', chrome: { panel: '#3A2F29', ui: '#F3E7DA', muted: '#C2AB9A', line: '#4E4038', field: '#44372F', accent: '#F2A27A', onAccent: '#2B221D' }, colors: { bg: '#2F2621', cN: '#F3E7DA', cD: '#FFF6EC', cS: '#C9B4A3', uN: '#F6C3A2', uD: '#F2A27A', uS: '#CDAE99' } },
   light:  { label: '밝게',   chrome: { panel: '#FFFFFF', ui: '#26232B', muted: '#6F6A75', line: '#E8E3DE', field: '#F4F1EE', accent: '#5B47B8', onAccent: '#FFFFFF' }, colors: { bg: '#FCFBF9', cN: '#26232B', cD: '#26232B', cS: '#5E5866', uN: '#4E3FA0', uD: '#5B47B8', uS: '#7A70A8' } },
   paper:  { label: '종이',   chrome: { panel: '#FAF4E8', ui: '#3A3024', muted: '#75664F', line: '#E1D5BF', field: '#EFE5D2', accent: '#8A5A2B', onAccent: '#FFFFFF' }, colors: { bg: '#F4ECDD', cN: '#3A3024', cD: '#2E2519', cS: '#6A5A45', uN: '#7A4A1E', uD: '#8A5A2B', uS: '#8E7556' } },
   mint:   { label: '민트',   chrome: { panel: '#F3F8F4', ui: '#1F3328', muted: '#56685C', line: '#CFE0D4', field: '#DCEAE0', accent: '#2C7A5F', onAccent: '#FFFFFF' }, colors: { bg: '#E6F0E8', cN: '#1F3328', cD: '#17291F', cS: '#4E6356', uN: '#22684F', uD: '#2C7A5F', uS: '#5E7F70' } },
@@ -9,11 +11,11 @@ export const PRESETS = {
 };
 
 export const VIEW_DEFAULT = {
-  preset: 'light', colors: { ...PRESETS.light.colors }, chrome: { ...PRESETS.light.chrome },
+  preset: 'sumsum', colors: { ...PRESETS.sumsum.colors }, chrome: { ...PRESETS.sumsum.chrome },
   fs: 16, lh: 1.7, gap: 4, ls: 0, wrap: 'keep', align: 'left', pad: 26, autoScroll: true, autoHide: true
 };
 
-const KEY = 'enki.view';
+const KEY = 'sumsum.view';
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 
 export function loadView(chatId) {

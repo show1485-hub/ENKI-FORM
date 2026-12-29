@@ -548,7 +548,7 @@ app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['htm
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 
 app.listen(PORT, () => {
-  console.log(`ENKI-FORM: http://localhost:${PORT}`);
-  if (!authEnabled) console.warn('경고: ENKI_PASSWORD가 비어 있어서 로그인 없이 열려 있어요. 서버에 올릴 땐 꼭 정해 주세요.');
+  console.log(`SUMSUM HOUSE: http://localhost:${PORT}`);
+  if (!authEnabled) console.warn('경고: SUMSUM_PASSWORD가 비어 있어서 로그인 없이 열려 있어요. 서버에 올릴 땐 꼭 정해 주세요.');
   if (!API_KEY) console.warn('경고: OPENROUTER_API_KEY가 비어 있어요.');
 });

@@ -1,4 +1,4 @@
-// ENKI-FORM 화면. 빌드 과정 없이 브라우저에서 그대로 돈다.
+// SUMSUM HOUSE(숨숨집) 화면. 빌드 과정 없이 브라우저에서 그대로 돈다.
 import { renderInto, renderStory } from './story.js';
 import { createRunner, previewInto } from './jsx/runner.js';
 import { VIEW_DEFAULT, PRESETS, loadView, saveView, applyView } from './view.js';
@@ -19,12 +19,13 @@ const ICON = {
   stop: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
   close: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   plus: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
-  grid: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+  grid: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.6 7.2L7 3.2l3.4 2.4M16.4 7.2L17 3.2l-3.4 2.4"/><path d="M4.5 20v-7.5a7.5 7.5 0 0 1 15 0V20Z"/><path d="M10 20v-3a2 2 0 0 1 4 0v3"/></svg>',
   book: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6"/></svg>',
-  star: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.5-.8z"/></svg>',
-  paw: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-8-4.5-8-10a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 10-8 10Z"/></svg>',
-  globe: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
-  code: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg>',
+  star: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(-35 12 12)"><path d="M8 9.6h8a2.3 2.3 0 1 1 2.6 2.4 2.3 2.3 0 1 1-2.6 2.4H8A2.3 2.3 0 1 1 5.4 12 2.3 2.3 0 1 1 8 9.6z"/></g></svg>',
+  paw: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12.5c-2.8 0-5 2.6-5 4.6 0 1.6 1.2 2.4 2.6 2.4 1 0 1.6-.5 2.4-.5s1.4.5 2.4.5c1.4 0 2.6-.8 2.6-2.4 0-2-2.2-4.6-5-4.6z"/><circle cx="5.5" cy="10" r="1.8"/><circle cx="9.3" cy="6" r="1.8"/><circle cx="14.7" cy="6" r="1.8"/><circle cx="18.5" cy="10" r="1.8"/></svg>',
+  globe: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/></svg>',
+  code: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="M5 8.5c4-1 8 .5 11.5 4M4.2 12.5c4.5-1.5 9 .5 11 5M9 3.8c-1 4 .5 9.5 5.5 14"/><path d="M17 16.5c1.5 1.5 3 2 4 1.5"/></svg>',
+  receipt: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
   gear: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>'
 };
 
@@ -77,9 +78,9 @@ const initial = (c) => (c.has_avatar ? '' : esc((c.name || '?').slice(0, 1)));
 function shell(active, inner) {
   const link = (href, key, icon, label) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ''}>${icon}${label}</a>`;
   return `<div class="shell">
-    <aside class="side"><div class="brand">ENKI-FORM</div><nav aria-label="메인 메뉴">
+    <aside class="side"><a class="brand" href="#/"><img src="/icon.svg" alt="" width="34" height="34"><span>SUMSUM HOUSE<small>숨숨집</small></span></a><nav aria-label="메인 메뉴">
       ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/settings', 'settings', ICON.gear, '설정')}
-    </nav></aside>
+    </nav><img class="side-peek" src="/deco/peek.svg" alt=""></aside>
     <div class="content">${inner}</div>
     <nav class="tabbar" aria-label="메인 메뉴">
       ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/settings', 'settings', ICON.gear, '설정')}
@@ -89,9 +90,10 @@ function shell(active, inner) {
 // ---------- 로그인 ----------
 function showLogin() {
   $app.innerHTML = `<div class="login"><form id="login">
-    <h1>ENKI-FORM</h1>
+    <img class="login-art" src="/deco/hideout.svg" alt="">
+    <h1>SUMSUM HOUSE<small>숨숨집에 오신 걸 환영해요</small></h1>
     <label><span class="sr">비밀번호</span><input class="field" type="password" name="password" autocomplete="current-password" placeholder="비밀번호" required></label>
-    <button class="btn primary" type="submit">들어가기</button>
+    <button class="btn primary" type="submit">숨숨집 들어가기</button>
     <div class="err" id="loginErr" role="alert"></div>
   </form></div>`;
   document.getElementById('login').onsubmit = async (e) => {
@@ -608,6 +610,19 @@ async function viewChat(chatId) {
   const $inner = document.getElementById('storyInner');
   const $input = document.getElementById('input');
   const $send = document.getElementById('send');
+  // 방석 구석에 이 대화의 펫(없으면 고양이·강아지)이 앉아 있다
+  (async () => {
+    const box = document.querySelector('.composer'); if (!box) return;
+    try {
+      const d = await api(`/api/chats/${chatId}/pet`);
+      if (d.state?.pet) {
+        const sp = await speciesData();
+        box.insertAdjacentHTML('afterbegin', `<a class="chat-pet" href="#/pet/${esc(chatId)}" aria-label="${esc(d.state.pet.name || '펫')} 보러 가기"><img src="${spriteSrc(d.state.pet.species, sp)}" alt=""></a>`);
+        return;
+      }
+    } catch { /* 펫이 없어도 괜찮다 */ }
+    box.insertAdjacentHTML('afterbegin', '<img class="chat-peek" src="/deco/peek.svg" alt="">');
+  })();
   const $viewer = document.getElementById('viewer');
   const $head = document.getElementById('chatHead');
 

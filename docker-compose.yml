@@ -1,7 +1,7 @@
 services:
-  enki-form:
+  sumsum-house:
     build: .
-    container_name: enki-form
+    container_name: sumsum-house
     restart: unless-stopped
     env_file: .env
     environment:

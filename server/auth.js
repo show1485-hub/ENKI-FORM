@@ -1,4 +1,4 @@
-// 비밀번호 하나로 지키는 간단한 로그인. 서버를 인터넷에 열어 두므로 ENKI_PASSWORD를 꼭 정해야 한다.
+// 비밀번호 하나로 지키는 간단한 로그인. 서버를 인터넷에 열어 두므로 SUMSUM_PASSWORD를 꼭 정해야 한다.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ function loadSecret() {
   return s;
 }
 const SECRET = loadSecret();
-const PASSWORD = process.env.ENKI_PASSWORD || '';
+const PASSWORD = process.env.SUMSUM_PASSWORD || process.env.ENKI_PASSWORD || '';
 
 export const authEnabled = PASSWORD.length > 0;
 

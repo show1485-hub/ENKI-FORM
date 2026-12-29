@@ -1,5 +1,5 @@
 // JSX 러너 — 본문 속 ```jsx 블록과 카톡·Boggle 템플릿 블록을 샌드박스 iframe 안에서 React로 그린다.
-// 루미버스 확장 JSX 러너(show1485-hub/Lumijsxe)를 ENKI-FORM에 옮긴 것.
+// 루미버스 확장 JSX 러너(show1485-hub/Lumijsxe)를 숨숨집에 옮긴 것.
 //
 // - JSX 변환(Babel)은 이 페이지에서 한 번만 하고, iframe에는 변환된 코드와 React만 보낸다.
 //   (iframe마다 3MB짜리 Babel을 읽지 않아도 돼서 휴대폰에서도 가볍다)

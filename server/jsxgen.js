@@ -1,7 +1,7 @@
 // JSX 컴포넌트 AI 제작: 설명을 받아 컴포넌트(이름·블록 이름·명령어·형식 지시·예시·코드)를 만든다.
 import { complete } from './openrouter.js';
 
-const RULES = `You build UI components for ENKI-FORM's JSX runner (an AI roleplay chat app).
+const RULES = `You build UI components for SUMSUM HOUSE's JSX runner (an AI roleplay chat app).
 How a component works:
 - The chat model writes a fenced block \`\`\`<tag> ... \`\`\` in its reply. The block text is given to your code as the global string RAW.
 - Your code runs in a sandboxed iframe. Define \`function App() { ... }\` and return JSX. React is a global (React.useState, React.useEffect...). No imports, no external URLs, no fetch.

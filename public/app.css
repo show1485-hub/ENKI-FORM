@@ -1,7 +1,7 @@
 @font-face { font-family: "Pretendard Variable"; src: url("/fonts/PretendardVariable.woff2") format("woff2-variations"), url("/fonts/PretendardVariable.woff2") format("woff2"); font-weight: 45 920; font-display: swap; }
 :root {
-  --bg: #FCFBF9; --panel: #FFFFFF; --ui: #26232B; --muted: #6F6A75; --line: #E8E3DE; --field: #F4F1EE; --accent: #5B47B8; --on-accent: #FFFFFF;
-  --cN: #26232B; --cD: #26232B; --cS: #5E5866; --uN: #4E3FA0; --uD: #5B47B8; --uS: #7A70A8;
+  --bg: #FCF6EE; --panel: #FFF9F1; --ui: #4A3A30; --muted: #85705F; --line: #EBDCC8; --field: #F5EAD9; --accent: #B4572F; --on-accent: #FFFFFF;
+  --cN: #4A3A30; --cD: #3A2C23; --cS: #7F6A5B; --uN: #9A4F31; --uD: #B4572F; --uS: #A07E69;
   --fs: 16px; --lh: 1.7; --gap: 4px; --ls: 0em; --wrap: keep-all; --align: left; --pad: 26px;
 }
 * { box-sizing: border-box; }
@@ -230,3 +230,87 @@ pre.code { margin: 6px 0 var(--gap); padding: 10px 12px; border-radius: 10px; ba
   .mk-preview { position: static; }
   .mk-card { padding: 16px; }
 }
+
+/* ===== 숨숨집 테마 ===== */
+body { isolation: isolate; }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--line); opacity: .55;
+  -webkit-mask: url("/deco/paws.svg") 0 0 / 160px 160px repeat; mask: url("/deco/paws.svg") 0 0 / 160px 160px repeat; }
+.btn { border-radius: 999px; }
+.btn.primary { box-shadow: 0 3px 0 color-mix(in srgb, var(--ui) 30%, transparent); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.field { border-radius: 14px; }
+.toast { border-radius: 999px; padding: 10px 18px; }
+.toast::before { content: '🐾 '; }
+
+/* 옆 메뉴 */
+.side { background: color-mix(in srgb, var(--panel) 80%, transparent); border-right: 2px dashed var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; padding: 0 6px; }
+.brand img { border-radius: 10px; flex-shrink: 0; }
+.brand span { display: flex; flex-direction: column; font-size: 15px; font-weight: 800; letter-spacing: .04em; line-height: 1.2; }
+.brand small { font-size: 12px; font-weight: 600; letter-spacing: .1em; color: var(--accent); }
+.side nav a { border-radius: 999px; padding: 0 14px; position: relative; }
+.side nav a[aria-current="page"] { background: color-mix(in srgb, var(--accent) 13%, var(--panel)); color: var(--ui); }
+.side nav a[aria-current="page"]::after { content: '🐾'; position: absolute; right: 14px; font-size: 13px; }
+.side-peek { margin-top: auto; width: 150px; align-self: center; margin-bottom: -28px; }
+.page-head h1 { display: inline-flex; align-items: center; gap: 8px; }
+
+/* 아래 탭(휴대폰) */
+@media (max-width: 760px) {
+  .tabbar { left: 8px; right: 8px; bottom: 8px; border: 2px solid var(--line); border-radius: 26px; background: var(--panel); padding: 4px 2px; box-shadow: 0 8px 24px rgba(74, 58, 48, .12); }
+  .tabbar a { position: relative; height: 54px; }
+  .tabbar a svg { transition: transform .2s; }
+  .tabbar a[aria-current="page"] { color: var(--accent); }
+  .tabbar a[aria-current="page"] svg { transform: translateY(-2px) scale(1.08); }
+  .tabbar a[aria-current="page"]::before, .tabbar a[aria-current="page"]::after { content: ''; position: absolute; top: 2px; width: 9px; height: 9px; background: var(--accent); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .tabbar a[aria-current="page"]::before { left: calc(50% - 14px); transform: rotate(-14deg); }
+  .tabbar a[aria-current="page"]::after { left: calc(50% + 5px); transform: rotate(14deg); }
+  .page { padding-bottom: 120px; }
+}
+
+/* 로그인 */
+.login-art { width: 220px; align-self: center; margin-bottom: 4px; }
+.login h1 { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-weight: 800; letter-spacing: .05em; }
+.login h1 small { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+
+/* 빈 화면 */
+.empty { border: 2px dashed var(--line); border-radius: 24px; background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.empty::before { content: ''; display: block; width: 168px; height: 126px; margin: 0 auto 12px; background: url("/deco/hideout.svg") center / contain no-repeat; }
+
+/* 캐릭터 카드 = 귀 달린 숨숨집 창문 */
+.card { position: relative; isolation: isolate; align-items: center; text-align: center; padding-top: 12px; }
+.card .thumb { --frame: var(--field); border: 7px solid var(--frame); border-radius: 50% 50% 18px 18px / 34% 34% 18px 18px; position: relative; box-shadow: 0 6px 0 color-mix(in srgb, var(--line) 80%, transparent); transition: transform .2s; }
+.card .thumb::before, .card .thumb::after { content: ''; position: absolute; z-index: -1; top: -24px; width: 30%; aspect-ratio: 1; background: radial-gradient(circle at 50% 70%, #F4C3B4 0 26%, var(--frame) 28%); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.card .thumb::before { left: 8%; transform: rotate(-16deg); }
+.card .thumb::after { right: 8%; transform: rotate(16deg); }
+.grid .card:nth-child(even) .thumb::before, .grid .card:nth-child(even) .thumb::after { z-index: 1; top: 12%; width: 17%; aspect-ratio: auto; height: 30%; clip-path: none; background: #C99872; border-radius: 50% 50% 50% 50% / 28% 28% 72% 72%; }
+.grid .card:nth-child(even) .thumb::before { left: -9%; transform: rotate(14deg); }
+.grid .card:nth-child(even) .thumb::after { right: -9%; transform: rotate(-14deg); }
+.card .name { margin-top: 10px; }
+.grid { gap: 34px 30px; }
+@media (max-width: 760px) { .grid { gap: 30px 22px; } }
+.card .tags { max-width: 100%; }
+@media (hover: hover) { .card:hover .thumb { transform: translateY(-4px); } }
+.continue { border-radius: 24px; border: 2px dashed var(--line); background: var(--panel); position: relative; }
+.continue .thumb { border-radius: 50% 50% 10px 10px / 34% 34% 10px 10px; }
+.continue::after { content: ''; position: absolute; right: 14px; bottom: 0; width: 80px; height: 30px; background: url("/deco/peek.svg") center bottom / contain no-repeat; }
+.continue > div:last-child { padding-right: 70px; }
+
+/* 채팅: 방석 위에서 읽기 */
+.chat-main { background: color-mix(in srgb, var(--bg) 82%, var(--line)); }
+.story-inner { background: var(--bg); border-radius: 28px 28px 0 0; min-height: 100%; padding-top: 22px; box-shadow: 0 -2px 18px rgba(74, 58, 48, .05); }
+.composer { border-top: none; position: relative; }
+.composer-inner { background: var(--bg); border-top: 2px dashed var(--line); }
+.chat-pet { position: absolute; right: max(16px, calc(50% - 360px)); top: -46px; width: 52px; height: 52px; display: block; z-index: 2; }
+.chat-pet img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; animation: petbob 2.6s ease-in-out infinite; transform-origin: bottom center; }
+.chat-peek { position: absolute; right: max(18px, calc(50% - 356px)); top: -26px; width: 70px; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .chat-pet img { animation: none; } }
+@media (max-width: 760px) { .story-inner { margin: 0 6px; border-radius: 22px 22px 0 0; } .composer-inner { margin: 0 6px; } }
+.chapter::before { content: '🐾 '; letter-spacing: 0; }
+
+/* 카드·상자 */
+.mk-card, .pet-box, .pet-hero { border-radius: 24px; border-width: 2px; }
+.mcard { border-radius: 18px; }
+.mk-photo .thumb { border-radius: 50% 50% 16px 16px / 34% 34% 16px 16px; border-width: 2px; }
+.mk-preview .pcard .thumb { border-radius: 50% 50% 18px 18px / 34% 34% 18px 18px; border: 7px solid var(--field); }
+.steps button, .seg, .seg button { border-radius: 999px; }
+.viewer { border-left: 2px dashed var(--line); }
