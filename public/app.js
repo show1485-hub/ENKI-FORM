@@ -181,6 +181,83 @@ function decorate() {
 }
 new MutationObserver(() => decorate()).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
 
+
+// ---------- 숨숨집 도우미 (어느 화면에서나) ----------
+const HELPER_KEY = 'sumsum.helper';
+const helper = { open: false, busy: false, msgs: [] };
+try { helper.msgs = JSON.parse(localStorage.getItem(HELPER_KEY) || '[]'); } catch { helper.msgs = []; }
+const helperSave = () => { try { localStorage.setItem(HELPER_KEY, JSON.stringify(helper.msgs.slice(-40))); } catch { /* 무시 */ } };
+const ACTION_LABEL = { update_character: '캐릭터 고치기', add_lore_entry: '로어 항목 넣기', add_memory_note: '기억 노트 넣기', update_settings: '설정 바꾸기', navigate: '화면 이동' };
+function helperContext() {
+  const h = location.hash || '#/';
+  const m = (re) => (h.match(re) || [])[1];
+  return { route: h, characterId: m(/^#\/(?:char|make|components)\/([\w-]{8,})/), chatId: m(/^#\/(?:chat|memory|pet|community)\/([\w-]{8,})/) };
+}
+const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\n/g, '<br>');
+function helperActionHtml(a, mi, ai) {
+  const detail = a.type === 'update_character' ? Object.entries(a.fields || {}).map(([k, v]) => `<b>${esc(k)}</b>\n${esc(Array.isArray(v) ? v.join(', ') : String(v))}`).join('\n\n')
+    : a.type === 'add_lore_entry' ? `<b>${esc(a.entry?.title || '')}</b> · 키워드: ${esc((a.entry?.keys || []).join(', '))}\n${esc(a.entry?.content || '')}`
+    : a.type === 'add_memory_note' ? `<b>${esc(a.title || '')}</b>\n${esc(a.body || '')}`
+    : a.type === 'update_settings' ? esc(JSON.stringify(a.patch || {}, null, 1)) : esc(a.hash || '');
+  return `<div class="h-act${a.done ? ' done' : ''}"><div class="h-act-top"><span class="rc-kind">${ACTION_LABEL[a.type] || a.type}</span><b>${esc(a.summary || '')}</b></div>
+    ${detail ? `<details><summary>내용 보기</summary><pre>${detail}</pre></details>` : ''}
+    <button class="btn ${a.done ? '' : 'primary'}" data-happly="${mi}:${ai}" ${a.done ? 'disabled' : ''}>${a.done ? '적용했어요' : a.type === 'navigate' ? '가 보기' : '적용'}</button></div>`;
+}
+function helperDraw() {
+  let root = document.getElementById('helper');
+  if (!root) { root = document.createElement('div'); root.id = 'helper'; document.body.appendChild(root); }
+  const h = location.hash || '#/';
+  const hideFab = /^#\/chat\//.test(h) || !document.querySelector('.shell, .chat');
+  if (!helper.open) {
+    root.innerHTML = hideFab ? '' : `<button class="h-fab" id="hFab" aria-label="숨숨집 도우미 열기"><img src="${hashPick(ART.cats, 'helper')}" alt=""><span>도우미</span></button>`;
+    return;
+  }
+  root.innerHTML = `<div class="h-panel" role="dialog" aria-label="숨숨집 도우미">
+    <div class="h-head"><img src="${hashPick(ART.cats, 'helper')}" alt=""><div><b>숨숨이</b><span>숨숨집 도우미 · 고칠 땐 꼭 물어봐요</span></div>
+      <button class="icon-btn" data-hclear aria-label="대화 지우기">${ICON.trash}</button><button class="icon-btn" data-hclose aria-label="도우미 닫기">${ICON.close}</button></div>
+    <div class="h-msgs" id="hMsgs">${helper.msgs.length ? helper.msgs.map((m, mi) => `<div class="h-msg ${m.role}">${m.role === 'assistant' ? `<img src="${hashPick(ART.cats, 'helper')}" alt="">` : ''}<div class="h-bubble"><div class="h-text">${md(m.content)}</div>${(m.actions || []).map((a, ai) => helperActionHtml(a, mi, ai)).join('')}</div></div>`).join('')
+      : `<div class="h-hello"><img src="/art/st-cat-box.webp" alt=""><p>안녕하세요, 숨숨이에요! 캐릭터 설정 다듬기, 로어북 만들기, 설정 추천, 캐시가 안 맞는 이유 같은 걸 도와드려요.</p></div>`}
+      ${helper.busy ? '<div class="h-msg assistant"><div class="h-bubble muted">생각하는 중… 🐾</div></div>' : ''}</div>
+    <div class="h-quick">${['캐시가 왜 덜 맞아?', '이 캐릭터 설정 다듬어 줘', '로어북 항목 만들어 줘', '소설용 추천 설정 알려 줘'].map((q) => `<button class="chip" data-hq="${esc(q)}">${q}</button>`).join('')}</div>
+    <form class="h-input" id="hForm"><label style="flex:1"><span class="sr">도우미에게 할 말</span><textarea id="hText" rows="1" placeholder="숨숨이에게 물어보기…" ${helper.busy ? 'disabled' : ''}></textarea></label><button class="icon-btn send" type="submit" aria-label="보내기" ${helper.busy ? 'disabled' : ''}>${ICON.send}</button></form>
+  </div>`;
+  const box = document.getElementById('hMsgs'); box.scrollTop = box.scrollHeight;
+}
+async function helperSend(text) {
+  text = String(text || '').trim(); if (!text || helper.busy) return;
+  helper.msgs.push({ role: 'user', content: text }); helper.busy = true; helperSave(); helperDraw();
+  try {
+    const r = await api('/api/helper', { method: 'POST', body: { context: helperContext(), messages: helper.msgs.map((m) => ({ role: m.role, content: m.content + (m.actions?.length ? `\n(제안: ${m.actions.map((a) => `${a.summary || a.type}${a.done ? ' ✓적용됨' : ''}`).join(' / ')})` : '') })) } });
+    helper.msgs.push({ role: 'assistant', content: r.reply, actions: r.actions || [] });
+  } catch (err) { helper.msgs.push({ role: 'assistant', content: `앗, 대답을 못 받았어요. (${err.message})` }); }
+  helper.busy = false; helperSave(); helperDraw();
+  document.getElementById('hText')?.focus();
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('#hFab, [data-hclose], [data-hclear], [data-hq], [data-happly], .chat-peek');
+  if (!t) return;
+  if (t.id === 'hFab' || t.classList.contains('chat-peek')) { helper.open = true; helperDraw(); document.getElementById('hText')?.focus(); return; }
+  if ('hclose' in t.dataset) { helper.open = false; helperDraw(); return; }
+  if ('hclear' in t.dataset) { if (!confirm('도우미와의 대화를 지울까요?')) return; helper.msgs = []; helperSave(); helperDraw(); return; }
+  if (t.dataset.hq) { helperSend(t.dataset.hq); return; }
+  if (t.dataset.happly) {
+    const [mi, ai] = t.dataset.happly.split(':').map(Number); const a = helper.msgs[mi]?.actions?.[ai]; if (!a) return;
+    if (a.type !== 'navigate' && !confirm(`「${a.summary || ACTION_LABEL[a.type]}」을(를) 적용할까요?`)) return;
+    try {
+      const r = await api('/api/helper/apply', { method: 'POST', body: { action: a } });
+      a.done = a.type !== 'navigate'; helperSave();
+      if (r.message) toast(r.message);
+      if (r.go && a.type === 'navigate') { location.hash = r.go; } else if (r.go && location.hash !== r.go) { route(); } else { route(); }
+      helperDraw();
+    } catch (err) { toast(err.message); }
+  }
+});
+document.addEventListener('submit', (e) => { if (e.target.id !== 'hForm') return; e.preventDefault(); const t = document.getElementById('hText'); helperSend(t.value); });
+document.addEventListener('keydown', (e) => {
+  if (e.target.id === 'hText' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); helperSend(e.target.value); }
+  if (e.key === 'Escape' && helper.open) { helper.open = false; helperDraw(); }
+});
+
 // ---------- 로그인 ----------
 function showLogin() {
   $app.innerHTML = `<div class="login"><form id="login">
@@ -681,6 +758,7 @@ async function viewSettings() {
       <div class="two">
         <label class="mk-field"><span class="lbl">기억 정리 모델</span><small>비우면 대화 모델</small><input class="field" data-text="mem_model" list="modelCatalog" value="${esc(s.mem_model || '')}" placeholder="예: google/gemini-2.5-flash-lite"></label>
         <label class="mk-field"><span class="lbl">커뮤니티 모델</span><small>비우면 대화 모델</small><input class="field" data-text="community_model" list="modelCatalog" value="${esc(s.community_model || '')}" placeholder="비우면 대화 모델"></label>
+        <label class="mk-field"><span class="lbl">도우미 모델</span><small>숨숨이가 쓸 모델 (비우면 대화 모델)</small><input class="field" data-text="helper_model" list="modelCatalog" value="${esc(s.helper_model || '')}" placeholder="비우면 대화 모델"></label>
       </div></section>
     <section class="set-card"><h2>공급자 지정 <small>오픈라우터</small></h2><p class="hint">같은 모델도 여러 회사(공급자)가 돌려요. 공급자를 고정하면 <b>캐시가 같은 곳에 쌓여서</b> 더 잘 맞아요. 대화마다 같은 공급자로 보내는 건 기본으로 하고 있어요.</p>
       ${chipsInput('provider_order', '먼저 쓸 공급자', '순서대로 시도해요. 예: google-vertex, google-ai-studio', '공급자 이름 + Enter')}
@@ -1879,6 +1957,7 @@ async function route() {
   } catch (e) {
     if (e.message !== '로그인이 필요해요.') { $app.innerHTML = shell('', `<div class="page"><div class="err" role="alert">${esc(e.message)}</div><a href="#/">처음으로</a></div>`); }
   }
+  helperDraw();
 }
 window.addEventListener('hashchange', route);
 route();

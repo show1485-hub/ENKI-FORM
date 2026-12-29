@@ -6,6 +6,7 @@ import { parseCardFile, normalizeCard, writeCardPng, toCardV2, isPng } from './c
 import { buildMessages, fillMacros, applyRegex, samplerBody } from './prompt.js';
 import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
 import { STYLES as COMMUNITY_STYLES, getMeta as communityMeta, saveMeta as saveCommunityMeta, listPosts, getPost, refreshFeed, moreComments, addMyPost, toggleLike } from './community.js';
+import { askHelper, HELPER_SETTING_KEYS, HELPER_CARD_KEYS } from './helper.js';
 import { semanticPick, vectorsFor, embedStats } from './embed.js';
 import { recordReceipt, receiptForMessage, listReceipts, hashText } from './receipts.js';
 import { authEnabled, loginRoute, logoutRoute, requireAuth } from './auth.js';
@@ -745,6 +746,78 @@ app.post('/api/embed/rebuild', async (req, res) => {
     await vectorsFor({ apiKey: API_KEY, model: s.embed_model || 'openai/text-embedding-3-small', kind: 'lore', items });
     res.json({ ok: true, count: items.length, stats: embedStats() });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ---------- 숨숨집 도우미 ----------
+function helperContext({ route, characterId, chatId }) {
+  const s = getSettings();
+  const L = [`화면: ${String(route || '#/').slice(0, 100)}`];
+  const brief = Object.fromEntries(['model', 'temperature', 'top_p', 'min_p', 'max_tokens', 'context_chars', 'trim_chunk', 'mem_inject', 'embed_on', 'reasoning_effort', 'provider_order'].map((k) => [k, s[k]]));
+  L.push(`설정 요약: ${JSON.stringify(brief)}`);
+  L.push(`문체: ${JSON.stringify(s.style)}`);
+  const chars = db.prepare('SELECT id, name FROM characters ORDER BY updated_at DESC LIMIT 30').all();
+  L.push(`캐릭터 목록: ${chars.map((c) => `${c.name}(${c.id})`).join(', ') || '없음'}`);
+  if (chatId) {
+    const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
+    if (chat) {
+      characterId = characterId || chat.character_id;
+      const msgs = listMessages(chatId).slice(-8).map((m) => `${m.role === 'user' ? '사용자' : '캐릭터'}: ${m.content.slice(0, 600)}`).join('\n');
+      L.push(`# 지금 대화 (${chat.title}, id ${chat.id}) 최근 장면\n${msgs || '(비어 있음)'}`);
+      const rec = db.prepare("SELECT model, prompt_tokens, cached_tokens, notes FROM receipts WHERE chat_id = ? AND kind = 'chat' ORDER BY created_at DESC LIMIT 5").all(chatId);
+      if (rec.length) L.push(`# 최근 영수증 (캐시)\n${rec.map((r) => `${r.model} 입력 ${r.prompt_tokens} 캐시 ${r.cached_tokens} ${r.notes}`).join('\n')}`);
+    }
+  }
+  if (characterId) {
+    const c = getChar(characterId);
+    if (c) {
+      const card = Object.fromEntries(['name', 'tagline', 'tags', 'description', 'personality', 'scenario', 'user_role', 'first_mes', 'mes_example', 'creator_notes'].map((k) => [k, typeof c.card[k] === 'string' ? c.card[k].slice(0, 3000) : c.card[k]]));
+      L.push(`# 지금 캐릭터 (id ${c.id})\n${JSON.stringify(card, null, 1)}`);
+      const books = booksFor(c.id).map((b) => b.name);
+      L.push(`연결된 로어북: ${books.join(', ') || '없음'}`);
+    }
+  }
+  return L.join('\n\n');
+}
+app.post('/api/helper', async (req, res) => {
+  const s = getSettings();
+  try {
+    const out = await askHelper({ apiKey: API_KEY, model: s.helper_model || s.model, context: helperContext(req.body?.context || {}), messages: Array.isArray(req.body?.messages) ? req.body.messages : [] });
+    res.json(out);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// 사용자가 「적용」을 누른 제안만 실행한다
+app.post('/api/helper/apply', (req, res) => {
+  const a = req.body?.action || {};
+  try {
+    if (a.type === 'update_character') {
+      const c = getChar(a.character_id); if (!c) throw new Error('캐릭터를 찾지 못했어요.');
+      const fields = Object.fromEntries(Object.entries(a.fields || {}).filter(([k]) => HELPER_CARD_KEYS.includes(k)));
+      const card = normalizeCard({ ...c.card, ...fields });
+      db.prepare('UPDATE characters SET name = ?, card = ?, updated_at = ? WHERE id = ?').run(card.name, JSON.stringify(card), now(), c.id);
+      return res.json({ ok: true, message: `${c.name}의 설정을 고쳤어요.`, go: `#/char/${c.id}` });
+    }
+    if (a.type === 'add_lore_entry') {
+      const c = getChar(a.character_id); if (!c) throw new Error('캐릭터를 찾지 못했어요.');
+      let book = db.prepare('SELECT b.id FROM lorebooks b JOIN character_lorebooks cl ON cl.book_id = b.id WHERE cl.character_id = ? AND b.global = 0 ORDER BY b.created_at LIMIT 1').get(c.id);
+      if (!book) { const id = createBook({ name: `${c.name}의 로어북` }); db.prepare('INSERT INTO character_lorebooks(character_id, book_id) VALUES(?,?)').run(c.id, id); book = { id }; }
+      const e = a.entry || {};
+      insertEntry(book.id, { title: e.title, keys: Array.isArray(e.keys) ? e.keys : [], content: e.content, constant: !!e.constant });
+      return res.json({ ok: true, message: '로어북에 항목을 넣었어요.', go: `#/lore/${book.id}` });
+    }
+    if (a.type === 'add_memory_note') {
+      const c = getChar(a.character_id); if (!c) throw new Error('캐릭터를 찾지 못했어요.');
+      db.prepare('INSERT INTO notes(id, character_id, title, body, enabled, created_at, updated_at) VALUES(?,?,?,?,1,?,?)').run(newId(), c.id, String(a.title || '노트').slice(0, 80), String(a.body || '').slice(0, 4000), now(), now());
+      return res.json({ ok: true, message: '기억 노트를 넣었어요.' });
+    }
+    if (a.type === 'update_settings') {
+      const patch = Object.fromEntries(Object.entries(a.patch || {}).filter(([k]) => HELPER_SETTING_KEYS.includes(k)));
+      if (!Object.keys(patch).length) throw new Error('바꿀 수 있는 설정이 없어요.');
+      saveSettings(patch);
+      return res.json({ ok: true, message: `설정을 바꿨어요 (${Object.keys(patch).join(', ')}).` });
+    }
+    if (a.type === 'navigate') return res.json({ ok: true, go: String(a.hash || '#/').startsWith('#/') ? a.hash : '#/' });
+    throw new Error('모르는 제안이에요.');
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 // ---------- 영수증 ----------
