@@ -75,7 +75,8 @@ export function priceReceipt(r, settings, cat = CATALOG) {
     Object.assign(out, { rates: { prompt: rate.prompt * 1e6, completion: rate.completion * 1e6, cache_read: cacheRate * 1e6, matched: rate.id }, standard, final, parts, priced: true });
     if (flexed && flexPct > 0) { out.discount_pct = flexPct; out.discount_usd = standard - final; }
     // 실제 청구액이 표준가보다 확실히 싸면(제조사 할인·프로모션) 그것도 할인으로 보여 준다
-    else if (r.cost != null && standard > 0 && r.cost < standard * 0.97) { out.discount_pct = Math.round((1 - r.cost / standard) * 100); out.discount_usd = standard - r.cost; out.final = r.cost; out.promo = true; }
+    // (캐시 단가를 모르는데 캐시가 있었으면 표준가가 부풀려지므로 할인으로 치지 않는다)
+    else if (r.cost != null && standard > 0 && r.cost < standard * 0.97 && (rate.cache_read != null || !r.cached_tokens)) { out.discount_pct = Math.round((1 - r.cost / standard) * 100); out.discount_usd = standard - r.cost; out.final = r.cost; out.promo = true; }
   }
   return out;
 }
