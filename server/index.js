@@ -5,6 +5,7 @@ import { db, now, newId, getSettings, saveSettings } from './db.js';
 import { parseCardFile, normalizeCard, writeCardPng, toCardV2, isPng } from './cards.js';
 import { buildMessages, fillMacros } from './prompt.js';
 import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
+import { STYLES as COMMUNITY_STYLES, getMeta as communityMeta, saveMeta as saveCommunityMeta, listPosts, getPost, refreshFeed, moreComments, addMyPost, toggleLike } from './community.js';
 import { recordReceipt, receiptForMessage, listReceipts, hashText } from './receipts.js';
 import { authEnabled, loginRoute, logoutRoute, requireAuth } from './auth.js';
 import { loadPet, savePet, createPet, doCare, addDiary, applyEvent, petTail, ageDays, stage } from './pet.js';
@@ -550,6 +551,63 @@ app.post('/api/chats/:id/regenerate', async (req, res) => {
   const history = msgs.slice(0, -1).map((m) => ({ role: m.role, content: m.content }));
   await generate(req, res, { chatId: req.params.id, targetId: last.id, history });
 });
+
+// ---------- 익명 커뮤니티 ----------
+function communityCtx(chatId) {
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
+  const c = getChar(chat.character_id);
+  const s = getSettings();
+  const history = listMessages(chatId).map((m) => ({ role: m.role, content: m.content }));
+  const userName = s.user_name || '나';
+  const lore = selectLore({ characterId: c.id, history, settings: s });
+  const mems = db.prepare("SELECT kind, no, text FROM memories WHERE chat_id = ? AND (kind = 'long' OR merged_into IS NULL) ORDER BY start_turn").all(chatId);
+  const fill = (t) => fillMacros(t, { char: c.name, user: userName });
+  const recent = history.slice(-14).map((h) => `${h.role === 'user' ? userName : c.name}: ${h.content.trim()}`).join('\n\n');
+  return {
+    model: s.community_model || chat.model || s.model,
+    ctx: {
+      charName: c.name, userName, persona: fill(s.user_persona || ''),
+      card: { description: fill(c.card.description || ''), scenario: fill(c.card.scenario || ''), user_role: fill(c.card.user_role || '') },
+      lore: [lore.front, ...lore.tail].filter(Boolean).join('\n\n'),
+      memories: mems.map((m) => `${m.kind === 'long' ? '장기' : '단기'} #${m.no}: ${m.text}`).join('\n'),
+      recent: fill(recent) || '(아직 이야기가 시작되지 않았어요)'
+    }
+  };
+}
+app.get('/api/chats/:id/community', (req, res) => {
+  const chat = db.prepare('SELECT id, title, character_id FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  const c = getChar(chat.character_id);
+  res.json({ chat, character: { id: c.id, name: c.name }, meta: communityMeta(chat.id), styles: Object.keys(COMMUNITY_STYLES), posts: listPosts(chat.id), user_name: getSettings().user_name || '나' });
+});
+app.put('/api/chats/:id/community/meta', (req, res) => res.json(saveCommunityMeta(req.params.id, req.body || {})));
+app.post('/api/chats/:id/community/refresh', async (req, res) => {
+  try {
+    const { model, ctx } = communityCtx(req.params.id);
+    res.json({ posts: await refreshFeed({ apiKey: API_KEY, model, chatId: req.params.id, ctx, count: Math.max(1, Math.min(8, Number(req.body?.count) || 5)) }), meta: communityMeta(req.params.id) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/chats/:id/community/posts', async (req, res) => {
+  const title = String(req.body?.title || '').trim(); const body = String(req.body?.body || '').trim();
+  if (!title || !body) return res.status(400).json({ error: '제목과 내용을 써 주세요.' });
+  const post = addMyPost(req.params.id, { nick: req.body?.nick, title, body });
+  try {
+    const { model, ctx } = communityCtx(req.params.id);
+    res.json(await moreComments({ apiKey: API_KEY, model, post, ctx, count: 6 }));
+  } catch (e) { res.json({ ...post, error: e.message }); }
+});
+app.post('/api/community/posts/:pid/comments', async (req, res) => {
+  const post = getPost(req.params.pid);
+  if (!post) return res.status(404).json({ error: '글이 없어요.' });
+  try {
+    const { model, ctx } = communityCtx(post.chat_id);
+    res.json(await moreComments({ apiKey: API_KEY, model, post, ctx, count: 4 }));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/community/posts/:pid/like', (req, res) => res.json(toggleLike(req.params.pid)));
+app.post('/api/community/posts/:pid/view', (req, res) => { db.prepare('UPDATE community_posts SET views = views + 1 WHERE id = ?').run(req.params.pid); res.json({ ok: true }); });
+app.delete('/api/community/posts/:pid', (req, res) => { db.prepare('DELETE FROM community_posts WHERE id = ?').run(req.params.pid); res.json({ ok: true }); });
+app.delete('/api/chats/:id/community', (req, res) => { db.prepare('DELETE FROM community_posts WHERE chat_id = ?').run(req.params.id); res.json({ ok: true }); });
 
 // ---------- 영수증 ----------
 setReceiptHook(recordReceipt);

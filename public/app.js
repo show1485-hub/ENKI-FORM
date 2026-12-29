@@ -26,6 +26,7 @@ const ICON = {
   paw: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12.5c-2.8 0-5 2.6-5 4.6 0 1.6 1.2 2.4 2.6 2.4 1 0 1.6-.5 2.4-.5s1.4.5 2.4.5c1.4 0 2.6-.8 2.6-2.4 0-2-2.2-4.6-5-4.6z"/><circle cx="5.5" cy="10" r="1.8"/><circle cx="9.3" cy="6" r="1.8"/><circle cx="14.7" cy="6" r="1.8"/><circle cx="18.5" cy="10" r="1.8"/></svg>',
   globe: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/></svg>',
   code: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="M5 8.5c4-1 8 .5 11.5 4M4.2 12.5c4.5-1.5 9 .5 11 5M9 3.8c-1 4 .5 9.5 5.5 14"/><path d="M17 16.5c1.5 1.5 3 2 4 1.5"/></svg>',
+  talk: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M17 9h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-3"/></svg>',
   receipt: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
   gear: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>'
 };
@@ -704,6 +705,102 @@ async function viewSettings() {
 }
 
 
+
+// ---------- 익명 커뮤니티 ----------
+const STYLE_LABEL = { auto: '세계관 맞춤', dc: '갤러리', everytime: '익명 커뮤', sns: 'SNS', news: '소식·제보' };
+function ago(t) {
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return '방금'; if (m < 60) return `${m}분 전`;
+  const h = Math.floor(m / 60); if (h < 24) return `${h}시간 전`;
+  return `${Math.floor(h / 24)}일 전`;
+}
+async function viewCommunity(chatId) {
+  let d = await api(`/api/chats/${chatId}/community`);
+  let open = null; // 열어 본 글 id
+  let writing = false;
+  let busy = '';
+  const art = hashPick([...ART.pairs, ...ART.pets], chatId + 'board');
+  function row(p) {
+    return `<button class="post-row${p.mine ? ' mine' : ''}" data-open="${p.id}">
+      <span class="pt">${esc(p.title)}${p.comments.length ? ` <em>[${p.comments.length}]</em>` : ''}</span>
+      <span class="pm"><b>${esc(p.nick)}</b><span>${ago(p.created_at)}</span><span>조회 ${n0(p.views)}</span><span>추천 ${n0(p.likes)}</span></span></button>`;
+  }
+  function detail(p) {
+    return `<article class="post-view">
+      <button class="txt-btn gray" data-back type="button">← 목록</button>
+      <h2>${esc(p.title)}</h2>
+      <div class="pm"><b>${esc(p.nick)}</b>${p.mine ? '<span class="me">내 글</span>' : ''}<span>${ago(p.created_at)}</span><span>조회 ${n0(p.views)}</span></div>
+      <div class="post-body">${esc(p.body)}</div>
+      <div class="post-acts"><button class="like${p.liked ? ' on' : ''}" data-like="${p.id}" aria-pressed="${p.liked}"><img src="/art/st-heart.webp" alt="">추천 ${n0(p.likes)}</button></div>
+      <h3>댓글 ${p.comments.length}</h3>
+      <ul class="cmts">${p.comments.map((c) => `<li><b>${esc(c.nick)}</b><p>${esc(c.body)}</p>${c.likes ? `<span>♥ ${n0(c.likes)}</span>` : ''}</li>`).join('') || '<li class="muted">아직 댓글이 없어요.</li>'}</ul>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-more="${p.id}" ${busy ? 'disabled' : ''}>${busy === 'more' ? '댓글 다는 중…' : '댓글 더 불러오기'}</button>
+        <button class="btn" data-delpost="${p.id}">글 지우기</button></div>
+    </article>`;
+  }
+  function draw() {
+    const p = open && d.posts.find((x) => x.id === open);
+    $app.innerHTML = shell('chats', `<div class="page" style="max-width:820px">
+      <div class="page-head"><a class="icon-btn" href="#/chat/${esc(chatId)}" aria-label="대화로 돌아가기">${ICON.back}</a><h1>익명 커뮤니티</h1></div>
+      <section class="board-head">
+        <img src="${art}" alt="">
+        <div><b>${esc(d.meta.board || `${d.character.name} 이야기 게시판`)}</b><span>${esc(d.chat.title)} · 이 세계 사람들의 가상 반응이에요</span></div>
+      </section>
+      ${p ? detail(p) : `
+      <div class="board-tools">
+        <div class="board-styles" role="group" aria-label="게시판 말투">${d.styles.map((k) => `<button class="chip" data-style="${k}" aria-pressed="${d.meta.style === k}">${STYLE_LABEL[k] || k}</button>`).join('')}</div>
+        <div style="display:flex;gap:8px"><button class="btn" data-write>글쓰기</button><button class="btn primary" data-refresh ${busy ? 'disabled' : ''}>${busy === 'refresh' ? '사람들이 글 쓰는 중…' : '새 글 불러오기'}</button></div>
+      </div>
+      ${writing ? `<form class="mk-card" id="writeForm"><h2>글쓰기</h2>
+        <label class="mk-field"><span class="lbl">닉네임</span><input class="field" name="nick" value="ㅇㅇ" maxlength="24"></label>
+        <label class="mk-field"><span class="lbl">제목</span><input class="field" name="title" maxlength="80" required placeholder="예: 동굴 앞에서 사과 들고 있던 사람 봤냐"></label>
+        <label class="mk-field"><span class="lbl">내용</span><textarea class="field" name="body" rows="5" required placeholder="올리면 이 세계 사람들이 댓글을 달아요"></textarea></label>
+        <div style="display:flex;gap:8px"><button class="btn primary" type="submit" ${busy ? 'disabled' : ''}>${busy === 'post' ? '올리는 중…' : '올리기'}</button><button class="btn" type="button" data-cancel>취소</button></div></form>` : ''}
+      <div class="post-list">${d.posts.length ? d.posts.map(row).join('') : '<div class="empty">아직 글이 없어요.<br>「새 글 불러오기」를 누르면 지금까지의 이야기를 본 사람들이 글을 올려요.</div>'}</div>
+      <details class="board-set"><summary>게시판 설정</summary>
+        <label class="mk-field"><span class="lbl">게시판 이름</span><input class="field" id="boardName" value="${esc(d.meta.board)}" placeholder="비우면 AI가 세계관에 맞게 지어요" maxlength="40"></label>
+        <label class="mk-field"><span class="lbl">게시판 지침</span><small>예: 다들 제르델을 무서워함, 마을 사람들 위주로</small><textarea class="field" id="boardGuide" rows="3">${esc(d.meta.guide)}</textarea></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-savemeta>저장</button><button class="btn" data-clear>글 모두 지우기</button></div>
+      </details>`}
+    </div>`);
+  }
+  const fail = (e) => { busy = ''; draw(); toast(e.message); };
+  $app.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.open) { open = b.dataset.open; const p = d.posts.find((x) => x.id === open); if (p) p.views++; api(`/api/community/posts/${open}/view`, { method: 'POST' }).catch(() => {}); draw(); window.scrollTo({ top: 0 }); return; }
+    if ('back' in b.dataset) { open = null; draw(); return; }
+    if (b.dataset.style) { d.meta = await api(`/api/chats/${chatId}/community/meta`, { method: 'PUT', body: { style: b.dataset.style } }); draw(); return; }
+    if ('write' in b.dataset) { writing = !writing; draw(); document.querySelector('#writeForm [name=title]')?.focus(); return; }
+    if ('cancel' in b.dataset) { writing = false; draw(); return; }
+    if ('refresh' in b.dataset) {
+      busy = 'refresh'; draw();
+      try { const r = await api(`/api/chats/${chatId}/community/refresh`, { method: 'POST', body: { count: 5 } }); d.posts = r.posts; d.meta = r.meta; busy = ''; draw(); } catch (err) { fail(err); }
+      return;
+    }
+    if (b.dataset.like) { const r = await api(`/api/community/posts/${b.dataset.like}/like`, { method: 'POST' }); d.posts = d.posts.map((x) => (x.id === r.id ? r : x)); draw(); return; }
+    if (b.dataset.more) {
+      busy = 'more'; draw();
+      try { const r = await api(`/api/community/posts/${b.dataset.more}/comments`, { method: 'POST' }); d.posts = d.posts.map((x) => (x.id === r.id ? r : x)); busy = ''; draw(); } catch (err) { fail(err); }
+      return;
+    }
+    if (b.dataset.delpost) { if (!confirm('이 글을 지울까요?')) return; await api(`/api/community/posts/${b.dataset.delpost}`, { method: 'DELETE' }); d.posts = d.posts.filter((x) => x.id !== b.dataset.delpost); open = null; draw(); return; }
+    if ('savemeta' in b.dataset) { d.meta = await api(`/api/chats/${chatId}/community/meta`, { method: 'PUT', body: { board: document.getElementById('boardName').value, guide: document.getElementById('boardGuide').value } }); toast('저장했어요.'); draw(); return; }
+    if ('clear' in b.dataset) { if (!confirm('이 대화의 커뮤니티 글을 모두 지울까요?')) return; await api(`/api/chats/${chatId}/community`, { method: 'DELETE' }); d.posts = []; draw(); }
+  };
+  $app.onsubmit = async (e) => {
+    if (e.target.id !== 'writeForm') return;
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    busy = 'post'; draw();
+    try {
+      const r = await api(`/api/chats/${chatId}/community/posts`, { method: 'POST', body: f });
+      d.posts = [r, ...d.posts]; writing = false; busy = ''; open = r.id; draw();
+      if (r.error) toast(`글은 올렸지만 댓글을 못 받았어요: ${r.error}`);
+    } catch (err) { fail(err); }
+  };
+  draw();
+}
+
 // ---------- 영수증 ----------
 async function viewReceipts() {
   const settings = await api('/api/settings');
@@ -770,6 +867,7 @@ async function viewChat(chatId) {
         <div class="title"><b>${esc(character.name)}</b><span>${esc(chat.title)}</span></div>
         <button class="model-chip" id="modelBtn" type="button" aria-label="이 대화의 모델 바꾸기"></button>
         <span class="cache" id="cache" title="최근 답변들의 입력 토큰 중 캐시로 읽은 비율"></span>
+        <a class="icon-btn" href="#/community/${esc(chatId)}" aria-label="익명 커뮤니티">${ICON.talk}</a>
         <a class="icon-btn" href="#/pet/${esc(chatId)}" aria-label="우리의 작은 가족 (펫)">${ICON.paw}</a>
         <a class="icon-btn" href="#/memory/${esc(chatId)}" aria-label="기억">${ICON.star}</a>
         <button class="icon-btn aa" id="aa" aria-label="보기 설정">Aa</button>
@@ -1469,6 +1567,7 @@ async function route() {
     else if (h.startsWith('/lore/')) await viewLoreBook(decodeURIComponent(h.slice(6)));
     else if (h === '/settings') await viewSettings();
     else if (h === '/receipts') await viewReceipts();
+    else if (h.startsWith('/community/')) await viewCommunity(decodeURIComponent(h.slice(11)));
     else await viewList();
   } catch (e) {
     if (e.message !== '로그인이 필요해요.') { $app.innerHTML = shell('', `<div class="page"><div class="err" role="alert">${esc(e.message)}</div><a href="#/">처음으로</a></div>`); }
