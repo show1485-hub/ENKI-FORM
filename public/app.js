@@ -812,6 +812,7 @@ async function viewSettings() {
           <button type="button" class="btn" data-cmodels aria-label="모델 목록 불러오기">↻</button></div>
         ${modelOpen && shown.length ? `<div class="combo-list" id="modelPick" role="listbox">${shown.map((m) => `<button type="button" role="option" data-pickm="${esc(m.id)}"><b>${esc(m.name || m.id)}</b><span>${esc(m.id)}${price(m) ? ` · ${esc(price(m))}` : ''}</span></button>`).join('')}</div>` : ''}
         ${price(list.find((m) => m.id === d.model)) ? `<span class="model-price">${esc(price(list.find((m) => m.id === d.model)))}</span>` : ''}</div>
+      ${d.provider === 'openrouter' ? `<div class="mk-field"><span class="lbl">공급자 순서 (이 연결만)</span><small>비우면 아래 「공급자 지정」의 순서를 따라요</small>${providerBox('c')}</div>` : ''}
       <label class="mk-field"><span class="lbl">추론 세기</span><small>생각하는 모델에서만. 비우면 「생성」 탭의 값</small><select class="field" data-cf="reasoning_effort">${REASON.map(([v, l]) => `<option value="${v}" ${d.reasoning_effort === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-csave>저장</button><button type="button" class="btn" data-ccancel>취소</button></div>
     </div>`;
@@ -829,6 +830,33 @@ async function viewSettings() {
     const legacy = v && !conns.list.some((c) => c.id === v);
     return `<label class="mk-field"><span class="lbl">${label}</span><select class="field" data-sel="${key}"><option value="">대화 연결 따르기</option>${conns.list.map((c) => `<option value="${c.id}" ${v === c.id ? 'selected' : ''}>${esc(c.name)} · ${esc(c.model)}</option>`).join('')}${legacy ? `<option value="${esc(v)}" selected>${esc(v)} (예전 설정)</option>` : ''}</select></label>`;
   };
+  // ---------- 공급자 고르기 (전체 설정용 g / 연결 편집용 c) ----------
+  let provs = [];               // 오픈라우터 공급자 전체 목록
+  const endpoints = {};         // 모델 → 그 모델을 돌리는 공급자들
+  const epModel = { g: '', c: '' };
+  const fmt1M = (v) => (v == null ? '—' : `$${(v * 1e6).toFixed(v * 1e6 < 1 ? 3 : 2)}`);
+  function providerBox(t) {
+    const order = t === 'g' ? (s.provider_order || []) : (draft?.provider_order || []);
+    const model = t === 'g' ? (epModel.g || (conns.list.find((c) => c.id === conns.default) || conns.list[0])?.model || '') : (draft?.model || '');
+    const eps = endpoints[model];
+    const orConns = conns.list.filter((c) => c.provider === 'openrouter');
+    return `<div class="pv-box">
+      <div class="mk-tags">${order.map((x, i) => `<span>${i + 1}. ${esc(x)}${i ? `<button type="button" data-pv-up="${t}:${i}" aria-label="${esc(x)} 앞으로">↑</button>` : ''}<button type="button" data-pv-del="${t}:${i}" aria-label="${esc(x)} 빼기">×</button></span>`).join('')}
+        <input data-pv-in="${t}" list="provList" placeholder="${order.length ? '' : '공급자 이름 입력 또는 아래에서 고르기'}" aria-label="공급자 추가"></div>
+      <datalist id="provList">${provs.map((p) => `<option value="${esc(p.slug)}">${esc(p.name)}</option>`).join('')}</datalist>
+      <div class="pv-head">${t === 'g' ? `<label style="flex:1"><span class="sr">모델</span><select class="field" data-pv-model>${orConns.map((c) => `<option value="${esc(c.model)}" ${c.model === model ? 'selected' : ''}>${esc(c.name)} · ${esc(c.model)}</option>`).join('')}</select></label>` : `<span class="muted" style="flex:1;font-size:12px">${esc(model || '모델을 먼저 골라 주세요')}</span>`}
+        <button type="button" class="btn" data-pv-load="${t}" ${model ? '' : 'disabled'}>이 모델의 공급자 보기</button></div>
+      ${eps ? (eps.length ? `<div class="pv-list">${eps.map((e) => `<div class="pv-item">
+          <div class="pv-name"><b>${esc(e.name)}</b><span>${esc(e.tag)}${e.quantization && e.quantization !== 'unknown' ? ` · ${esc(e.quantization)}` : ''}${e.context ? ` · ${Math.round(e.context / 1000)}K` : ''}</span>
+            <span>입력 ${fmt1M(e.prompt)} · 캐시 ${e.cache_read == null ? '<b class="pv-warn">없음</b>' : fmt1M(e.cache_read)} · 출력 ${fmt1M(e.completion)} /1M</span>
+            ${e.uptime != null || e.latency != null ? `<span>${e.uptime != null ? `가동률 ${Math.round(e.uptime)}%` : ''}${e.latency != null ? ` · 첫 글자 ${(e.latency / 1000).toFixed(1)}초` : ''}${e.throughput != null ? ` · ${Math.round(e.throughput)} tok/s` : ''}</span>` : ''}</div>
+          <button type="button" class="btn" data-pv-add="${t}:${esc(e.tag)}" ${order.includes(e.tag) ? 'disabled' : ''}>${order.includes(e.tag) ? '추가됨' : '+ 추가'}</button></div>`).join('')}</div>
+          <p class="muted" style="margin:0;font-size:12px">캐시 단가가 「없음」인 곳은 캐시가 안 되거나 할인이 없어요. 캐시를 쓰려면 캐시 단가가 있는 곳을 앞에 두세요.</p>` : '<p class="muted" style="margin:0;font-size:13px">이 모델을 돌리는 공급자를 찾지 못했어요.</p>') : ''}
+    </div>`;
+  }
+  const pvOrder = (t) => [...(t === 'g' ? (s.provider_order || []) : (draft?.provider_order || []))];
+  const pvSet = (t, arr) => { if (t === 'g') set('provider_order', arr); else draft.provider_order = arr; draw(); };
+
   async function loadModels() {
     const d = draft; const key = cacheKey(d);
     try { modelCache[key] = await api('/api/connections/models', { method: 'POST', body: { id: d.id, provider: d.provider, base_url: d.base_url, api_key: d.api_key || undefined } }); modelOpen = true; }
@@ -845,7 +873,7 @@ async function viewSettings() {
     <section class="set-card"><h2>보조 작업 연결</h2><p class="hint">비워 두면 그 대화에서 쓰는 연결을 그대로 따라요. 싼 모델을 골라 두면 비용을 아낄 수 있어요.</p>
       <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}</div></section>
     <section class="set-card"><h2>공급자 지정 <small>오픈라우터</small></h2><p class="hint">같은 모델도 여러 회사(공급자)가 돌려요. 공급자를 고정하면 <b>캐시가 같은 곳에 쌓여서</b> 더 잘 맞아요. 대화마다 같은 공급자로 보내는 건 기본으로 하고 있어요.</p>
-      ${chipsInput('provider_order', '먼저 쓸 공급자', '순서대로 시도해요. 예: google-vertex, google-ai-studio', '공급자 이름 + Enter')}
+      <div class="mk-field"><span class="lbl">먼저 쓸 공급자</span><small>순서대로 시도해요. 연결 편집에서 연결마다 따로 정하면 그쪽이 먼저예요.</small>${providerBox('g')}</div>
       ${sw('provider_fallbacks', '다른 공급자로 넘어가도 됨', '끄면 위 목록에 있는 공급자만 써요 (실패하면 오류)')}
       ${sel('provider_sort', '정렬 기준', '공급자 목록이 비어 있을 때 고르는 방법', [['', '오픈라우터에 맡기기'], ['price', '싼 곳'], ['throughput', '빠른 곳 (처리량)'], ['latency', '첫 글자가 빨리 오는 곳']])}
       ${sel('provider_data_collection', '데이터 학습', '', [['', '상관없음'], ['deny', '내 대화로 학습하는 공급자는 빼기']])}
@@ -1048,6 +1076,7 @@ async function viewSettings() {
   const reload = async () => { [presets, personas] = await Promise.all([api('/api/presets'), api('/api/personas')]); };
   await reload();
   conns = await api('/api/connections');
+  api('/api/providers').then((l) => { provs = l || []; const dl = document.getElementById('provList'); if (dl) dl.innerHTML = provs.map((p) => `<option value="${esc(p.slug)}">${esc(p.name)}</option>`).join(''); }).catch(() => {});
 
   $app.oninput = (e) => {
     const t = e.target; const d = t.dataset;
@@ -1071,6 +1100,8 @@ async function viewSettings() {
   $app.onchange = async (e) => {
     const t = e.target; const d = t.dataset;
     if (d.sel) set(d.sel, t.value);
+    else if (d.pvIn && t.value.trim() && provs.some((p) => p.slug === t.value.trim())) { const arr = pvOrder(d.pvIn); if (!arr.includes(t.value.trim())) arr.push(t.value.trim()); pvSet(d.pvIn, arr.slice(0, 10)); }
+    else if ('pvModel' in d) { epModel.g = t.value; draw(); }
     else if (d.cf === 'provider' && draft) { draft.provider = t.value; modelOpen = false; draw(); }
     else if (d.cwhere) {
       const id = d.cwhere; set('custom_blocks', s.custom_blocks.map((c) => (c.id === id ? { ...c, where: t.value } : c)));
@@ -1090,6 +1121,12 @@ async function viewSettings() {
   $app.onkeydown = (e) => {
     const t = e.target;
     if (e.key !== 'Enter' || e.isComposing) return;
+    if (t.dataset.pvIn) {
+      e.preventDefault(); const v = t.value.trim(); if (!v) return;
+      const slug = provs.find((p) => p.slug === v || p.name.toLowerCase() === v.toLowerCase())?.slug || v;
+      const arr = pvOrder(t.dataset.pvIn); if (!arr.includes(slug)) arr.push(slug); pvSet(t.dataset.pvIn, arr.slice(0, 10));
+      document.querySelector(`[data-pv-in="${t.dataset.pvIn}"]`)?.focus(); return;
+    }
     if (t.dataset.chipin) {
       e.preventDefault(); const k = t.dataset.chipin; const v = t.value.trim(); if (!v) return;
       if (k === 'stop' && (s.stop || []).length >= 4) { toast('정지 문자열은 4개까지예요.'); return; }
@@ -1106,13 +1143,22 @@ async function viewSettings() {
     if (d.unflex) { const fm = { ...(s.flex_models || {}) }; delete fm[d.unflex]; set('flex_models', fm); draw(); return; }
     if (d.unchip) { const [k, i] = d.unchip.split(':'); const arr = [...(s[k] || [])]; arr.splice(Number(i), 1); set(k, arr); draw(); return; }
     // 연결
-    if ('cnew' in d) { editing = 'new'; draft = { id: '', name: '', folder: '', provider: 'openrouter', base_url: '', api_key: '', model: '', reasoning_effort: '' }; modelOpen = false; draw(); document.querySelector('[data-cf="name"]')?.focus(); return; }
+    if (d.pvLoad) {
+      const t = d.pvLoad; const model = t === 'g' ? (document.querySelector('[data-pv-model]')?.value || '') : draft?.model;
+      if (!model) return; epModel[t] = model; b.textContent = '불러오는 중…';
+      try { endpoints[model] = await api(`/api/providers/endpoints?model=${encodeURIComponent(model)}${t === 'c' && draft?.id ? `&conn=${draft.id}` : ''}`); } catch (err) { toast(err.message); }
+      draw(); return;
+    }
+    if (d.pvAdd) { const [t, tag] = [d.pvAdd.slice(0, 1), d.pvAdd.slice(2)]; const arr = pvOrder(t); if (!arr.includes(tag)) arr.push(tag); pvSet(t, arr.slice(0, 10)); return; }
+    if (d.pvDel) { const [t, i] = d.pvDel.split(':'); const arr = pvOrder(t); arr.splice(Number(i), 1); pvSet(t, arr); return; }
+    if (d.pvUp) { const [t, i] = d.pvUp.split(':'); const arr = pvOrder(t); const k = Number(i); [arr[k - 1], arr[k]] = [arr[k], arr[k - 1]]; pvSet(t, arr); return; }
+    if ('cnew' in d) { editing = 'new'; draft = { id: '', name: '', folder: '', provider: 'openrouter', base_url: '', api_key: '', model: '', reasoning_effort: '', provider_order: [] }; modelOpen = false; draw(); document.querySelector('[data-cf="name"]')?.focus(); return; }
     if (d.cedit) { const c = conns.list.find((x) => x.id === d.cedit); editing = c.id; draft = { ...c, api_key: '', clear_key: false }; modelOpen = false; draw(); return; }
     if ('ccancel' in d) { editing = null; draft = null; draw(); return; }
     if ('cmodels' in d) { await loadModels(); return; }
     if (d.pickm) { draft.model = d.pickm; modelOpen = false; draw(); return; }
     if ('csave' in d) {
-      const body = { name: draft.name, folder: draft.folder, provider: draft.provider, base_url: draft.base_url, model: draft.model, reasoning_effort: draft.reasoning_effort, clear_key: !!draft.clear_key };
+      const body = { name: draft.name, folder: draft.folder, provider: draft.provider, base_url: draft.base_url, model: draft.model, reasoning_effort: draft.reasoning_effort, clear_key: !!draft.clear_key, provider_order: draft.provider_order || [] };
       if (draft.api_key) body.api_key = draft.api_key;
       if (!body.model) { toast('모델을 골라 주세요.'); return; }
       try {

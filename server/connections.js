@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS connections (
 `);
 const cols = db.prepare('PRAGMA table_info(chats)').all().map((c) => c.name);
 if (!cols.includes('connection_id')) db.exec('ALTER TABLE chats ADD COLUMN connection_id TEXT');
+if (!db.prepare('PRAGMA table_info(connections)').all().some((c) => c.name === 'provider_order')) db.exec("ALTER TABLE connections ADD COLUMN provider_order TEXT NOT NULL DEFAULT '[]'"); // 이 연결만 쓸 공급자 순서
 
 export const PROVIDERS = {
   openrouter: { label: 'OpenRouter', base: () => (process.env.OPENROUTER_BASE || 'https://openrouter.ai/api/v1').replace(/\/$/, '') },
@@ -60,8 +61,9 @@ export function publicConn(r) {
   if (!r) return null;
   const k = openKey(r.api_key);
   return { id: r.id, name: r.name, folder: r.folder, provider: r.provider, base_url: r.base_url, model: r.model, reasoning_effort: r.reasoning_effort,
-    key_set: !!k, key_hint: k ? `••••${k.slice(-4)}` : '', sort: r.sort, created_at: r.created_at };
+    key_set: !!k, key_hint: k ? `••••${k.slice(-4)}` : '', sort: r.sort, created_at: r.created_at, provider_order: porder(r) };
 }
+const porder = (r) => { try { const a = JSON.parse(r?.provider_order || '[]'); return Array.isArray(a) ? a.map(String).filter(Boolean).slice(0, 10) : []; } catch { return []; } };
 export const listConnections = () => db.prepare('SELECT * FROM connections ORDER BY folder, sort, created_at').all();
 export const getConnection = (id) => (id ? db.prepare('SELECT * FROM connections WHERE id = ?').get(id) : null);
 
@@ -80,14 +82,15 @@ export function saveConnection(id, body) {
     model: String(b.model ?? prev?.model ?? '').trim().slice(0, 160),
     reasoning_effort: ['', 'minimal', 'low', 'medium', 'high'].includes(b.reasoning_effort) ? b.reasoning_effort : prev?.reasoning_effort || '',
     sort: Number(b.sort ?? prev?.sort ?? 0) || 0,
+    provider_order: JSON.stringify(Array.isArray(b.provider_order) ? b.provider_order.map((x) => String(x).trim()).filter(Boolean).slice(0, 10) : porder(prev)),
     created_at: prev?.created_at || now(),
     updated_at: now()
   };
   if (provider === 'openai' && !/^https?:\/\//.test(row.base_url)) throw new Error('OpenAI 호환 연결은 주소(http로 시작)가 필요해요. 예: https://api.deepseek.com/v1');
-  db.prepare(`INSERT INTO connections(id, name, folder, provider, base_url, api_key, model, reasoning_effort, sort, created_at, updated_at)
-    VALUES(@id, @name, @folder, @provider, @base_url, @api_key, @model, @reasoning_effort, @sort, @created_at, @updated_at)
+  db.prepare(`INSERT INTO connections(id, name, folder, provider, base_url, api_key, model, reasoning_effort, sort, provider_order, created_at, updated_at)
+    VALUES(@id, @name, @folder, @provider, @base_url, @api_key, @model, @reasoning_effort, @sort, @provider_order, @created_at, @updated_at)
     ON CONFLICT(id) DO UPDATE SET name = excluded.name, folder = excluded.folder, provider = excluded.provider, base_url = excluded.base_url, api_key = excluded.api_key,
-      model = excluded.model, reasoning_effort = excluded.reasoning_effort, sort = excluded.sort, updated_at = excluded.updated_at`).run(row);
+      model = excluded.model, reasoning_effort = excluded.reasoning_effort, sort = excluded.sort, provider_order = excluded.provider_order, updated_at = excluded.updated_at`).run(row);
   if (!getSettings().default_connection) saveSettings({ default_connection: row.id });
   return row.id;
 }
@@ -113,7 +116,7 @@ export function resolve(spec) {
   const c = getConnection(spec);
   if (c) {
     const key = openKey(c.api_key) || (c.provider === 'openrouter' ? envKey : '');
-    return { kind: c.provider, base: PROVIDERS[c.provider].base(c), apiKey: key, model: c.model, reasoning: c.reasoning_effort, connId: c.id, name: c.name };
+    return { kind: c.provider, base: PROVIDERS[c.provider].base(c), apiKey: key, model: c.model, reasoning: c.reasoning_effort, providerOrder: porder(c), connId: c.id, name: c.name };
   }
   return { kind: 'openrouter', base: PROVIDERS.openrouter.base(), apiKey: envKey, model: String(spec || ''), reasoning: '', connId: null, name: '' };
 }
@@ -139,4 +142,30 @@ export async function fetchModels({ provider, base_url, apiKey }) {
   if (!r.ok) throw new Error(`모델 목록을 못 받았어요 (${r.status}) ${j.error?.message || ''}`);
   return (j.data || j.models || []).map((m) => ({ id: m.id || m.name, name: m.name && m.name !== m.id ? m.name : '', context: m.context_length || m.context_window || 0,
     prompt: Number(m.pricing?.prompt) || 0, completion: Number(m.pricing?.completion) || 0 })).filter((m) => m.id).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+// ---------- 오픈라우터 공급자 목록 ----------
+let PROVS = { at: 0, list: [] };
+export async function providerList(apiKey) {
+  if (Date.now() - PROVS.at < 24 * 3600 * 1000 && PROVS.list.length) return PROVS.list;
+  try {
+    const r = await fetch(`${PROVIDERS.openrouter.base()}/providers`, { headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {}, signal: AbortSignal.timeout(10000) });
+    const j = await r.json();
+    const list = (j.data || []).map((p) => ({ name: p.name, slug: p.slug })).filter((p) => p.slug).sort((a, b) => a.name.localeCompare(b.name));
+    if (list.length) PROVS = { at: Date.now(), list };
+  } catch { /* 예전 목록 */ }
+  return PROVS.list;
+}
+// 이 모델을 돌리는 공급자들 (가격·캐시 단가·지연·가동률)
+export async function modelEndpoints(model, apiKey) {
+  const r = await fetch(`${PROVIDERS.openrouter.base()}/models/${String(model).split('/').map(encodeURIComponent).join('/')}/endpoints`, { headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {}, signal: AbortSignal.timeout(12000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`공급자 목록을 못 받았어요 (${r.status}) ${j.error?.message || ''}`);
+  const n = (v) => (v == null || v === '' ? null : Number(v));
+  return (j.data?.endpoints || []).map((e) => ({
+    name: e.provider_name || e.name, tag: e.tag || String(e.provider_name || '').toLowerCase(),
+    prompt: n(e.pricing?.prompt), completion: n(e.pricing?.completion), cache_read: n(e.pricing?.input_cache_read),
+    context: e.context_length || 0, quantization: e.quantization || '', status: e.status ?? null,
+    uptime: e.uptime_last_30m ?? e.uptime_last_1d ?? null, latency: e.latency_last_30m ?? null, throughput: e.throughput_last_30m ?? null
+  }));
 }

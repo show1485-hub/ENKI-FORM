@@ -6,7 +6,7 @@ import { parseCardFile, normalizeCard, writeCardPng, toCardV2, isPng } from './c
 import { buildMessages, fillMacros, applyRegex, samplerBody } from './prompt.js';
 import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
 import { STYLES as COMMUNITY_STYLES, getMeta as communityMeta, saveMeta as saveCommunityMeta, listPosts, getPost, refreshFeed, moreComments, addMyPost, toggleLike } from './community.js';
-import { migrateConnections, listConnections, publicConn, getConnection, saveConnection, resolve as resolveConn, resolveChat, resolveAux, fetchModels, openKey, PROVIDERS } from './connections.js';
+import { migrateConnections, listConnections, publicConn, getConnection, saveConnection, resolve as resolveConn, resolveChat, resolveAux, fetchModels, openKey, PROVIDERS, providerList, modelEndpoints } from './connections.js';
 import { askHelper, HELPER_SETTING_KEYS, HELPER_CARD_KEYS } from './helper.js';
 import { semanticPick, vectorsFor, embedStats } from './embed.js';
 import { recordReceipt, receiptForMessage, listReceipts, hashText } from './receipts.js';
@@ -77,6 +77,14 @@ app.delete('/api/connections/:id', (req, res) => {
   db.prepare('UPDATE chats SET connection_id = NULL WHERE connection_id = ?').run(req.params.id);
   if (getSettings().default_connection === req.params.id) saveSettings({ default_connection: listConnections()[0]?.id || '' });
   res.json({ ok: true });
+});
+app.get('/api/providers', async (req, res) => res.json(await providerList(orKey())));
+app.get('/api/providers/endpoints', async (req, res) => {
+  const c = getConnection(req.query.conn);
+  const model = req.query.model || c?.model;
+  if (!model) return res.status(400).json({ error: '모델을 먼저 골라 주세요.' });
+  const key = (c && c.provider === 'openrouter' ? openKey(c.api_key) : '') || orKey();
+  try { res.json(await modelEndpoints(model, key)); } catch (e) { res.status(400).json({ error: e.message }); }
 });
 // 모델 목록: 저장된 연결이면 그 키로, 아니면 화면에서 보낸 값으로
 app.post('/api/connections/models', async (req, res) => {
@@ -650,7 +658,8 @@ async function semanticFor(chatId, history) {
 async function generate(req, res, { chatId, targetId, history }) {
   const sem = await semanticFor(chatId, history);
   const { c, s, conn, model, lore, messages, dropped } = assemble(chatId, history, sem);
-  const sp = conn.reasoning ? { ...s, reasoning_effort: conn.reasoning } : s; // 연결마다 정한 추론 세기
+  // 연결마다 정한 추론 세기·공급자 순서가 있으면 그걸 쓴다
+  const sp = { ...s, ...(conn.reasoning ? { reasoning_effort: conn.reasoning } : {}), ...(conn.providerOrder?.length ? { provider_order: conn.providerOrder } : {}) };
   const send = sse(res);
   const ctrl = new AbortController();
   res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
