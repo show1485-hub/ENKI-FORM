@@ -102,7 +102,10 @@ export function samplerBody(s) {
   if (String(s.seed ?? '').trim() !== '' && Number.isFinite(Number(s.seed))) b.seed = Number(s.seed);
   const stop = (Array.isArray(s.stop) ? s.stop : []).map((x) => String(x)).filter((x) => x.length).slice(0, 4);
   if (stop.length) b.stop = stop;
-  if (s.reasoning_effort) b.reasoning = { effort: s.reasoning_effort, exclude: s.reasoning_exclude !== false };
+  const rmax = Number(s.reasoning_max_tokens) || 0;
+  if (rmax > 0) b.reasoning = { max_tokens: rmax, exclude: s.reasoning_exclude !== false };
+  else if (s.reasoning_effort) b.reasoning = { effort: s.reasoning_effort, exclude: s.reasoning_exclude !== false };
+  else if (s.reasoning_exclude === false) b.reasoning = { exclude: false }; // 생각 과정을 받아서 보여 주기
   const prov = {};
   const order = (Array.isArray(s.provider_order) ? s.provider_order : []).map((x) => String(x).trim()).filter(Boolean);
   if (order.length) prov.order = order;

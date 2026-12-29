@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS settings (
 const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
 if (!cols('chats').includes('model')) db.exec('ALTER TABLE chats ADD COLUMN model TEXT'); // 이 대화만 쓰는 모델 (비우면 기본 모델)
 
+if (!cols('messages').includes('thinking')) db.exec("ALTER TABLE messages ADD COLUMN thinking TEXT NOT NULL DEFAULT '[]'"); // 답변마다(스와이프마다) 생각 과정
 if (!cols('chats').includes('persona_id')) db.exec('ALTER TABLE chats ADD COLUMN persona_id TEXT'); // 이 대화에서 쓰는 페르소나
 db.exec(`
 CREATE TABLE IF NOT EXISTS personas (
@@ -119,7 +120,9 @@ const DEFAULT_SETTINGS = {
   seed: '',
   stop: [],                  // 정지 문자열
   reasoning_effort: '',      // '' | 'minimal' | 'low' | 'medium' | 'high' (추론 모델)
-  reasoning_exclude: true,   // 추론 과정을 답변에서 빼기
+  reasoning_exclude: true,   // 추론 과정을 받지 않기 (false 면 받아서 접힌 상자로 보여 줌)
+  reasoning_max_tokens: 0,   // 생각에 쓸 최대 토큰 (0 = 세기 설정 따름)
+  reasoning_collapsed: true, // 생각 상자를 접어서 보여 주기
   // 오픈라우터 공급자 지정
   provider_order: [],        // 예: ['google-vertex', 'google-ai-studio']
   provider_fallbacks: true,
@@ -215,7 +218,7 @@ export function settingsFor(chatId) {
 }
 
 // ---------- 생성 프리셋 ----------
-export const PRESET_KEYS = ['nsfw_prompt', 'jailbreak_prompt', 'jailbreak_on', 'style', 'temperature', 'max_tokens', 'top_p', 'top_k', 'min_p', 'top_a', 'frequency_penalty', 'presence_penalty', 'repetition_penalty',
+export const PRESET_KEYS = ['reasoning_max_tokens', 'nsfw_prompt', 'jailbreak_prompt', 'jailbreak_on', 'style', 'temperature', 'max_tokens', 'top_p', 'top_k', 'min_p', 'top_a', 'frequency_penalty', 'presence_penalty', 'repetition_penalty',
   'seed', 'stop', 'reasoning_effort', 'reasoning_exclude', 'system_prompt', 'prompt_blocks', 'custom_blocks'];
 export const listPresets = () => db.prepare('SELECT * FROM presets ORDER BY created_at').all().map((p) => ({ ...p, data: JSON.parse(p.data) }));
 export function savePreset(name, data) {

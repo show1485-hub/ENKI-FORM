@@ -23,7 +23,7 @@ function shapeBody(body, kind, stream) {
 }
 const label = (kind) => (kind === 'openai' ? '연결한 서버' : '오픈라우터');
 
-export async function streamChat({ apiKey, body, onDelta, signal, receipt, base = BASE, kind = 'openrouter' }) {
+export async function streamChat({ apiKey, body, onDelta, onThink, signal, receipt, base = BASE, kind = 'openrouter' }) {
   const t0 = Date.now();
   if (!apiKey && kind !== 'openai') throw new Error('API 키가 없어요. 연결 설정에 키를 넣거나 서버 .env에 OPENROUTER_API_KEY를 넣어 주세요.');
   const res = await fetch(`${base}/chat/completions`, {
@@ -50,6 +50,7 @@ export async function streamChat({ apiKey, body, onDelta, signal, receipt, base 
   let model = null;
   let provider = null;
   let tier = null;
+  let thinking = '';
 
   for await (const chunk of res.body) {
     buf += decoder.decode(chunk, { stream: true });
@@ -66,6 +67,9 @@ export async function streamChat({ apiKey, body, onDelta, signal, receipt, base 
       if (json.model) model = json.model;
       if (json.provider) provider = json.provider;
       if (json.service_tier) tier = json.service_tier;
+      // 생각 과정 (추론 모델): 오픈라우터는 delta.reasoning, 다른 곳은 reasoning_content
+      const th = json.choices?.[0]?.delta?.reasoning ?? json.choices?.[0]?.delta?.reasoning_content;
+      if (th) { thinking += th; onThink?.(th); }
       const delta = json.choices?.[0]?.delta?.content;
       if (delta) {
         text += delta;
@@ -75,7 +79,7 @@ export async function streamChat({ apiKey, body, onDelta, signal, receipt, base 
     }
   }
   const u = usage ? { ...usage, model, provider, service_tier: usage.service_tier || tier } : null;
-  return { text, usage: u, receipt: receiptOf(receipt, body.model, u, t0) };
+  return { text, thinking, usage: u, receipt: receiptOf(receipt, body.model, u, t0) };
 }
 
 // 스트리밍 없이 한 번에 받는 호출 (기억 요약용)

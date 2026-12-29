@@ -44,7 +44,8 @@ const getChar = (id) => {
 };
 const msgRow = (r) => {
   const swipes = parse(r.swipes, ['']);
-  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at };
+  const th = parse(r.thinking, []);
+  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', thinking: th[r.swipe_idx] || '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at };
 };
 const listMessages = (chatId) => db.prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY seq').all(chatId).map(msgRow);
 const nextSeq = (chatId) => (db.prepare('SELECT MAX(seq) AS m FROM messages WHERE chat_id = ?').get(chatId).m ?? -1) + 1;
@@ -668,9 +669,12 @@ async function generate(req, res, { chatId, targetId, history }) {
   const swipes = parse(row.swipes, []);
   const idx = swipes.length && swipes[swipes.length - 1] === '' ? swipes.length - 1 : swipes.push('') - 1;
   let text = '';
+  let think = '';
+  const thinks = parse(row.thinking, []);
   const save = (usage) => {
     swipes[idx] = text;
-    db.prepare('UPDATE messages SET swipes = ?, swipe_idx = ?, usage = COALESCE(?, usage) WHERE id = ?').run(JSON.stringify(swipes), idx, usage ? JSON.stringify(usage) : null, targetId);
+    thinks[idx] = think;
+    db.prepare('UPDATE messages SET swipes = ?, swipe_idx = ?, thinking = ?, usage = COALESCE(?, usage) WHERE id = ?').run(JSON.stringify(swipes), idx, JSON.stringify(thinks), usage ? JSON.stringify(usage) : null, targetId);
     touchChat(chatId);
   };
   save(null);
@@ -689,6 +693,7 @@ async function generate(req, res, { chatId, targetId, history }) {
         ...(conn.kind === 'openrouter' ? { session_id: chatId } : {}) // 같은 채팅은 같은 공급자로 보내 캐시를 살린다
       },
       onDelta: (d) => { text += d; send('delta', { t: d }); },
+      onThink: (d) => { think += d; send('think', { t: d }); },
       receipt: { chatId, messageId: targetId, kind: 'chat', prefixHash: hashText(messages[0]?.content), dropped, tier: conn.kind === 'openrouter' && /\/flex$/i.test(String((sp.provider_order || [])[0] || '')) ? 'flex' : null }
     });
     text = applyRegex(out.text || text, s.regex_scripts, 'output');
@@ -787,6 +792,23 @@ app.delete('/api/chats/:id/community', (req, res) => { db.prepare('DELETE FROM c
 
 // ---------- 임베딩 ----------
 app.get('/api/embed/stats', (req, res) => res.json(embedStats()));
+// 오픈라우터 임베딩 모델 목록 (6시간 보관)
+let EMBED_MODELS = { at: 0, list: [] };
+app.get('/api/embed/models', async (req, res) => {
+  if (Date.now() - EMBED_MODELS.at < 6 * 3600 * 1000 && EMBED_MODELS.list.length) return res.json(EMBED_MODELS.list);
+  const base = (process.env.OPENROUTER_BASE || 'https://openrouter.ai/api/v1').replace(/\/$/, '');
+  const headers = orKey() ? { Authorization: `Bearer ${orKey()}` } : {};
+  for (const url of [`${base}/embeddings/models`, `${base}/models?output_modalities=embeddings`]) {
+    try {
+      const r = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
+      const j = await r.json();
+      const list = (j.data || []).filter((m) => !m.architecture?.output_modalities || m.architecture.output_modalities.includes('embeddings') || url.includes('/embeddings/'))
+        .map((m) => ({ id: m.id, name: m.name && m.name !== m.id ? m.name : '', context: m.context_length || 0, prompt: Number(m.pricing?.prompt) || 0 }));
+      if (r.ok && list.length) { EMBED_MODELS = { at: Date.now(), list }; return res.json(list); }
+    } catch { /* 다음 주소 */ }
+  }
+  res.json(EMBED_MODELS.list);
+});
 // 로어북 항목을 미리 전부 임베딩해 둔다 (첫 답변이 느려지지 않게)
 app.post('/api/embed/rebuild', async (req, res) => {
   const s = getSettings();

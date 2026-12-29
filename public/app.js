@@ -783,6 +783,8 @@ async function viewSettings() {
   const set = (k, v) => { s[k] = v; dirty.add(k); const bar = document.querySelector('.savebar span'); if (bar) bar.textContent = '저장하지 않은 변경이 있어요'; };
 
   // ---------- 탭: 연결 ----------
+  // ---------- 임베딩 모델 고르기 ----------
+  let embModels = []; let embQuery = null;
   // ---------- 연결 프로필 ----------
   let conns = { list: [], default: '', providers: {}, env_key: false };
   let editing = null;       // 편집 중인 연결 id 또는 'new'
@@ -899,7 +901,12 @@ async function viewSettings() {
     </section>
     <section class="set-card"><h2>임베딩 <small>뜻으로 찾기</small></h2><p class="hint">켜면 키워드가 안 걸려도 <b>뜻이 비슷한 로어북 항목</b>을 찾아 넣어요. 기억 넣기 방식을 「관련 있는 것만」으로 하면 기억도 뜻으로 골라요. 찾은 내용은 마지막 메시지 쪽에 붙어서 캐시를 깨지 않아요. 임베딩 비용도 영수증에 남아요.</p>
       ${sw('embed_on', '임베딩 쓰기', '')}
-      <label class="mk-field"><span class="lbl">임베딩 모델</span><small>오픈라우터 임베딩 모델 (한국어는 다국어 모델이 좋아요)</small><input class="field" data-text="embed_model" value="${esc(s.embed_model || '')}" placeholder="openai/text-embedding-3-small"></label>
+      <div class="mk-field"><span class="lbl">임베딩 모델</span><small>${embModels.length ? `${embModels.length}개 중에서 찾기 (한국어는 다국어 모델이 좋아요)` : '↻ 를 눌러 오픈라우터 임베딩 모델을 불러와요'}</small>
+        <div class="combo"><input class="field" data-emb value="${esc(s.embed_model || '')}" placeholder="openai/text-embedding-3-small" autocomplete="off" role="combobox" aria-expanded="${embQuery != null}">
+          <button type="button" class="btn" data-embload aria-label="임베딩 모델 목록 불러오기">↻</button></div>
+        ${(() => { if (embQuery == null || !embModels.length) return ''; const q = embQuery.toLowerCase(); const shown = embModels.filter((m) => !q || m.id.toLowerCase().includes(q) || (m.name || '').toLowerCase().includes(q)).slice(0, 50);
+          return shown.length ? `<div class="combo-list" role="listbox">${shown.map((m) => `<button type="button" role="option" data-embpick="${esc(m.id)}"><b>${esc(m.name || m.id)}</b><span>${esc(m.id)}${m.prompt ? ` · $${(m.prompt * 1e6).toFixed(3)} /1M` : ''}${m.context ? ` · ${Math.round(m.context / 1000)}K` : ''}</span></button>`).join('')}</div>` : ''; })()}
+        ${embQuery == null && s.embed_model && embModels.length && !embModels.some((m) => m.id === s.embed_model) ? '<span class="pv-warn" style="font-size:12px">목록에 없는 이름이에요. 철자를 확인해 주세요.</span>' : ''}</div>
       ${sw('embed_lore', '로어북 항목 찾기', '키워드로 안 걸린 항목 중 비슷한 것을 더해요')}
       ${sw('embed_memory', '기억 고르기', '「기억」 화면에서 넣기 방식을 「관련 있는 것만」으로 했을 때')}
       ${slider('embed_top_k', '최대 개수', '한 번에 찾아 넣을 최대 항목 수', 1, 20, 1, 4)}
@@ -943,7 +950,10 @@ async function viewSettings() {
     </section>
     <section class="set-card"><h2>추론 (생각하는 모델)</h2><p class="hint">Gemini 2.5 Pro, Claude, o-시리즈처럼 답하기 전에 생각하는 모델에서 써요.</p>
       ${sel('reasoning_effort', '생각 세기', '', [['', '모델 기본값'], ['minimal', '최소'], ['low', '낮게'], ['medium', '보통'], ['high', '높게']])}
-      ${sw('reasoning_exclude', '생각 과정은 답변에서 빼기', '켜 두면 본문만 받아요')}
+      ${slider('reasoning_max_tokens', '생각 최대 토큰', '0이면 위의 세기를 따라요. 정하면 세기 대신 이 값을 써요', 0, 32000, 256, 0)}
+      ${sw('reasoning_exclude', '생각 과정은 받지 않기', '끄면 생각 과정을 받아서 답변 위에 접힌 상자로 보여 줘요 (생각 토큰은 똑같이 청구돼요)')}
+      ${sw('reasoning_collapsed', '생각 상자 접어 두기', '끄면 펼친 채로 보여요')}
+      <p class="hint" style="margin:0">연결마다 다른 생각 세기를 쓰려면 「연결」 탭에서 연결을 편집하세요. 생각 과정은 다음 턴에 다시 보내지 않아서 캐시에 영향이 없어요.</p>
     </section>
     ${saveBar()}`;
 
@@ -1096,6 +1106,7 @@ async function viewSettings() {
   await reload();
   conns = await api('/api/connections');
   api('/api/providers').then((l) => { provs = l || []; }).catch(() => {});
+  api('/api/embed/models').then((l) => { embModels = l || []; }).catch(() => {});
   // 기본 연결 모델의 공급자도 미리 받아 둔다 (…/global, …/flex 같은 세부 공급자가 검색에 나오게)
   { const dm = (conns.list.find((c) => c.id === conns.default) || conns.list[0])?.model; if (dm) api(`/api/providers/endpoints?model=${encodeURIComponent(dm)}`).then((l) => { endpoints[dm] = l; }).catch(() => {}); }
 
@@ -1107,6 +1118,7 @@ async function viewSettings() {
       const rb = row.querySelector('[data-reset]'); rb.hidden = v === Number(rb.dataset.def);
     } else if (d.text) set(d.text, t.value);
     else if (d.numfield) set(d.numfield, Number(t.value));
+    else if ('emb' in d) { set('embed_model', t.value.trim()); embQuery = t.value; const pos = t.selectionStart; draw(); const el = document.querySelector('[data-emb]'); el?.focus(); el?.setSelectionRange(pos, pos); }
     else if (d.pvIn) { pvQuery[d.pvIn] = t.value; const pos = t.selectionStart; draw(); const el = document.querySelector(`[data-pv-in="${d.pvIn}"]`); el?.focus(); el?.setSelectionRange(pos, pos); }
     else if (d.cf && draft) {
       draft[d.cf] = t.type === 'checkbox' ? t.checked : t.value;
@@ -1165,6 +1177,9 @@ async function viewSettings() {
     if (d.unchip) { const [k, i] = d.unchip.split(':'); const arr = [...(s[k] || [])]; arr.splice(Number(i), 1); set(k, arr); draw(); return; }
     // 연결
     if (!d.pvAdd && !b.closest('.pv-drop') && Object.values(pvQuery).some((v) => v != null)) { for (const k in pvQuery) pvQuery[k] = null; }
+    if (!d.embpick && !('embload' in d) && embQuery != null) embQuery = null;
+    if ('embload' in d) { b.textContent = '…'; try { embModels = await api('/api/embed/models'); embQuery = ''; if (!embModels.length) toast('임베딩 모델 목록을 못 받았어요. 이름을 직접 적어 주세요.'); } catch (err) { toast(err.message); } draw(); return; }
+    if (d.embpick) { set('embed_model', d.embpick); embQuery = null; draw(); return; }
     if (d.pvLoad) {
       const t = d.pvLoad; const model = t === 'g' ? (document.querySelector('[data-pv-model]')?.value || '') : draft?.model;
       if (!model) return; epModel[t] = model; b.textContent = '불러오는 중…';
@@ -1248,10 +1263,12 @@ async function viewSettings() {
     }
     if (b.id === 'logout') { await api('/api/logout', { method: 'POST' }); showLogin(); }
   };
-  $app.onfocusin = (e) => { const t = e.target.dataset?.pvIn; if (t && pvQuery[t] == null) { pvQuery[t] = ''; draw(); document.querySelector(`[data-pv-in="${t}"]`)?.focus(); } };
+  const onFocusIn = (e) => { if ('emb' in (e.target.dataset || {}) && embQuery == null && embModels.length) { embQuery = ''; draw(); const el = document.querySelector('[data-emb]'); el?.focus(); el?.select(); return; }
+    const t = e.target.dataset?.pvIn; if (t && pvQuery[t] == null) { pvQuery[t] = ''; draw(); document.querySelector(`[data-pv-in="${t}"]`)?.focus(); } };
+  $app.addEventListener('focusin', onFocusIn);
   const warn = (e) => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } };
   window.addEventListener('beforeunload', warn);
-  pageCleanup = () => { window.removeEventListener('beforeunload', warn); $app.onfocusin = null; };
+  pageCleanup = () => { window.removeEventListener('beforeunload', warn); $app.removeEventListener('focusin', onFocusIn); };
   draw();
 }
 
@@ -1497,10 +1514,12 @@ async function viewChat(chatId) {
           ${isLast && messages.length > 1 ? `<button class="icon-btn" data-act="regen" aria-label="다시 쓰기">${ICON.redo}</button>` : ''}
           <button class="icon-btn" data-act="edit" data-id="${m.id}" aria-label="수정">${ICON.edit}</button>
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
-          ${m.role === 'assistant' ? `<button class="icon-btn" data-act="receipt" data-id="${m.id}" aria-label="영수증">${ICON.receipt}</button>${m.receipt ? `<span class="rc-mini">캐시 ${pct(m.receipt.cached_tokens, m.receipt.prompt_tokens)}%${m.receipt.final != null ? ` · ${usd(m.receipt.final)}` : ''}</span>` : ''}` : ''}
           <button class="icon-btn" data-act="rewind" data-id="${m.id}" aria-label="여기서부터 지우기">${ICON.trash}</button>
         </div>`;
-      return `<div class="turn ${cls}${isLast ? ' last' : ''}" id="m-${m.id}"><div class="turn-body"></div>${tools}</div>`;
+      // 생각 과정(추론 모델)은 접힌 상자로, 영수증 아이콘은 답변마다 늘 보이게
+      const think = m.role === 'assistant' && m.thinking ? `<details class="think" ${settings.reasoning_collapsed === false ? 'open' : ''}><summary>💭 생각 과정 <small>${n0(m.thinking.length)}자</small></summary><div class="think-body">${esc(m.thinking)}</div></details>` : '';
+      const foot = m.role === 'assistant' ? `<div class="turn-foot"><button class="rc-btn" data-act="receipt" data-id="${m.id}" aria-label="이 답변의 영수증">${ICON.receipt}</button></div>` : '';
+      return `<div class="turn ${cls}${isLast ? ' last' : ''}" id="m-${m.id}">${think}<div class="turn-body"></div>${foot}${tools}</div>`;
     }).join('');
     for (const m of messages) {
       const body = document.querySelector(`#m-${CSS.escape(m.id)} .turn-body`);
@@ -1526,6 +1545,7 @@ async function viewChat(chatId) {
     const ctrl = new AbortController();
     setBusy(ctrl);
     let target = null; let text = '';
+    let thinkEl = null; let thinkText = '';
     const errBox = document.createElement('div');
     try {
       await stream(path, body, {
@@ -1537,7 +1557,15 @@ async function viewChat(chatId) {
             const turnEl = document.getElementById(`m-${d.id}`);
             target = turnEl && turnEl.querySelector('.turn-body');
             if (target) { turnEl.classList.add('streaming'); paintBody(target, ''); }
+            thinkEl = null;
             if (view.autoScroll) toBottom();
+          } else if (ev === 'think') {
+            if (!thinkEl && target) {
+              target.insertAdjacentHTML('beforebegin', `<details class="think live" ${settings.reasoning_collapsed === false ? 'open' : ''}><summary>💭 생각하는 중… <small></small></summary><div class="think-body"></div></details>`);
+              thinkEl = target.previousElementSibling; thinkText = '';
+            }
+            if (thinkEl) { thinkText += d.t; thinkEl.querySelector('.think-body').textContent = thinkText; thinkEl.querySelector('small').textContent = `${n0(thinkText.length)}자`; }
+            if (view.autoScroll && atBottom()) toBottom();
           } else if (ev === 'delta') {
             text += d.t;
             const follow = view.autoScroll && atBottom();
