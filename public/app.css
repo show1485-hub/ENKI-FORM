@@ -705,3 +705,35 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .tower-base { height: 18px; margin: 4px 10%; border-radius: 12px; background: #E8D3B4; box-shadow: 0 4px 0 #CDAA7A; }
 @media (max-width: 760px) { .tower-card { width: 88%; padding: 10px 12px; } .tower-card img { width: 52px; height: 52px; } .tower-hero img { width: 110px; } }
 #hdRoot.hd { border-radius: 22px; }
+
+/* 장소 도안 */
+.pl-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.pl-tabs .chip { flex-shrink: 0; }
+.pl-card { display: flex; flex-direction: column; gap: 12px; border: 2px solid var(--line); border-radius: 24px; background: var(--panel); padding: 16px 18px; }
+.pl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pl-head > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pl-head b { font-size: 19px; }
+.pl-head span { font-size: 12px; color: var(--muted); }
+.pl-sum { margin: 0; font-size: 14px; line-height: 1.65; }
+.pl-map { overflow-x: auto; border-radius: 16px; }
+.place-svg { width: 100%; min-width: 420px; height: auto; display: block; }
+.pl-room { font-size: 11px; font-weight: 800; fill: #5A4636; paint-order: stroke; stroke: #fffaf2; stroke-width: 3px; }
+.pl-item { font-size: 19px; }
+.pl-ini { font-size: 12px; font-weight: 800; fill: #fff; pointer-events: none; }
+.pl-who { cursor: pointer; }
+.pl-who.on circle { stroke: #3A2C23; }
+.pl-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.pl-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.pl-h3 { margin: 4px 0 0; font-size: 15px; }
+.pl-people, .pl-rooms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pl-people button { width: 100%; display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); }
+.pl-people li.on button { border-color: var(--accent); }
+.pl-people i { width: 28px; height: 28px; border-radius: 50%; color: #fff; font-style: normal; font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.pl-people div { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; }
+.pl-people small { font-size: 12px; color: var(--muted); }
+.pl-people span { font-size: 13px; }
+.pl-people em { font-size: 12px; color: var(--muted); font-style: normal; }
+.pl-rooms li { display: flex; align-items: baseline; gap: 6px; font-size: 13px; flex-wrap: wrap; }
+.pl-rooms i { width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid #7A6352; display: inline-block; flex-shrink: 0; }
+.pl-rooms span { color: var(--muted); font-size: 12px; }
+.place-svg { min-width: 0; }

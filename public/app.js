@@ -27,6 +27,7 @@ const ICON = {
   globe: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/></svg>',
   code: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="M5 8.5c4-1 8 .5 11.5 4M4.2 12.5c4.5-1.5 9 .5 11 5M9 3.8c-1 4 .5 9.5 5.5 14"/><path d="M17 16.5c1.5 1.5 3 2 4 1.5"/></svg>',
   menu: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>',
+  place: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h7v8M10 4v5M14 12h7M14 12v-3"/><circle cx="17" cy="16.5" r="1.3"/></svg>',
   tower: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="9" height="3" rx="1.2"/><rect x="10" y="10" width="10" height="3" rx="1.2"/><path d="M8.5 6v15M15 13v8M4 21h16"/><path d="M8.5 9h-.01M8.5 12h-.01M8.5 15h-.01"/></svg>',
   ham: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 8.5 5 4.5l4 2M17.5 8.5 19 4.5l-4 2"/><path d="M4 15c0-4.4 3.6-8 8-8s8 3.6 8 8c0 2.8-3.6 4.5-8 4.5S4 17.8 4 15z"/><circle cx="9.3" cy="13" r=".9" fill="currentColor" stroke="none"/><circle cx="14.7" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>',
   talk: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M17 9h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-3"/></svg>',
@@ -212,7 +213,7 @@ function openModelPicker({ settings, current, onPick, personas, personaId, onPer
 }
 
 // 대화방 안의 소메뉴 (기억·펫·커뮤니티·영수증)
-const ROOM_TABS = [['chat', '대화', 'book'], ['memory', '기억', 'star'], ['pet', '펫', 'paw'], ['community', '커뮤니티', 'talk'], ['receipts', '영수증', 'receipt']];
+const ROOM_TABS = [['chat', '대화', 'book'], ['memory', '기억', 'star'], ['place', '장소', 'place'], ['pet', '펫', 'paw'], ['community', '커뮤니티', 'talk'], ['receipts', '영수증', 'receipt']];
 const roomHref = (k, id) => (k === 'chat' ? `#/chat/${id}` : k === 'receipts' ? `#/receipts?chat=${id}` : `#/${k}/${id}`);
 function roomTabs(chatId, active) {
   return `<nav class="room-tabs" aria-label="이 대화방 메뉴">${ROOM_TABS.map(([k, l, ic]) => `<a href="${roomHref(k, esc(chatId))}" ${k === active ? 'aria-current="page"' : ''}>${ICON[ic]}${l}</a>`).join('')}</nav>`;
@@ -914,7 +915,7 @@ async function viewSettings() {
       ${editing ? '' : '<button class="btn" type="button" data-cnew style="align-self:flex-start">+ 새 연결</button>'}
     </section>
     <section class="set-card"><h2>보조 작업 연결</h2><p class="hint">비워 두면 그 대화에서 쓰는 연결을 그대로 따라요. 싼 모델을 골라 두면 비용을 아낄 수 있어요.</p>
-      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}</div></section>
+      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}</div></section>
     <section class="set-card"><h2>공급자 지정 <small>오픈라우터</small></h2><p class="hint">같은 모델도 여러 회사(공급자)가 돌려요. 공급자를 고정하면 <b>캐시가 같은 곳에 쌓여서</b> 더 잘 맞아요. 대화마다 같은 공급자로 보내는 건 기본으로 하고 있어요.</p>
       <div class="mk-field"><span class="lbl">먼저 쓸 공급자</span><small>순서대로 시도해요. 연결 편집에서 연결마다 따로 정하면 그쪽이 먼저예요.</small>${providerBox('g')}</div>
       ${sw('provider_fallbacks', '다른 공급자로 넘어가도 됨', '끄면 위 목록에 있는 공급자만 써요 (실패하면 오류)')}
@@ -1301,6 +1302,7 @@ async function viewSettings() {
 // ---------- 캣타워 (영수증·햄도쿠 같은 놀거리 모음) ----------
 const TOWER = [
   { key: 'hamdoku', title: '햄도쿠', desc: '캐릭터와 함께 햄스터 찾기 퍼즐 · 협동·대결·구경', art: '/art/ham-happy.png', needChat: true, href: (id) => `#/tower/hamdoku/${id}` },
+  { key: 'place', title: '장소 도안', desc: '캐릭터가 있는 곳을 도면으로 · 누가 어디서 뭘 하는지', art: '/art/st-house-8.webp', needChat: true, href: (id) => `#/place/${id}` },
   { key: 'receipts', title: '영수증', desc: '답변마다 모델·토큰·캐시·비용 · 이번 달 합계', art: '/art/st-pair-eat.webp', href: () => '#/receipts' },
   { key: 'community', title: '익명 커뮤니티', desc: '이야기를 본 그 세계 사람들의 게시판', art: '/art/st-heads.webp', needChat: true, href: (id) => `#/community/${id}` },
   { key: 'pet', title: '우리의 작은 가족', desc: '대화방마다 함께 키우는 반려동물', art: '/art/st-dog-play.webp', needChat: true, href: (id) => `#/pet/${id}` },
@@ -1342,6 +1344,85 @@ async function viewHamdoku(chatId) {
   const recent = data.messages.slice(-8).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', text: m.content })).filter((m) => m.text);
   const unmount = mod.mountHamdoku(document.getElementById('hdRoot'), { chatId, recent, connections: conns.list.map((c) => ({ id: c.id, name: c.name, model: c.model })) });
   pageCleanup = () => { try { unmount(); } catch { /* 무시 */ } };
+}
+
+
+// ---------- 장소 도안 ----------
+const FLOOR_COLOR = { wood: '#E9CDA4', stone: '#D3CBC1', tile: '#DCE7EC', carpet: '#EBC1BC', grass: '#C6E0AE', water: '#AFD3EC', dirt: '#DDC39E', snow: '#F1F5F8', sand: '#F1E1B8', concrete: '#D9D9D6' };
+const ROLE_COLOR = { char: '#E0825A', user: '#5B8BD6', npc: '#8E8A84', animal: '#C9A227' };
+const ROLE_KO = { char: '캐릭터', user: '나', npc: 'NPC', animal: '동물' };
+function placeSvg(p, sel) {
+  const C = 34; const W = p.width * C; const H = p.height * C;
+  const roomOf = (o) => p.rooms.find((rm) => o.x >= rm.x && o.x < rm.x + rm.w && o.y >= rm.y && o.y < rm.y + rm.h);
+  const grid = [];
+  for (let x = 1; x < p.width; x++) grid.push(`<line x1="${x * C}" y1="0" x2="${x * C}" y2="${H}"/>`);
+  for (let y = 1; y < p.height; y++) grid.push(`<line x1="0" y1="${y * C}" x2="${W}" y2="${y * C}"/>`);
+  // 같은 칸에 여러 명이면 조금씩 비켜 놓기
+  const seen = {};
+  const people = p.people.map((o, i) => { const k = `${o.x},${o.y}`; const n = (seen[k] = (seen[k] || 0) + 1) - 1; return { ...o, i, dx: [0, 9, -9, 0, 9, -9][n % 6], dy: [0, 0, 0, 9, 9, 9][n % 6] }; });
+  return `<svg class="place-svg" viewBox="-6 -6 ${W + 12} ${H + 12}" role="img" aria-label="${esc(p.name)} 도면">
+    <rect x="-6" y="-6" width="${W + 12}" height="${H + 12}" rx="14" fill="${FLOOR_COLOR[p.outside] || '#F7EEDF'}"/>
+    <g stroke="#0000000d" stroke-width="1">${grid.join('')}</g>
+    ${p.rooms.map((rm) => `<g><rect x="${rm.x * C + 2}" y="${rm.y * C + 2}" width="${rm.w * C - 4}" height="${rm.h * C - 4}" rx="7" fill="${FLOOR_COLOR[rm.floor] || '#EFE3D1'}" stroke="#7A6352" stroke-width="3.5"/>
+      <text x="${rm.x * C + 9}" y="${rm.y * C + 17}" class="pl-room">${esc(rm.name)}</text></g>`).join('')}
+    ${p.doors.map((d) => `<rect x="${d.x * C + 6}" y="${d.y * C + 6}" width="${C - 12}" height="${C - 12}" rx="4" fill="#C79A6B" opacity=".55"/>`).join('')}
+    ${p.items.map((it) => `<text x="${it.x * C + C / 2}" y="${it.y * C + C / 2 + 7}" text-anchor="middle" class="pl-item"><title>${esc(it.name)}</title>${esc(it.icon)}</text>`).join('')}
+    ${people.map((o) => `<g class="pl-who${sel === o.i ? ' on' : ''}" data-who="${o.i}" transform="translate(${o.x * C + C / 2 + o.dx} ${o.y * C + C / 2 + o.dy})">
+      <circle r="${sel === o.i ? 15 : 12.5}" fill="${ROLE_COLOR[o.role]}" stroke="#fff" stroke-width="3"/>
+      <text y="4.5" text-anchor="middle" class="pl-ini">${o.role === 'animal' ? '🐾' : esc((o.name || '?').slice(0, 1))}</text></g>`).join('')}
+  </svg>`;
+}
+async function viewPlace(chatId) {
+  const [data, list0] = await Promise.all([api(`/api/chats/${chatId}`), api(`/api/chats/${chatId}/places`)]);
+  let list = list0; let cur = list[0]?.id || null; let sel = null; let busy = false; let focus = 'now'; let custom = '';
+  const FOCUS = [['now', '지금 있는 곳'], ['home', '집'], ['work', '일터'], ['out', '외출지'], ['custom', '직접 적기']];
+  function draw() {
+    const p = list.find((x) => x.id === cur);
+    const roomOf = (o) => p?.rooms.find((rm) => o.x >= rm.x && o.x < rm.x + rm.w && o.y >= rm.y && o.y < rm.y + rm.h)?.name || '바깥';
+    $app.innerHTML = shell('chats', `<div class="page" style="max-width:900px">
+      <div class="page-head"><a class="icon-btn" href="#/chat/${esc(chatId)}" aria-label="채팅으로">${ICON.back}</a>
+        <div style="flex:1;min-width:0"><h1 style="margin:0">장소 도안</h1><div class="muted" style="font-size:13px;margin-top:2px">${esc(data.character.name)} · ${esc(data.chat.title)}</div></div></div>
+      ${roomTabs(chatId, 'place')}
+      <section class="set-card"><div class="mk-field"><span class="lbl">어디를 그릴까요?</span><small>지금까지의 이야기와 세계관을 보고 도면을 그려요. 누가 어디서 뭘 하는지, 어떤 NPC·동물이 있는지도 표시해요.</small></div>
+        <div class="tone-chips">${FOCUS.map(([k, l]) => `<button class="chip" data-focus="${k}" aria-pressed="${focus === k}">${l}</button>`).join('')}</div>
+        ${focus === 'custom' ? `<label><span class="sr">그릴 곳</span><input class="field" id="plText" value="${esc(custom)}" placeholder="예: 유기동물 보호소 봉사하러 간 곳, 제르델의 보물 창고"></label>` : ''}
+        <button class="btn primary" data-draw style="align-self:flex-start" ${busy ? 'disabled' : ''}>${busy ? '도면 그리는 중…' : '도안 그리기'}</button></section>
+      ${list.length ? `<div class="pl-tabs">${list.map((x) => `<button class="chip" data-pl="${x.id}" aria-pressed="${x.id === cur}">${x.pinned ? '📌 ' : ''}${esc(x.name)}</button>`).join('')}</div>` : ''}
+      ${p ? `<section class="pl-card">
+        <div class="pl-head"><div><b>${esc(p.name)}</b><span>${[p.kind, p.time].filter(Boolean).map(esc).join(' · ')}</span></div>
+          <button class="btn ${p.pinned ? 'primary' : ''}" data-pin="${p.id}" aria-pressed="${p.pinned}">${p.pinned ? '📌 대화에 반영 중' : '대화에 반영'}</button></div>
+        ${p.summary ? `<p class="pl-sum">${esc(p.summary)}</p>` : ''}
+        <div class="pl-map">${placeSvg(p, sel)}</div>
+        <div class="pl-legend">${Object.entries(ROLE_KO).map(([k, l]) => `<span><i style="background:${ROLE_COLOR[k]}"></i>${l}</span>`).join('')}</div>
+        <h3 class="pl-h3">누가 어디서 뭘 하나요</h3>
+        <ul class="pl-people">${p.people.map((o, i) => `<li class="${sel === i ? 'on' : ''}"><button data-who="${i}"><i style="background:${ROLE_COLOR[o.role]}">${o.role === 'animal' ? '🐾' : esc((o.name || '?').slice(0, 1))}</i>
+          <div><b>${esc(o.name)}</b> <small>${ROLE_KO[o.role]} · ${esc(roomOf(o))}${o.mood ? ` · ${esc(o.mood)}` : ''}</small><span>${esc(o.doing || '')}</span>${o.note ? `<em>${esc(o.note)}</em>` : ''}</div></button></li>`).join('') || '<li class="muted">아무도 없어요.</li>'}</ul>
+        <h3 class="pl-h3">공간</h3>
+        <ul class="pl-rooms">${p.rooms.map((rm) => `<li><i style="background:${FLOOR_COLOR[rm.floor]}"></i><b>${esc(rm.name)}</b>${rm.note ? ` <span>${esc(rm.note)}</span>` : ''}</li>`).join('')}</ul>
+        ${p.notes.length ? `<div class="note">${p.notes.map((t) => `· ${esc(t)}`).join('<br>')}</div>` : ''}
+        <p class="muted" style="font-size:12px;margin:0">「대화에 반영」을 켜면 이 도안을 짧게 요약해 마지막 메시지 쪽에 붙여요 (캐시 안전). 한 대화방에 하나만 반영돼요.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-redraw>같은 곳 다시 그리기</button><button class="btn" data-delpl="${p.id}">이 도안 지우기</button></div>
+      </section>` : '<div class="empty">아직 도안이 없어요.<br>「도안 그리기」를 누르면 지금 이야기 속 장소를 그려 드려요.</div>'}
+    </div>`);
+  }
+  async function make(f, text) {
+    busy = true; draw();
+    try { const p = await api(`/api/chats/${chatId}/places`, { method: 'POST', body: { focus: f, text } }); list = [p, ...list]; cur = p.id; sel = null; }
+    catch (err) { toast(err.message); }
+    busy = false; draw();
+  }
+  $app.oninput = (e) => { if (e.target.id === 'plText') custom = e.target.value; };
+  $app.onclick = async (e) => {
+    const w = e.target.closest('[data-who]'); if (w) { const i = Number(w.dataset.who); sel = sel === i ? null : i; draw(); return; }
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.focus) { focus = d.focus; draw(); if (focus === 'custom') document.getElementById('plText')?.focus(); return; }
+    if ('draw' in d) { if (focus === 'custom' && !custom.trim()) { toast('그릴 곳을 적어 주세요.'); return; } await make(focus, custom); return; }
+    if ('redraw' in d) { const p = list.find((x) => x.id === cur); await make('custom', p.request || p.name); return; }
+    if (d.pl) { cur = d.pl; sel = null; draw(); return; }
+    if (d.pin) { const p = list.find((x) => x.id === d.pin); const r = await api(`/api/places/${p.id}/pin`, { method: 'POST', body: { on: !p.pinned } }); list = list.map((x) => (x.id === r.id ? r : { ...x, pinned: r.pinned ? false : x.pinned })); toast(r.pinned ? '이 도안을 대화에 반영해요.' : '반영을 껐어요.'); draw(); return; }
+    if (d.delpl) { if (!confirm('이 도안을 지울까요?')) return; await api(`/api/places/${d.delpl}`, { method: 'DELETE' }); list = list.filter((x) => x.id !== d.delpl); cur = list[0]?.id || null; draw(); }
+  };
+  draw();
 }
 
 // ---------- 익명 커뮤니티 ----------
@@ -1676,6 +1757,7 @@ async function viewChat(chatId) {
     if (busy) { busy.abort(); return; }
     const text = $input.value.trim();
     if (text === '!펫') { $input.value = ''; location.hash = `#/pet/${chatId}`; return; } // 펫 화면 열기
+    if (text === '!장소' || text === '!도안') { $input.value = ''; location.hash = `#/place/${chatId}`; return; } // 장소 도안 열기
     if (text === '!햄도쿠' || text === '!햄스터') { $input.value = ''; location.hash = `#/tower/hamdoku/${chatId}`; return; } // 햄도쿠 열기
     const last = messages[messages.length - 1];
     if (!text && (!last || last.role !== 'user')) return;
@@ -2248,6 +2330,7 @@ async function route() {
     else if (h.split('?')[0] === '/settings') await viewSettings();
     else if (h.split('?')[0] === '/receipts') await viewReceipts(new URLSearchParams(h.split('?')[1] || '').get('chat') || '');
     else if (h.startsWith('/community/')) await viewCommunity(decodeURIComponent(h.slice(11)));
+    else if (h.startsWith('/place/')) await viewPlace(decodeURIComponent(h.slice(7)));
     else if (h === '/tower' || h.startsWith('/tower/')) await viewTower(h.slice(7).replace(/^\//, ''));
     else await viewList();
   } catch (e) {

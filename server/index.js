@@ -8,6 +8,7 @@ import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
 import { STYLES as COMMUNITY_STYLES, getMeta as communityMeta, saveMeta as saveCommunityMeta, listPosts, getPost, refreshFeed, moreComments, addMyPost, toggleLike } from './community.js';
 import { migrateConnections, listConnections, publicConn, getConnection, saveConnection, resolve as resolveConn, resolveChat, resolveAux, fetchModels, openKey, PROVIDERS, providerList, modelEndpoints } from './connections.js';
 import { loadStats as hamStats, record as hamRecord, resetStats as hamReset, setInject as hamInject, hamdokuTail, makeLine as hamLine } from './hamdoku.js';
+import { drawPlace, listPlaces, getPlace, pinPlace, updatePeople, placeTail } from './places.js';
 import { askHelper, HELPER_SETTING_KEYS, HELPER_CARD_KEYS } from './helper.js';
 import { semanticPick, vectorsFor, embedStats } from './embed.js';
 import { recordReceipt, receiptForMessage, listReceipts, hashText } from './receipts.js';
@@ -631,7 +632,8 @@ function assemble(chatId, history, sem = null) {
       ...(sem?.loreText ? [sem.loreText] : []),
       ...memoryTail({ chatId, characterId: c.id, droppedTurns: turnsInPrefix(history, dropped), settings: s, pickIds: sem?.memIds || null }),
       ...petTail(chatId, { char: c.name, user: s.user_name || '나' }),
-      ...hamdokuTail(chatId, c.name)
+      ...hamdokuTail(chatId, c.name),
+      ...placeTail(chatId)
     ],
     // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
     finalText: (() => { const u = [...history].reverse().find((h) => h.role === 'user'); return (u && directiveFor(u.content, c.card)) || ''; })()
@@ -821,6 +823,20 @@ app.post('/api/embed/rebuild', async (req, res) => {
     res.json({ ok: true, count: items.length, stats: embedStats() });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+
+// ---------- 장소 도안 ----------
+app.get('/api/chats/:id/places', (req, res) => res.json(listPlaces(req.params.id)));
+app.post('/api/chats/:id/places', async (req, res) => {
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '대화방이 없어요.' });
+  const { ctx } = communityCtx(chat.id);
+  const s = getSettings();
+  try { res.json(await drawPlace({ conn: resolveAux(s.place_model, chat), chatId: chat.id, ctx, focus: req.body?.focus, text: req.body?.text })); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/places/:pid/pin', (req, res) => res.json(pinPlace(req.params.pid, !!req.body?.on)));
+app.put('/api/places/:pid/people', (req, res) => res.json(updatePeople(req.params.pid, req.body?.people || [])));
+app.delete('/api/places/:pid', (req, res) => { db.prepare('DELETE FROM places WHERE id = ?').run(req.params.pid); res.json({ ok: true }); });
 
 // ---------- 캣타워: 햄도쿠 ----------
 const hamChat = (req, res, next) => { const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id); if (!chat) return res.status(404).json({ error: '대화방이 없어요.' }); req.chat = chat; next(); };
