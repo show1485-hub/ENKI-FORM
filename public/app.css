@@ -660,3 +660,22 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .chat-pet { right: auto; left: max(16px, calc(50% - 360px)); }
 .chat-peek { right: auto; left: max(18px, calc(50% - 356px)); }
 .story-inner { padding-bottom: 64px; }
+
+/* 대화방 소메뉴 */
+.room-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: -6px 0 0; }
+.room-tabs a { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: 999px; border: 2px solid var(--line); background: var(--panel); text-decoration: none; font-size: 13px; color: var(--muted); }
+.room-tabs a svg { width: 16px; height: 16px; }
+.room-tabs a[aria-current="page"] { border-color: var(--accent); color: var(--accent); font-weight: 700; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+@media (max-width: 760px) { .room-tabs { margin: -4px -20px 0; padding: 0 20px; } }
+.room-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.room-grid a, .room-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 84px; border-radius: 18px; border: 2px solid var(--line); background: var(--bg); text-decoration: none; font-size: 13px; color: var(--ui); }
+.room-grid svg { width: 22px; height: 22px; color: var(--accent); }
+.room-list { display: flex; flex-direction: column; gap: 8px; }
+.room-row { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px; border-radius: 18px; border: 2px solid var(--line); background: var(--panel); }
+.room-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-decoration: none; padding: 6px 0; }
+.room-main b { font-size: 15px; }
+.room-main span { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-links { display: flex; gap: 2px; }
+.room-links a { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; color: var(--muted); }
+.room-links a svg { width: 17px; height: 17px; }
+@media (hover: hover) { .room-links a:hover { background: var(--field); color: var(--accent); } }

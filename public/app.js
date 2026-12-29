@@ -26,6 +26,7 @@ const ICON = {
   paw: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12.5c-2.8 0-5 2.6-5 4.6 0 1.6 1.2 2.4 2.6 2.4 1 0 1.6-.5 2.4-.5s1.4.5 2.4.5c1.4 0 2.6-.8 2.6-2.4 0-2-2.2-4.6-5-4.6z"/><circle cx="5.5" cy="10" r="1.8"/><circle cx="9.3" cy="6" r="1.8"/><circle cx="14.7" cy="6" r="1.8"/><circle cx="18.5" cy="10" r="1.8"/></svg>',
   globe: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/></svg>',
   code: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="M5 8.5c4-1 8 .5 11.5 4M4.2 12.5c4.5-1.5 9 .5 11 5M9 3.8c-1 4 .5 9.5 5.5 14"/><path d="M17 16.5c1.5 1.5 3 2 4 1.5"/></svg>',
+  menu: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>',
   talk: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M17 9h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-3"/></svg>',
   receipt: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
   gear: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>'
@@ -83,11 +84,11 @@ function shell(active, inner) {
   const link = (href, key, icon, label) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ''}>${icon}${label}</a>`;
   return `<div class="shell">
     <aside class="side"><a class="brand" href="#/"><img src="/icon-192.png" alt="" width="36" height="36"><span>SUMSUM HOUSE<small>숨숨집</small></span></a><nav aria-label="메인 메뉴">
-      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/receipts', 'receipts', ICON.receipt, '영수증')}${link('#/settings', 'settings', ICON.gear, '설정')}
+      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/receipts', 'receipts', ICON.receipt, '영수증')}${link('#/settings', 'settings', ICON.gear, '설정')}
     </nav><img class="side-peek" src="${hashPick(ART.scenes, active)}" alt=""></aside>
     <div class="content">${inner}</div>
     <nav class="tabbar" aria-label="메인 메뉴">
-      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/settings', 'settings', ICON.gear, '설정')}
+      ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/receipts', 'receipts', ICON.receipt, '영수증')}${link('#/settings', 'settings', ICON.gear, '설정')}
     </nav></div>`;
 }
 
@@ -204,6 +205,27 @@ function openModelPicker({ settings, current, onPick, personas, personaId, onPer
     if (e.target === bg || e.target.closest('.close')) return close();
     const b = e.target.closest('[data-pick]'); if (b) { close(); onPick(b.dataset.pick); }
     const pb = e.target.closest('[data-persona]'); if (pb && onPersona) { close(); onPersona(pb.dataset.persona); }
+  });
+  document.body.appendChild(bg);
+}
+
+// 대화방 안의 소메뉴 (기억·펫·커뮤니티·영수증)
+const ROOM_TABS = [['chat', '대화', 'book'], ['memory', '기억', 'star'], ['pet', '펫', 'paw'], ['community', '커뮤니티', 'talk'], ['receipts', '영수증', 'receipt']];
+const roomHref = (k, id) => (k === 'chat' ? `#/chat/${id}` : k === 'receipts' ? `#/receipts?chat=${id}` : `#/${k}/${id}`);
+function roomTabs(chatId, active) {
+  return `<nav class="room-tabs" aria-label="이 대화방 메뉴">${ROOM_TABS.map(([k, l, ic]) => `<a href="${roomHref(k, esc(chatId))}" ${k === active ? 'aria-current="page"' : ''}>${ICON[ic]}${l}</a>`).join('')}</nav>`;
+}
+function openRoomMenu(chatId, extra = []) {
+  const bg = document.createElement('div');
+  bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="model-sheet room-sheet" role="dialog" aria-modal="true" aria-label="이 대화방 메뉴">
+    <div class="vhead"><b>이 대화방</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+    <div class="room-grid">${ROOM_TABS.filter(([k]) => k !== 'chat').map(([k, l, ic]) => `<a href="${roomHref(k, esc(chatId))}">${ICON[ic]}<span>${l}</span></a>`).join('')}
+      ${extra.map((x) => `<button type="button" data-room="${x.key}">${x.icon}<span>${x.label}</span></button>`).join('')}</div></div>`;
+  const close = () => bg.remove();
+  bg.addEventListener('click', (e) => {
+    if (e.target === bg || e.target.closest('.close') || e.target.closest('a')) { close(); return; }
+    const b = e.target.closest('[data-room]'); if (b) { close(); extra.find((x) => x.key === b.dataset.room)?.run(); }
   });
   document.body.appendChild(bg);
 }
@@ -750,8 +772,9 @@ async function viewComponentEdit(charId, compId) {
 async function viewChats() {
   const chats = await api('/api/chats');
   $app.innerHTML = shell('chats', `<div class="page"><div class="page-head"><h1>대화</h1></div>
-    ${chats.length ? chats.map((ch) => `<a href="#/chat/${esc(ch.id)}" style="display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;background:var(--field);text-decoration:none">
-      <b style="font-size:14px">${esc(ch.character_name)}</b><span class="muted" style="font-size:12px">${esc(ch.title)} · ${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a>`).join('')
+    ${chats.length ? `<div class="room-list">${chats.map((ch) => `<div class="room-row"><a class="room-main" href="#/chat/${esc(ch.id)}">
+      <b>${esc(ch.character_name)}</b><span class="muted">${esc(ch.title)} · ${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a>
+      <div class="room-links">${ROOM_TABS.filter(([k]) => k !== 'chat').map(([k, l, ic]) => `<a href="${roomHref(k, esc(ch.id))}" aria-label="${esc(ch.character_name)} ${esc(ch.title)} ${l}" title="${l}">${ICON[ic]}</a>`).join('')}</div></div>`).join('')}</div>`
       : '<div class="empty">아직 대화가 없어요.</div>'}</div>`);
 }
 
@@ -1308,6 +1331,7 @@ async function viewCommunity(chatId) {
     const p = open && d.posts.find((x) => x.id === open);
     $app.innerHTML = shell('chats', `<div class="page" style="max-width:820px">
       <div class="page-head"><a class="icon-btn" href="#/chat/${esc(chatId)}" aria-label="대화로 돌아가기">${ICON.back}</a><h1>익명 커뮤니티</h1></div>
+      ${roomTabs(chatId, 'community')}
       <section class="board-head">
         <img src="${art}" alt="">
         <div><b>${esc(d.meta.board || `${d.character.name} 이야기 게시판`)}</b><span>${esc(d.chat.title)} · 이 세계 사람들의 가상 반응이에요</span></div>
@@ -1368,19 +1392,22 @@ async function viewCommunity(chatId) {
 }
 
 // ---------- 영수증 ----------
-async function viewReceipts() {
+async function viewReceipts(chatId = '') {
   const settings = await api('/api/settings');
-  let range = 'month';
+  const room = chatId ? await api(`/api/chats/${chatId}`).catch(() => null) : null;
+  let range = room ? 'all' : 'month';
   async function draw() {
-    const d = await api(`/api/receipts?range=${range}&limit=200`);
+    const d = await api(`/api/receipts?range=${range}&limit=200${room ? `&chat=${encodeURIComponent(chatId)}` : ''}`);
     if (d.fx?.rate) FXRATE = d.fx.rate;
     const rate = d.fx?.rate || Number(settings.krw_rate) || 1400;
     const t = d.total;
     const fresh = Math.max(0, t.prompt_tokens - t.cached_tokens);
     const saved = Math.max(0, (t.standard || 0) - (t.final || 0));
     const label = range === 'today' ? '오늘' : range === 'month' ? '이번 달' : '지금까지';
-    $app.innerHTML = shell('receipts', `<div class="page">
-      <div class="page-head"><h1>영수증</h1></div>
+    $app.innerHTML = shell(room ? 'chats' : 'receipts', `<div class="page">
+      ${room ? `<div class="page-head"><a class="icon-btn" href="#/chat/${esc(chatId)}" aria-label="채팅으로">${ICON.back}</a>
+        <div style="flex:1;min-width:0"><h1 style="margin:0">이 대화의 영수증</h1><div class="muted" style="font-size:13px;margin-top:2px">${esc(room.character.name)} · ${esc(room.chat.title)} · <a href="#/receipts">전체 영수증 보기</a></div></div></div>
+      ${roomTabs(chatId, 'receipts')}` : '<div class="page-head"><h1>영수증</h1></div>'}
       <div style="display:flex;gap:6px">${[['today', '오늘'], ['month', '이번 달'], ['all', '전체']].map(([k, l]) => `<button class="chip" data-range="${k}" aria-pressed="${range === k}">${l}</button>`).join('')}</div>
       <div class="rc-layout">
         <section class="rq total-paper" aria-label="합계">
@@ -1447,9 +1474,7 @@ async function viewChat(chatId) {
         <div class="title"><b>${esc(character.name)}</b><span>${esc(chat.title)}</span></div>
         <button class="model-chip" id="modelBtn" type="button" aria-label="이 대화의 연결 바꾸기"></button>
         <span class="cache" id="cache" title="최근 답변들의 입력 토큰 중 캐시로 읽은 비율"></span>
-        <a class="icon-btn" href="#/community/${esc(chatId)}" aria-label="익명 커뮤니티">${ICON.talk}</a>
-        <a class="icon-btn" href="#/pet/${esc(chatId)}" aria-label="우리의 작은 가족 (펫)">${ICON.paw}</a>
-        <a class="icon-btn" href="#/memory/${esc(chatId)}" aria-label="기억">${ICON.star}</a>
+        <button class="icon-btn" id="roomBtn" aria-label="이 대화방 메뉴 (기억·펫·커뮤니티·영수증)">${ICON.menu}</button>
         <button class="icon-btn aa" id="aa" aria-label="보기 설정">Aa</button>
       </header>
       <div class="story" id="story"><div class="story-inner" id="storyInner"></div></div>
@@ -1466,6 +1491,10 @@ async function viewChat(chatId) {
   const $input = document.getElementById('input');
   const $send = document.getElementById('send');
   const $modelBtn = document.getElementById('modelBtn');
+  document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
+    { key: 'conn', label: '연결·페르소나', icon: ICON.gear, run: () => $modelBtn.click() },
+    { key: 'view', label: '보기 설정', icon: '<b style="font-size:15px">Aa</b>', run: () => document.getElementById('aa').click() }
+  ]);
   const curConn = () => (settings.connections || []).find((c) => c.id === chat.connection_id) || (settings.connections || []).find((c) => c.id === settings.default_connection);
   const drawModelChip = () => { const c = curConn(); $modelBtn.textContent = c ? c.name : modelLabel(chat.model || settings.model, settings); $modelBtn.classList.toggle('own', !!chat.connection_id); };
   drawModelChip();
@@ -1826,10 +1855,11 @@ async function viewMemory(chatId) {
         </section>
       </div>`;
 
-    $app.innerHTML = shell('memory', `<div class="page">
+    $app.innerHTML = shell('chats', `<div class="page">
       <div class="page-head"><a class="icon-btn" href="#/chat/${esc(chatId)}" aria-label="채팅으로">${ICON.back}</a>
         <div style="flex:1;min-width:0"><h1 style="margin:0">기억</h1><div class="muted" style="font-size:13px;margin-top:2px">${esc(chatData.character.name)} · ${esc(chatData.chat.title)} · 지금 ${d.turn}턴</div></div>
       </div>
+      ${roomTabs(chatId, 'memory')}
       <div class="seg" style="max-width:420px">${[['sum', '요약'], ['notes', '기억 노트'], ['guide', '정리 지침']].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>
       ${body}
     </div>`);
@@ -2107,6 +2137,7 @@ async function viewPet(chatId) {
     $app.innerHTML = shell('chats', `<div class="page" style="max-width:760px">
       <div class="page-head"><a class="icon-btn" href="#/chat/${esc(chatId)}" aria-label="채팅으로">${ICON.back}</a>
         <div style="flex:1;min-width:0"><h1 style="margin:0">우리의 작은 가족</h1><div class="muted" style="font-size:13px;margin-top:2px">${esc(chatData.character.name)} · ${esc(chatData.chat.title)}</div></div></div>
+      ${roomTabs(chatId, 'pet')}
       ${d.state.pet ? `<div class="seg">${[['home', '펫 홈'], ['care', '돌보기'], ['diary', '육성일지'], ['memories', '추억 앨범']].map(([k, l]) => `<button data-view="${k}" aria-pressed="${view === k}">${l}</button>`).join('')}</div>` : ''}
       ${body()}
       <p class="muted" style="font-size:12px;line-height:1.6;margin:0">펫 상황은 답변을 만들 때 마지막 내 메시지 쪽에 붙어서 캐릭터가 자연스럽게 알아요. 채팅창에 <b>!펫</b>이라고 보내도 이 화면이 열려요.</p>
@@ -2155,7 +2186,7 @@ async function route() {
     else if (h.startsWith('/make/')) await viewMaker(decodeURIComponent(h.slice(6)));
     else if (h.startsWith('/char/')) await viewChar(decodeURIComponent(h.slice(6)));
     else if (h === '/chats') await viewChats();
-    else if (h === '/memory') { const chats = await api('/api/chats'); if (chats[0]) location.replace(`#/memory/${chats[0].id}`); else $app.innerHTML = shell('memory', '<div class="page"><div class="page-head"><h1>기억</h1></div><div class="empty">대화를 시작하면 여기에 기억이 쌓여요.</div></div>'); }
+    else if (h === '/memory') location.replace('#/chats'); // 기억은 이제 대화방마다 들어가요
     else if (h.startsWith('/memory/')) await viewMemory(decodeURIComponent(h.slice(8)));
     else if (h.startsWith('/pet/')) await viewPet(decodeURIComponent(h.slice(5)));
     else if (h === '/components') await viewComponents(null);
@@ -2164,7 +2195,7 @@ async function route() {
     else if (h === '/lore') await viewLoreList();
     else if (h.startsWith('/lore/')) await viewLoreBook(decodeURIComponent(h.slice(6)));
     else if (h.split('?')[0] === '/settings') await viewSettings();
-    else if (h === '/receipts') await viewReceipts();
+    else if (h.split('?')[0] === '/receipts') await viewReceipts(new URLSearchParams(h.split('?')[1] || '').get('chat') || '');
     else if (h.startsWith('/community/')) await viewCommunity(decodeURIComponent(h.slice(11)));
     else await viewList();
   } catch (e) {
