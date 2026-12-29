@@ -372,3 +372,36 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .rc-note { font-size: 12px; color: var(--muted); line-height: 1.5; }
 @media (max-width: 900px) { .rc-layout { grid-template-columns: minmax(0, 1fr); } .total-paper { position: static; } }
 @media (max-width: 760px) { .sheet-bg.center { align-items: center; padding: 16px; } }
+
+/* ===== 그림 ===== */
+.empty::before { content: none; }
+.polaroid { display: block; width: 190px; margin: 0 auto 14px; padding: 8px 8px 22px; background: #FFFDF8; border-radius: 6px; box-shadow: 0 6px 16px rgba(74, 58, 48, .14); transform: rotate(-3deg); }
+.polaroid img { display: block; width: 100%; aspect-ratio: 1216 / 832; object-fit: cover; border-radius: 3px; }
+.polaroid.tall { width: 140px; transform: rotate(3deg); }
+.polaroid.tall img { aspect-ratio: 832 / 1216; }
+.thumb-px { width: 72%; max-height: 70%; object-fit: contain; }
+.continue .thumb-px { width: 86%; }
+.side-peek { width: 196px; margin-bottom: 0; align-self: center; }
+.login-art { width: 280px; max-width: 86vw; }
+.h1-px { height: 38px; width: auto; margin-right: 2px; }
+.paper-px { height: 52px; width: auto; }
+.chat-peek { width: 64px; top: -48px; }
+.continue::after { background: url("/art/px-dog-3.webp") center bottom / contain no-repeat; width: 74px; height: 50px; bottom: 6px; }
+.welcome { position: relative; overflow: hidden; border-radius: 26px; min-height: 150px; display: flex; align-items: center; padding: 22px 26px;
+  background: linear-gradient(90deg, var(--panel) 38%, transparent 75%), var(--wc) right center / cover no-repeat, var(--panel); border: 2px solid var(--line); }
+.welcome div { display: flex; flex-direction: column; gap: 6px; max-width: 60%; }
+.welcome b { font-size: 20px; }
+.welcome span { font-size: 13px; color: var(--muted); }
+@media (max-width: 760px) { .welcome { min-height: 120px; padding: 18px; background: linear-gradient(90deg, var(--panel) 45%, transparent 85%), var(--wc) 70% center / cover no-repeat, var(--panel); } .welcome b { font-size: 17px; } .h1-px { height: 30px; } }
+.side { position: sticky; top: 0; height: 100dvh; overflow-y: auto; }
+
+.paper-foot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.paper-foot-px { height: 46px; width: auto; }
+.welcome-px { position: absolute; left: 26px; bottom: -4px; height: 54px; width: auto; display: none; }
+.welcome { padding-bottom: 54px; }
+.welcome .welcome-px { display: block; }
+@media (max-width: 760px) { .welcome-px { height: 44px; left: 18px; } .welcome { padding-bottom: 46px; } }
+.chapter::before { content: none; }
+.chapter { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.chapter img { height: 30px; width: auto; }
+.toast::before { content: ''; display: inline-block; width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; background: url("/art/st-paw-pink.webp") center / contain no-repeat; }

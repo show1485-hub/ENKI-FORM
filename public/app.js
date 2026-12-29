@@ -2,6 +2,7 @@
 import { renderInto, renderStory } from './story.js';
 import { createRunner, previewInto } from './jsx/runner.js';
 import { VIEW_DEFAULT, PRESETS, loadView, saveView, applyView } from './view.js';
+import { ART, hashPick, randPick } from './art.js';
 
 const $app = document.getElementById('app');
 let pageCleanup = null; // 화면을 떠날 때 정리할 것 (JSX 러너 등)
@@ -73,15 +74,16 @@ function toast(msg) {
 }
 
 const avatarStyle = (c) => (c.has_avatar ? `style="background-image:url('/api/characters/${esc(c.id)}/avatar')"` : '');
-const initial = (c) => (c.has_avatar ? '' : esc((c.name || '?').slice(0, 1)));
+// 그림이 없는 캐릭터는 자기만의 픽셀 스티커를 보여 준다
+const initial = (c) => (c.has_avatar ? '' : `<img class="thumb-px" src="${hashPick(ART.stickers, c.id || c.name)}" alt="">`);
 
 // ---------- 공통 틀 ----------
 function shell(active, inner) {
   const link = (href, key, icon, label) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ''}>${icon}${label}</a>`;
   return `<div class="shell">
-    <aside class="side"><a class="brand" href="#/"><img src="/icon.svg" alt="" width="34" height="34"><span>SUMSUM HOUSE<small>숨숨집</small></span></a><nav aria-label="메인 메뉴">
+    <aside class="side"><a class="brand" href="#/"><img src="/icon-192.png" alt="" width="36" height="36"><span>SUMSUM HOUSE<small>숨숨집</small></span></a><nav aria-label="메인 메뉴">
       ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/receipts', 'receipts', ICON.receipt, '영수증')}${link('#/settings', 'settings', ICON.gear, '설정')}
-    </nav><img class="side-peek" src="/deco/peek.svg" alt=""></aside>
+    </nav><img class="side-peek" src="${hashPick(ART.scenes, active)}" alt=""></aside>
     <div class="content">${inner}</div>
     <nav class="tabbar" aria-label="메인 메뉴">
       ${link('#/', 'chars', ICON.grid, '캐릭터')}${link('#/chats', 'chats', ICON.book, '대화')}${link('#/memory', 'memory', ICON.star, '기억')}${link('#/lore', 'lore', ICON.globe, '로어북')}${link('#/components', 'components', ICON.code, '컴포넌트')}${link('#/settings', 'settings', ICON.gear, '설정')}
@@ -108,7 +110,7 @@ function receiptPaper(r, settings) {
   const ratio = pct(r.cached_tokens, r.prompt_tokens);
   const fresh = Math.max(0, r.prompt_tokens - r.cached_tokens);
   return `<div class="paper">
-    <div class="paper-head"><img src="/icon.svg" alt="" width="30" height="30"><b>SUMSUM HOUSE</b><span>숨숨집 영수증 · ${esc(r.kind_label || '대화')}</span></div>
+    <div class="paper-head"><img class="paper-px" src="${hashPick(ART.pets, r.id)}" alt=""><b>SUMSUM HOUSE</b><span>숨숨집 영수증 · ${esc(r.kind_label || '대화')}</span></div>
     <div class="paper-meta"><span>${esc(when(r.created_at))}</span><span>${r.ms ? `${(r.ms / 1000).toFixed(1)}초` : ''}</span></div>
     ${r.character_name ? `<div class="paper-meta"><span>${esc(r.character_name)}</span><span>${esc(r.chat_title || '')}</span></div>` : ''}
     <hr>
@@ -123,7 +125,7 @@ function receiptPaper(r, settings) {
     <hr>
     <div class="paper-row total"><span>합계</span><b>${money(r.cost, settings)}</b></div>
     ${r.notes?.length ? `<hr><div class="paper-notes"><b>🐾 캐시 메모</b>${r.notes.map((t) => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
-    <div class="paper-foot">이용해 주셔서 고마워요 🐾</div>
+    <div class="paper-foot"><img class="paper-foot-px" src="${hashPick(ART.pairs, r.id + 'f')}" alt="">이용해 주셔서 고마워요</div>
   </div>`;
 }
 function openReceipt(r, settings) {
@@ -145,6 +147,7 @@ function openModelPicker({ settings, current, onPick }) {
   bg.className = 'sheet-bg';
   const list = settings.models?.length ? settings.models : [{ id: settings.model, label: '' }];
   bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="이 대화의 모델">
+    <img src="/art/st-heads.webp" alt="" style="width:120px;align-self:center">
     <div class="vhead"><b>이 대화의 모델</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
     <button class="model-opt" data-pick="" aria-pressed="${!current}"><b>기본 모델 따르기</b><span>${esc(modelLabel(settings.model, settings))}</span></button>
     ${list.map((m) => `<button class="model-opt" data-pick="${esc(m.id)}" aria-pressed="${current === m.id}"><b>${esc(m.label || shortModel(m.id))}</b><span>${esc(m.id)}</span></button>`).join('')}
@@ -158,10 +161,24 @@ function openModelPicker({ settings, current, onPick }) {
   document.body.appendChild(bg);
 }
 
+// ---------- 화면 장식 (빈 화면 수채화, 제목 옆 스티커) ----------
+const HEAD_ART = { chats: ART.houses, memory: ART.sleepy, lore: ART.dogs, components: ART.houses, settings: ART.cats, receipts: ART.dogs };
+function decorate() {
+  for (const el of document.querySelectorAll('.empty:not([data-art])')) {
+    el.dataset.art = '1';
+    const tall = Math.random() < 0.3;
+    el.insertAdjacentHTML('afterbegin', `<span class="polaroid${tall ? ' tall' : ''}" aria-hidden="true"><img src="${randPick(tall ? ART.tall : ART.wide)}" alt=""></span>`);
+  }
+  const head = document.querySelector('.page-head h1:not([data-art])');
+  const key = document.querySelector('.side nav a[aria-current="page"]')?.getAttribute('href')?.replace('#/', '') || '';
+  if (head && HEAD_ART[key]) { head.dataset.art = '1'; head.insertAdjacentHTML('afterbegin', `<img class="h1-px" src="${hashPick(HEAD_ART[key], location.hash)}" alt="">`); }
+}
+new MutationObserver(() => decorate()).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
+
 // ---------- 로그인 ----------
 function showLogin() {
   $app.innerHTML = `<div class="login"><form id="login">
-    <img class="login-art" src="/deco/hideout.svg" alt="">
+    <img class="login-art" src="${randPick(ART.scenes)}" alt="">
     <h1>SUMSUM HOUSE<small>숨숨집에 오신 걸 환영해요</small></h1>
     <label><span class="sr">비밀번호</span><input class="field" type="password" name="password" autocomplete="current-password" placeholder="비밀번호" required></label>
     <button class="btn primary" type="submit">숨숨집 들어가기</button>
@@ -186,6 +203,7 @@ async function viewList() {
         <label class="btn" style="display:inline-flex;align-items:center;gap:6px">카드 가져오기<input id="importFile" type="file" accept=".png,.json,image/png,application/json" multiple class="sr"></label>
         <a class="btn primary" href="#/make/new" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">${ICON.plus}캐릭터 만들기</a>
       </div>
+      <section class="welcome" style="--wc:url('${randPick(ART.wide)}')"><img class="welcome-px" src="${randPick([...ART.pairs, '/art/st-cat-box.webp'])}" alt=""><div><b>오늘은 누구랑 숨어 볼까요?</b><span>${chars.length ? `숨숨집에 ${chars.length}명이 기다리고 있어요` : '첫 식구를 데려와 주세요'}</span></div></section>
       ${recent ? `<section style="display:flex;flex-direction:column;gap:10px"><div class="muted" style="font-size:12px;letter-spacing:.06em">이어 읽기</div>
         <a class="continue" href="#/chat/${esc(recent.last_chat_id)}"><div class="thumb" ${avatarStyle(recent)}>${initial(recent)}</div>
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><div class="who">${esc(recent.name)}</div><div class="ch" id="recentTitle"></div><div class="line" id="recentLine"></div></div></a></section>` : ''}
@@ -699,7 +717,7 @@ async function viewReceipts() {
       <div style="display:flex;gap:6px">${[['today', '오늘'], ['month', '이번 달'], ['all', '전체']].map(([k, l]) => `<button class="chip" data-range="${k}" aria-pressed="${range === k}">${l}</button>`).join('')}</div>
       <div class="rc-layout">
         <section class="paper total-paper" aria-label="합계">
-          <div class="paper-head"><img src="/icon.svg" alt="" width="30" height="30"><b>SUMSUM HOUSE</b><span>${range === 'today' ? '오늘' : range === 'month' ? '이번 달' : '지금까지'} 합계</span></div>
+          <div class="paper-head"><img class="paper-px" src="${hashPick(ART.houses, range)}" alt=""><b>SUMSUM HOUSE</b><span>${range === 'today' ? '오늘' : range === 'month' ? '이번 달' : '지금까지'} 합계</span></div>
           <hr>
           <div class="paper-row"><span>요청</span><span>${n0(t.calls)}번</span></div>
           <div class="paper-row"><span>입력 (새로 읽음)</span><span>${n0(fresh)}</span></div>
@@ -710,7 +728,7 @@ async function viewReceipts() {
           <hr>
           <div class="paper-row total"><span>합계</span><b>${money(t.cost ?? (t.calls ? 0 : null), settings)}</b></div>
           ${d.byModel.length ? `<hr><div class="paper-sub" style="margin-bottom:6px">모델별</div>${d.byModel.map((m) => `<div class="paper-row"><span>${esc(modelLabel(m.model, settings))} <small>${n0(m.calls)}번 · 캐시 ${pct(m.cached_tokens, m.prompt_tokens)}%</small></span><span>${money(m.cost, settings)}</span></div>`).join('')}` : ''}
-          <div class="paper-foot">비용은 오픈라우터가 알려 준 값이에요</div>
+          <div class="paper-foot"><img class="paper-foot-px" src="/art/st-pair-eat.webp" alt="">비용은 오픈라우터가 알려 준 값이에요</div>
         </section>
         <section class="rc-list" aria-label="영수증 목록">
           ${d.items.length ? d.items.map((r, i) => `<button class="rc-item" data-i="${i}">
@@ -789,7 +807,7 @@ async function viewChat(chatId) {
         return;
       }
     } catch { /* 펫이 없어도 괜찮다 */ }
-    box.insertAdjacentHTML('afterbegin', '<img class="chat-peek" src="/deco/peek.svg" alt="">');
+    box.insertAdjacentHTML('afterbegin', `<img class="chat-peek" src="${hashPick([...ART.pets, ...ART.pairs], chatId)}" alt="">`);
   })();
   const $viewer = document.getElementById('viewer');
   const $head = document.getElementById('chatHead');
@@ -800,7 +818,7 @@ async function viewChat(chatId) {
 
   function drawMessages() {
     const lastAsst = [...messages].reverse().find((m) => m.role === 'assistant');
-    $inner.innerHTML = `<div class="chapter">${esc(chat.title)}</div>` + messages.map((m) => {
+    $inner.innerHTML = `<div class="chapter"><img src="${hashPick(ART.items, chat.id)}" alt="">${esc(chat.title)}</div>` + messages.map((m) => {
       const cls = m.role === 'user' ? 'u' : 'c';
       if (editing === m.id) {
         return `<div class="turn ${cls}"><textarea class="field edit-box" id="editBox">${esc(m.content)}</textarea>
