@@ -540,3 +540,10 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
   .h-fab img { width: 58px; }
   .h-panel { right: 0; left: 0; bottom: 0; width: auto; max-width: none; height: 82dvh; border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom); }
 }
+
+/* 아래 탭: 고양이 귀 대신 둥근 바탕으로 표시 */
+@media (max-width: 760px) {
+  .tabbar a[aria-current="page"]::before, .tabbar a[aria-current="page"]::after { content: none; }
+  .tabbar a svg { box-sizing: content-box; padding: 4px 14px; border-radius: 999px; transition: background .2s; }
+  .tabbar a[aria-current="page"] svg { transform: none; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+}
