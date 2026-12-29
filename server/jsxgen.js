@@ -24,14 +24,14 @@ function pickJson(text) {
   return JSON.parse(t.slice(a, b + 1));
 }
 
-export async function generateComponent({ apiKey, model, description, base, characterName, chatId }) {
+export async function generateComponent({ conn, description, base, characterName, chatId }) {
   const user = base
     ? `Modify this existing component as requested. Keep the same tag unless asked. Return the full updated component.\nRequest (Korean): ${description}\n\nCurrent component JSON:\n${JSON.stringify(base)}`
     : `Character in this chat: ${characterName || '(unknown)'}\nMake a new component for this request (Korean): ${description}`;
   const { text } = await complete({
-    apiKey,
+    apiKey: conn.apiKey, base: conn.base, kind: conn.kind,
     receipt: { chatId: chatId || null, kind: 'jsx' },
-    body: { model, temperature: 0.4, max_tokens: 8000, messages: [{ role: 'system', content: RULES }, { role: 'user', content: user }] }
+    body: { model: conn.model, temperature: 0.4, max_tokens: 8000, messages: [{ role: 'system', content: RULES }, { role: 'user', content: user }] }
   });
   const j = pickJson(text);
   if (!j.code || !/function\s+App\s*\(/.test(j.code)) throw new Error('만들어진 코드에 function App 이 없어요. 다시 해 주세요.');

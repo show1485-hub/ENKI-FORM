@@ -87,7 +87,7 @@ function fixComments(list) {
   })).filter((c) => c.body.trim());
 }
 
-export async function refreshFeed({ apiKey, model, chatId, ctx, count = 5 }) {
+export async function refreshFeed({ conn, chatId, ctx, count = 5 }) {
   const meta = getMeta(chatId);
   const prev = listPosts(chatId).slice(0, 12).map((p) => `- ${p.title}`).join('\n');
   const user = `${worldBrief(ctx, meta)}
@@ -98,9 +98,9 @@ JSON 형식:
 {"board":"게시판 이름","posts":[{"nick":"닉네임","title":"제목","body":"본문 (1~6줄)","likes":추천수,"views":조회수,"comments":[{"nick":"닉네임","body":"댓글","likes":추천수}]}]}
 글마다 댓글 2~6개.`;
   const { text } = await complete({
-    apiKey,
+    apiKey: conn.apiKey, base: conn.base, kind: conn.kind,
     receipt: { chatId, kind: 'community' },
-    body: { model, temperature: 1.0, max_tokens: 4000, messages: [{ role: 'system', content: RULES(ctx, meta) }, { role: 'user', content: user }] }
+    body: { model: conn.model, temperature: 1.0, max_tokens: 4000, messages: [{ role: 'system', content: RULES(ctx, meta) }, { role: 'user', content: user }] }
   });
   const j = pickJson(text);
   if (!meta.board && j.board) saveMeta(chatId, { board: clip(j.board, 40) });
@@ -118,7 +118,7 @@ JSON 형식:
 }
 
 // 내 글에 댓글을 달거나, 어떤 글에 댓글을 더 단다
-export async function moreComments({ apiKey, model, post, ctx, count = 5 }) {
+export async function moreComments({ conn, post, ctx, count = 5 }) {
   const meta = getMeta(post.chat_id);
   const user = `${worldBrief(ctx, meta)}
 
@@ -129,9 +129,9 @@ ${post.comments.length ? `# 이미 달린 댓글\n${post.comments.map((c) => `- 
 이 글에 새 댓글 ${count}개를 달아. 앞 댓글에 답하는 댓글도 섞어.
 JSON 형식: {"comments":[{"nick":"닉네임","body":"댓글","likes":추천수}]}`;
   const { text } = await complete({
-    apiKey,
+    apiKey: conn.apiKey, base: conn.base, kind: conn.kind,
     receipt: { chatId: post.chat_id, kind: 'community' },
-    body: { model, temperature: 1.0, max_tokens: 2000, messages: [{ role: 'system', content: RULES(ctx, meta) }, { role: 'user', content: user }] }
+    body: { model: conn.model, temperature: 1.0, max_tokens: 2000, messages: [{ role: 'system', content: RULES(ctx, meta) }, { role: 'user', content: user }] }
   });
   const add = fixComments(pickJson(text).comments);
   if (!add.length) throw new Error('댓글이 비어서 왔어요. 다시 해 주세요.');

@@ -95,6 +95,8 @@ function shell(active, inner) {
 // ---------- 모델·영수증 도우미 ----------
 const shortModel = (id) => String(id || '').split('/').pop() || '모델';
 function modelLabel(id, settings) {
+  const c = (settings?.connections || []).find((x) => x.id === id || x.model === id);
+  if (c) return c.name;
   const m = (settings?.models || []).find((x) => x.id === id);
   return (m && m.label) || shortModel(id);
 }
@@ -146,13 +148,14 @@ function openReceipt(r, settings) {
 function openModelPicker({ settings, current, onPick, personas, personaId, onPersona }) {
   const bg = document.createElement('div');
   bg.className = 'sheet-bg';
-  const list = settings.models?.length ? settings.models : [{ id: settings.model, label: '' }];
+  const conns = settings.connections || [];
+  const def = conns.find((c) => c.id === settings.default_connection) || conns[0];
   bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="이 대화의 모델">
     <img src="/art/st-heads.webp" alt="" style="width:120px;align-self:center">
-    <div class="vhead"><b>이 대화의 모델</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
-    <button class="model-opt" data-pick="" aria-pressed="${!current}"><b>기본 모델 따르기</b><span>${esc(modelLabel(settings.model, settings))}</span></button>
-    ${list.map((m) => `<button class="model-opt" data-pick="${esc(m.id)}" aria-pressed="${current === m.id}"><b>${esc(m.label || shortModel(m.id))}</b><span>${esc(m.id)}</span></button>`).join('')}
-    <p class="note">모델을 바꾸면 캐시가 처음부터 다시 쌓여요. 모델 목록은 「설정 → 연결」에서 추가해요.</p>
+    <div class="vhead"><b>이 대화의 연결</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+    <button class="model-opt" data-pick="" aria-pressed="${!current}"><b>기본 연결 따르기</b><span>${esc(def ? `${def.name} · ${def.model}` : '')}</span></button>
+    ${conns.map((c) => `<button class="model-opt" data-pick="${esc(c.id)}" aria-pressed="${current === c.id}"><b>${esc(c.name)}${c.folder ? ` <small class="muted">${esc(c.folder)}</small>` : ''}</b><span>${esc(c.model)}</span></button>`).join('')}
+    <p class="note">연결을 바꾸면 캐시가 처음부터 다시 쌓여요. 연결은 「설정 → 연결」에서 만들어요.</p>
     ${personas?.list?.length ? `<div class="vhead" style="margin-top:6px"><b>이 대화의 페르소나</b></div>
       <button class="model-opt" data-persona="" aria-pressed="${!personaId}"><b>기본 페르소나 따르기</b><span>${esc(personas.list.find((p) => p.id === personas.default)?.name || '')}</span></button>
       ${personas.list.map((p) => `<button class="model-opt" data-persona="${esc(p.id)}" aria-pressed="${personaId === p.id}"><b>${esc(p.name)}</b><span>${esc((p.description || '').slice(0, 60))}</span></button>`).join('')}
@@ -741,25 +744,67 @@ async function viewSettings() {
   const set = (k, v) => { s[k] = v; dirty.add(k); const bar = document.querySelector('.savebar span'); if (bar) bar.textContent = '저장하지 않은 변경이 있어요'; };
 
   // ---------- 탭: 연결 ----------
-  let models = (s.models?.length ? s.models : [{ id: s.model, label: '' }]).map((m) => ({ ...m }));
-  if (!models.some((m) => m.id === s.model)) models.unshift({ id: s.model, label: '' });
-  const priceOf = (id) => { const c = catalog.find((x) => x.id === id); return c ? `입력 $${(c.prompt * 1e6).toFixed(2)} · 출력 $${(c.completion * 1e6).toFixed(2)} / 백만 토큰${c.context ? ` · 문맥 ${Math.round(c.context / 1000)}K` : ''}` : ''; };
-  const modelRows = () => models.map((m, i) => `<div class="model-row">
-      <button type="button" class="radio" data-active="${i}" aria-pressed="${m.id === s.model}" aria-label="${esc(m.id)}을 기본 모델로"></button>
-      <div class="model-fields"><label><span class="sr">${esc(m.id)} 별명</span><input class="field" data-mlabel="${i}" value="${esc(m.label || '')}" placeholder="별명 (예: 제미니 빠른 거)"></label>
-        <span class="model-id">${esc(m.id)}</span>${priceOf(m.id) ? `<span class="model-price">${esc(priceOf(m.id))}</span>` : ''}</div>
-      <button type="button" class="icon-btn" data-mdel="${i}" aria-label="${esc(m.id)} 빼기" ${models.length < 2 ? 'disabled' : ''}>${ICON.trash}</button></div>`).join('');
+  // ---------- 연결 프로필 ----------
+  let conns = { list: [], default: '', providers: {}, env_key: false };
+  let editing = null;       // 편집 중인 연결 id 또는 'new'
+  let draft = null;         // 편집 중인 값
+  const modelCache = {};    // 'provider|주소|id' → 모델 목록
+  let modelOpen = false;
+  const REASON = [['', '설정 따르기'], ['minimal', '최소'], ['low', '낮게'], ['medium', '보통'], ['high', '높게']];
+  const price = (m) => (m && (m.prompt || m.completion) ? `입력 $${(m.prompt * 1e6).toFixed(2)} · 출력 $${(m.completion * 1e6).toFixed(2)} /1M${m.context ? ` · ${Math.round(m.context / 1000)}K` : ''}` : '');
+  const cacheKey = (d) => `${d.provider}|${d.base_url || ''}|${d.id || ''}`;
+  const modelsFor = (d) => modelCache[cacheKey(d)] || [];
+  function connEditor() {
+    const d = draft; const list = modelsFor(d);
+    const q = (d.model || '').toLowerCase();
+    const shown = list.filter((m) => !q || m.id.toLowerCase().includes(q) || (m.name || '').toLowerCase().includes(q)).slice(0, 60);
+    const folders = [...new Set(conns.list.map((c) => c.folder).filter(Boolean))];
+    const cur = conns.list.find((c) => c.id === d.id);
+    return `<div class="conn-edit">
+      <div class="two"><label class="mk-field"><span class="lbl">이름</span><input class="field" data-cf="name" value="${esc(d.name)}" maxlength="40" placeholder="예: 제미니 4"></label>
+        <label class="mk-field"><span class="lbl">폴더</span><input class="field" data-cf="folder" value="${esc(d.folder)}" list="connFolders" maxlength="30" placeholder="비우면 미분류"><datalist id="connFolders">${folders.map((f) => `<option value="${esc(f)}">`).join('')}</datalist></label></div>
+      <label class="mk-field"><span class="lbl">프로바이더</span><select class="field" data-cf="provider">${Object.entries(conns.providers).map(([k, l]) => `<option value="${k}" ${d.provider === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      ${d.provider === 'openai' ? `<label class="mk-field"><span class="lbl">주소</span><small>/chat/completions 앞까지. 예: https://api.deepseek.com/v1 , http://localhost:11434/v1</small><input class="field mono" data-cf="base_url" value="${esc(d.base_url)}" placeholder="https://…/v1"></label>` : ''}
+      <label class="mk-field"><span class="lbl">API 키</span><small>${cur?.key_set ? `저장된 키 ${esc(cur.key_hint)} · 비워 두면 그대로 둬요` : d.provider === 'openrouter' ? (conns.env_key ? '비워 두면 서버 .env 의 키를 써요' : '서버 .env 에 키가 없어요. 여기에 넣어 주세요') : '필요 없는 곳(로컬 모델 등)은 비워 두세요'}</small>
+        <input class="field" type="password" data-cf="api_key" value="${esc(d.api_key || '')}" autocomplete="new-password" placeholder="${cur?.key_set ? esc(cur.key_hint) : 'sk-…'}"></label>
+      ${cur?.key_set ? `<label class="row" style="gap:8px;font-size:13px"><input type="checkbox" data-cf="clear_key" ${d.clear_key ? 'checked' : ''}> 저장된 키 지우기</label>` : ''}
+      <div class="mk-field"><span class="lbl">모델</span><small>${list.length ? `${list.length}개 중에서 찾기` : '↻ 를 눌러 모델 목록을 불러오거나 이름을 직접 적어요'}</small>
+        <div class="combo"><input class="field" data-cf="model" value="${esc(d.model)}" placeholder="예: google/gemini-2.5-pro" autocomplete="off" role="combobox" aria-expanded="${modelOpen && shown.length > 0}" aria-controls="modelPick">
+          <button type="button" class="btn" data-cmodels aria-label="모델 목록 불러오기">↻</button></div>
+        ${modelOpen && shown.length ? `<div class="combo-list" id="modelPick" role="listbox">${shown.map((m) => `<button type="button" role="option" data-pickm="${esc(m.id)}"><b>${esc(m.name || m.id)}</b><span>${esc(m.id)}${price(m) ? ` · ${esc(price(m))}` : ''}</span></button>`).join('')}</div>` : ''}
+        ${price(list.find((m) => m.id === d.model)) ? `<span class="model-price">${esc(price(list.find((m) => m.id === d.model)))}</span>` : ''}</div>
+      <label class="mk-field"><span class="lbl">추론 세기</span><small>생각하는 모델에서만. 비우면 「생성」 탭의 값</small><select class="field" data-cf="reasoning_effort">${REASON.map(([v, l]) => `<option value="${v}" ${d.reasoning_effort === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-csave>저장</button><button type="button" class="btn" data-ccancel>취소</button></div>
+    </div>`;
+  }
+  function connGroups() {
+    const groups = {};
+    for (const c of conns.list) (groups[c.folder || '미분류'] ||= []).push(c);
+    return Object.entries(groups).map(([f, list]) => `<div class="conn-group"><div class="conn-folder">${esc(f)}</div>${list.map((c) => editing === c.id ? connEditor() : `<div class="conn-row">
+        <button type="button" class="radio" data-cdef="${c.id}" aria-pressed="${c.id === conns.default}" aria-label="${esc(c.name)}을 기본 연결로"></button>
+        <div class="conn-info"><b>${esc(c.name)}</b><span>${esc(conns.providers[c.provider] || c.provider)} · ${esc(c.model || '모델 없음')}</span><span>${c.key_set ? `키 ${esc(c.key_hint)}` : c.provider === 'openrouter' ? (conns.env_key ? '서버 키 사용' : '키 없음') : '키 없음'}${c.reasoning_effort ? ` · 추론 ${esc(c.reasoning_effort)}` : ''}</span></div>
+        <button type="button" class="txt-btn" data-cedit="${c.id}">편집</button><button type="button" class="txt-btn gray" data-cdup="${c.id}">복제</button><button type="button" class="icon-btn" data-cdel2="${c.id}" aria-label="${esc(c.name)} 지우기" ${conns.list.length < 2 ? 'disabled' : ''}>${ICON.trash}</button></div>`).join('')}</div>`).join('');
+  }
+  const auxSel = (key, label) => {
+    const v = s[key] || '';
+    const legacy = v && !conns.list.some((c) => c.id === v);
+    return `<label class="mk-field"><span class="lbl">${label}</span><select class="field" data-sel="${key}"><option value="">대화 연결 따르기</option>${conns.list.map((c) => `<option value="${c.id}" ${v === c.id ? 'selected' : ''}>${esc(c.name)} · ${esc(c.model)}</option>`).join('')}${legacy ? `<option value="${esc(v)}" selected>${esc(v)} (예전 설정)</option>` : ''}</select></label>`;
+  };
+  async function loadModels() {
+    const d = draft; const key = cacheKey(d);
+    try { modelCache[key] = await api('/api/connections/models', { method: 'POST', body: { id: d.id, provider: d.provider, base_url: d.base_url, api_key: d.api_key || undefined } }); modelOpen = true; }
+    catch (err) { toast(err.message); }
+    draw(); document.querySelector('[data-cf="model"]')?.focus();
+  }
   const tabConn = () => `
     ${me.hasKey ? '' : '<div class="note" style="color:#B3261E">서버에 OPENROUTER_API_KEY가 없어요. .env 파일에 넣고 다시 켜 주세요.</div>'}
-    <section class="set-card"><h2>모델</h2><p class="hint">자주 쓰는 오픈라우터 모델을 등록해 두고, 대화 화면 위쪽에서 대화마다 바꿀 수 있어요. ◉ 가 기본 모델이에요.</p>
-      <div id="modelList">${modelRows()}</div>
-      <div class="model-add"><label style="flex:1"><span class="sr">추가할 모델 이름</span><input class="field" id="modelNew" list="modelCatalog" placeholder="모델 검색 · 예: anthropic/claude-sonnet" autocomplete="off"></label><button class="btn" type="button" id="modelAdd">추가</button></div>
-      <datalist id="modelCatalog">${catalog.slice(0, 2000).map((c) => `<option value="${esc(c.id)}">${esc(c.name || '')}</option>`).join('')}</datalist>
-      <div class="two">
-        <label class="mk-field"><span class="lbl">기억 정리 모델</span><small>비우면 대화 모델</small><input class="field" data-text="mem_model" list="modelCatalog" value="${esc(s.mem_model || '')}" placeholder="예: google/gemini-2.5-flash-lite"></label>
-        <label class="mk-field"><span class="lbl">커뮤니티 모델</span><small>비우면 대화 모델</small><input class="field" data-text="community_model" list="modelCatalog" value="${esc(s.community_model || '')}" placeholder="비우면 대화 모델"></label>
-        <label class="mk-field"><span class="lbl">도우미 모델</span><small>숨숨이가 쓸 모델 (비우면 대화 모델)</small><input class="field" data-text="helper_model" list="modelCatalog" value="${esc(s.helper_model || '')}" placeholder="비우면 대화 모델"></label>
-      </div></section>
+    <section class="set-card"><h2>연결</h2><p class="hint">「제미니 4」「클로드 오푸스」처럼 공급자·키·모델을 묶어 이름 붙여 저장해요. ◉ 가 기본 연결이고, 대화 화면 위쪽 버튼으로 대화마다 바꿀 수 있어요. 키는 서버에 암호화해서 저장하고 끝 4자리만 보여 줘요.</p>
+      <div class="conn-list">${connGroups()}</div>
+      ${editing === 'new' ? connEditor() : ''}
+      ${editing ? '' : '<button class="btn" type="button" data-cnew style="align-self:flex-start">+ 새 연결</button>'}
+    </section>
+    <section class="set-card"><h2>보조 작업 연결</h2><p class="hint">비워 두면 그 대화에서 쓰는 연결을 그대로 따라요. 싼 모델을 골라 두면 비용을 아낄 수 있어요.</p>
+      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}</div></section>
     <section class="set-card"><h2>공급자 지정 <small>오픈라우터</small></h2><p class="hint">같은 모델도 여러 회사(공급자)가 돌려요. 공급자를 고정하면 <b>캐시가 같은 곳에 쌓여서</b> 더 잘 맞아요. 대화마다 같은 공급자로 보내는 건 기본으로 하고 있어요.</p>
       ${chipsInput('provider_order', '먼저 쓸 공급자', '순서대로 시도해요. 예: google-vertex, google-ai-studio', '공급자 이름 + Enter')}
       ${sw('provider_fallbacks', '다른 공급자로 넘어가도 됨', '끄면 위 목록에 있는 공급자만 써요 (실패하면 오류)')}
@@ -951,14 +996,13 @@ async function viewSettings() {
   async function save() {
     const patch = {};
     for (const k of dirty) patch[k] = s[k];
-    if (tab === 'conn' || dirty.has('models')) { patch.models = models; patch.model = s.model; }
     if (!Object.keys(patch).length) { toast('바뀐 게 없어요.'); return; }
     s = await api('/api/settings', { method: 'PUT', body: patch });
     dirty.clear(); toast('저장했어요.'); draw();
   }
   const reload = async () => { [presets, personas] = await Promise.all([api('/api/presets'), api('/api/personas')]); };
   await reload();
-  api('/api/models/catalog').then((list) => { catalog = list || []; if (tab === 'conn') draw(); }).catch(() => {});
+  conns = await api('/api/connections');
 
   $app.oninput = (e) => {
     const t = e.target; const d = t.dataset;
@@ -968,7 +1012,10 @@ async function viewSettings() {
       const rb = row.querySelector('[data-reset]'); rb.hidden = v === Number(rb.dataset.def);
     } else if (d.text) set(d.text, t.value);
     else if (d.numfield) set(d.numfield, Number(t.value));
-    else if (d.mlabel) { models[Number(d.mlabel)].label = t.value.slice(0, 40); dirty.add('models'); }
+    else if (d.cf && draft) {
+      draft[d.cf] = t.type === 'checkbox' ? t.checked : t.value;
+      if (d.cf === 'model') { modelOpen = true; const pos = t.selectionStart; draw(); const el = document.querySelector('[data-cf="model"]'); el?.focus(); el?.setSelectionRange(pos, pos); }
+    }
     else if (d.sttext) { set('style', { ...st(), [d.sttext]: t.value }); const p = document.getElementById('stylePreview'); if (p) p.textContent = styleLocal(); }
     else if (d.cname || d.ccontent) { const id = d.cname || d.ccontent; set('custom_blocks', s.custom_blocks.map((c) => (c.id === id ? { ...c, [d.cname ? 'name' : 'content']: t.value } : c))); }
     else if (d.rname || d.rfind || d.rflags || d.rrep) {
@@ -979,6 +1026,7 @@ async function viewSettings() {
   $app.onchange = async (e) => {
     const t = e.target; const d = t.dataset;
     if (d.sel) set(d.sel, t.value);
+    else if (d.cf === 'provider' && draft) { draft.provider = t.value; modelOpen = false; draw(); }
     else if (d.cwhere) {
       const id = d.cwhere; set('custom_blocks', s.custom_blocks.map((c) => (c.id === id ? { ...c, where: t.value } : c)));
       if (t.value === 'tail') set('prompt_blocks', blocks().filter((b) => b.id !== `custom:${id}`)); else set('prompt_blocks', blocks());
@@ -1002,7 +1050,6 @@ async function viewSettings() {
       if (k === 'stop' && (s.stop || []).length >= 4) { toast('정지 문자열은 4개까지예요.'); return; }
       set(k, [...(s[k] || []), v]); draw(); document.querySelector(`[data-chipin="${k}"]`)?.focus();
     } else if (t.id === 'toneIn') { e.preventDefault(); const v = t.value.trim(); if (v) { set('style', { ...st(), tones: [...new Set([...st().tones, v])] }); draw(); } }
-    else if (t.id === 'modelNew') { e.preventDefault(); document.getElementById('modelAdd').click(); }
   };
   $app.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1013,14 +1060,24 @@ async function viewSettings() {
     if (d.sw) { set(d.sw, !s[d.sw]); b.setAttribute('aria-pressed', String(!!s[d.sw])); return; }
     if (d.unchip) { const [k, i] = d.unchip.split(':'); const arr = [...(s[k] || [])]; arr.splice(Number(i), 1); set(k, arr); draw(); return; }
     // 연결
-    if (d.active) { s.model = models[Number(d.active)].id; dirty.add('models'); draw(); return; }
-    if (d.mdel) { const [gone] = models.splice(Number(d.mdel), 1); if (gone.id === s.model) s.model = models[0].id; dirty.add('models'); draw(); return; }
-    if (b.id === 'modelAdd') {
-      const inp = document.getElementById('modelNew'); const id = inp.value.trim(); if (!id) return;
-      if (!/^[\w.-]+\/[\w.:@-]+$/.test(id)) { toast('「회사/모델」 모양으로 적어 주세요. 예: google/gemini-2.5-flash'); return; }
-      if (models.some((m) => m.id === id)) { toast('이미 있는 모델이에요.'); return; }
-      models.push({ id, label: '' }); dirty.add('models'); draw(); return;
+    if ('cnew' in d) { editing = 'new'; draft = { id: '', name: '', folder: '', provider: 'openrouter', base_url: '', api_key: '', model: '', reasoning_effort: '' }; modelOpen = false; draw(); document.querySelector('[data-cf="name"]')?.focus(); return; }
+    if (d.cedit) { const c = conns.list.find((x) => x.id === d.cedit); editing = c.id; draft = { ...c, api_key: '', clear_key: false }; modelOpen = false; draw(); return; }
+    if ('ccancel' in d) { editing = null; draft = null; draw(); return; }
+    if ('cmodels' in d) { await loadModels(); return; }
+    if (d.pickm) { draft.model = d.pickm; modelOpen = false; draw(); return; }
+    if ('csave' in d) {
+      const body = { name: draft.name, folder: draft.folder, provider: draft.provider, base_url: draft.base_url, model: draft.model, reasoning_effort: draft.reasoning_effort, clear_key: !!draft.clear_key };
+      if (draft.api_key) body.api_key = draft.api_key;
+      if (!body.model) { toast('모델을 골라 주세요.'); return; }
+      try {
+        if (editing === 'new') await api('/api/connections', { method: 'POST', body }); else await api(`/api/connections/${editing}`, { method: 'PUT', body });
+        conns = await api('/api/connections'); editing = null; draft = null; toast('연결을 저장했어요.'); draw();
+      } catch (err) { toast(err.message); }
+      return;
     }
+    if (d.cdef) { await api(`/api/connections/${d.cdef}`, { method: 'PUT', body: { make_default: true } }); conns = await api('/api/connections'); toast('기본 연결로 정했어요.'); draw(); return; }
+    if (d.cdup) { await api(`/api/connections/${d.cdup}/duplicate`, { method: 'POST' }); conns = await api('/api/connections'); draw(); return; }
+    if (d.cdel2) { const c = conns.list.find((x) => x.id === d.cdel2); if (!confirm(`「${c.name}」 연결을 지울까요?`)) return; try { await api(`/api/connections/${c.id}`, { method: 'DELETE' }); conns = await api('/api/connections'); draw(); } catch (err) { toast(err.message); } return; }
     // 프리셋
     if (d.pset) {
       const id = document.getElementById('presetSel')?.value;
@@ -1244,7 +1301,7 @@ async function viewChat(chatId) {
       <header class="chat-head" id="chatHead">
         <a class="icon-btn" href="#/char/${esc(character.id)}" aria-label="뒤로">${ICON.back}</a>
         <div class="title"><b>${esc(character.name)}</b><span>${esc(chat.title)}</span></div>
-        <button class="model-chip" id="modelBtn" type="button" aria-label="이 대화의 모델 바꾸기"></button>
+        <button class="model-chip" id="modelBtn" type="button" aria-label="이 대화의 연결 바꾸기"></button>
         <span class="cache" id="cache" title="최근 답변들의 입력 토큰 중 캐시로 읽은 비율"></span>
         <a class="icon-btn" href="#/community/${esc(chatId)}" aria-label="익명 커뮤니티">${ICON.talk}</a>
         <a class="icon-btn" href="#/pet/${esc(chatId)}" aria-label="우리의 작은 가족 (펫)">${ICON.paw}</a>
@@ -1265,18 +1322,19 @@ async function viewChat(chatId) {
   const $input = document.getElementById('input');
   const $send = document.getElementById('send');
   const $modelBtn = document.getElementById('modelBtn');
-  const drawModelChip = () => { $modelBtn.textContent = modelLabel(chat.model || settings.model, settings); $modelBtn.classList.toggle('own', !!chat.model); };
+  const curConn = () => (settings.connections || []).find((c) => c.id === chat.connection_id) || (settings.connections || []).find((c) => c.id === settings.default_connection);
+  const drawModelChip = () => { const c = curConn(); $modelBtn.textContent = c ? c.name : modelLabel(chat.model || settings.model, settings); $modelBtn.classList.toggle('own', !!chat.connection_id); };
   drawModelChip();
-  $modelBtn.onclick = async () => openModelPicker({ settings, current: chat.model || '', personas: await api('/api/personas').catch(() => null), personaId: chat.persona_id || '',
+  $modelBtn.onclick = async () => openModelPicker({ settings, current: chat.connection_id || '', personas: await api('/api/personas').catch(() => null), personaId: chat.persona_id || '',
     onPersona: async (pid) => {
       await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { persona_id: pid } });
       chat.persona_id = pid || null; toast('이 대화의 페르소나를 바꿨어요.');
     },
     onPick: async (id) => {
-    if ((id || null) === (chat.model || null)) return;
-    await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { model: id } });
-    chat.model = id || null; drawModelChip();
-    toast(`이제 ${modelLabel(chat.model || settings.model, settings)}로 답해요. 캐시는 처음부터 다시 쌓여요.`);
+    if ((id || null) === (chat.connection_id || null)) return;
+    await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { connection_id: id } });
+    chat.connection_id = id || null; chat.model = null; drawModelChip();
+    toast(`이제 「${curConn()?.name || '기본 연결'}」로 답해요. 캐시는 처음부터 다시 쌓여요.`);
   } });
   // 방석 구석에 이 대화의 펫(없으면 고양이·강아지)이 앉아 있다
   (async () => {

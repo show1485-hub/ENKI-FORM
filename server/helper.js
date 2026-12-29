@@ -35,13 +35,13 @@ function pickJson(text) {
   return { reply: t, actions: [] };
 }
 
-export async function askHelper({ apiKey, model, context, messages }) {
+export async function askHelper({ conn, context, messages }) {
   const msgs = [
     { role: 'system', content: HELPER_GUIDE },
     { role: 'system', content: `# 지금 화면과 자료\n${context}` },
     ...messages.slice(-16).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 6000) }))
   ];
-  const { text } = await complete({ apiKey, receipt: { kind: 'helper' }, body: { model, temperature: 0.6, max_tokens: 3000, messages: msgs } });
+  const { text } = await complete({ apiKey: conn.apiKey, base: conn.base, kind: conn.kind, receipt: { kind: 'helper' }, body: { model: conn.model, temperature: 0.6, max_tokens: 3000, messages: msgs } });
   const j = pickJson(text);
   const actions = (Array.isArray(j.actions) ? j.actions : []).filter((a) => a && ['update_character', 'add_lore_entry', 'add_memory_note', 'update_settings', 'navigate'].includes(a.type)).slice(0, 6);
   return { reply: String(j.reply || '').trim() || '음… 다시 한 번 말해 줄래요?', actions };

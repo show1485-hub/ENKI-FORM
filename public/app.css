@@ -551,3 +551,23 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 /* 발자국: 이모지 대신 분홍 발바닥 그림 (기기마다 색이 달라서) */
 .paw-i { height: 1.1em; width: auto; vertical-align: -0.15em; margin-right: 4px; }
 .side nav a[aria-current="page"]::after { content: ''; width: 18px; height: 18px; background: url("/art/st-paw-pink.webp") center / contain no-repeat; font-size: 0; }
+
+/* 연결 프로필 */
+.conn-list { display: flex; flex-direction: column; gap: 14px; }
+.conn-folder { font-size: 12px; font-weight: 700; color: var(--muted); margin: 0 0 6px 4px; }
+.conn-group { display: flex; flex-direction: column; gap: 8px; }
+.conn-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 18px; border: 2px solid var(--line); background: var(--bg); }
+.conn-row .radio { margin-top: 0; }
+.conn-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.conn-info b { font-size: 15px; }
+.conn-info span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-edit { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; border: 2px solid var(--accent); background: var(--bg); }
+.combo { display: flex; gap: 6px; }
+.combo .field { flex: 1; }
+.combo .btn { width: 46px; padding: 0; font-size: 18px; }
+.combo-list { max-height: 300px; overflow-y: auto; border: 2px solid var(--line); border-radius: 14px; background: var(--panel); display: flex; flex-direction: column; }
+.combo-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: none; border-bottom: 1px dashed var(--line); background: none; text-align: left; }
+.combo-list button:last-child { border-bottom: none; }
+@media (hover: hover) { .combo-list button:hover { background: var(--field); } }
+.combo-list b { font-size: 14px; }
+.combo-list span { font-size: 12px; color: var(--muted); word-break: break-all; }

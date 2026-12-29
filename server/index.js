@@ -6,6 +6,7 @@ import { parseCardFile, normalizeCard, writeCardPng, toCardV2, isPng } from './c
 import { buildMessages, fillMacros, applyRegex, samplerBody } from './prompt.js';
 import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
 import { STYLES as COMMUNITY_STYLES, getMeta as communityMeta, saveMeta as saveCommunityMeta, listPosts, getPost, refreshFeed, moreComments, addMyPost, toggleLike } from './community.js';
+import { migrateConnections, listConnections, publicConn, getConnection, saveConnection, resolve as resolveConn, resolveChat, resolveAux, fetchModels, openKey, PROVIDERS } from './connections.js';
 import { askHelper, HELPER_SETTING_KEYS, HELPER_CARD_KEYS } from './helper.js';
 import { semanticPick, vectorsFor, embedStats } from './embed.js';
 import { recordReceipt, receiptForMessage, listReceipts, hashText } from './receipts.js';
@@ -18,7 +19,9 @@ import { catchUp, memoryTail, memoryOverview, pruneMemories, redoMemory, turnsIn
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
-const API_KEY = process.env.OPENROUTER_API_KEY || '';
+const ENV_KEY = process.env.OPENROUTER_API_KEY || '';
+// 오픈라우터 키: .env 에 없으면 오픈라우터 연결 프로필에 넣은 키를 쓴다 (임베딩·기억 정리 같은 보조 작업용)
+const orKey = () => ENV_KEY || listConnections().map((c) => (c.provider === 'openrouter' ? openKey(c.api_key) : '')).find(Boolean) || '';
 
 const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === '1');
@@ -29,7 +32,7 @@ app.use((req, res, next) => (req.path === '/api/restore' ? next() : jsonSmall(re
 // ---------- 로그인 ----------
 app.post('/api/login', loginRoute);
 app.post('/api/logout', logoutRoute);
-app.get('/api/me', (req, res, next) => requireAuth(req, res, () => res.json({ ok: true, auth: authEnabled, hasKey: !!API_KEY })));
+app.get('/api/me', (req, res, next) => requireAuth(req, res, () => res.json({ ok: true, auth: authEnabled, hasKey: !!orKey() || listConnections().some((c) => c.provider === 'openai') })));
 app.use('/api', requireAuth);
 
 // ---------- 도우미 ----------
@@ -47,8 +50,41 @@ const nextSeq = (chatId) => (db.prepare('SELECT MAX(seq) AS m FROM messages WHER
 const touchChat = (id) => db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?').run(now(), id);
 
 // ---------- 설정 ----------
-app.get('/api/settings', (req, res) => res.json(getSettings()));
+app.get('/api/settings', (req, res) => res.json({ ...getSettings(), connections: listConnections().map(publicConn) }));
 app.put('/api/settings', (req, res) => res.json(saveSettings(req.body || {})));
+
+// ---------- 연결 프로필 ----------
+migrateConnections();
+app.get('/api/connections', (req, res) => res.json({ list: listConnections().map(publicConn), default: getSettings().default_connection, providers: Object.fromEntries(Object.entries(PROVIDERS).map(([k, v]) => [k, v.label])), env_key: !!ENV_KEY }));
+app.post('/api/connections', (req, res) => { try { res.json({ id: saveConnection(null, req.body) }); } catch (e) { res.status(400).json({ error: e.message }); } });
+app.put('/api/connections/:id', (req, res) => {
+  if (!getConnection(req.params.id)) return res.status(404).json({ error: '연결이 없어요.' });
+  try {
+    saveConnection(req.params.id, req.body);
+    if (req.body?.make_default) saveSettings({ default_connection: req.params.id });
+    res.json(publicConn(getConnection(req.params.id)));
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/connections/:id/duplicate', (req, res) => {
+  const c = getConnection(req.params.id); if (!c) return res.status(404).json({ error: '연결이 없어요.' });
+  const id = saveConnection(null, { ...c, api_key: openKey(c.api_key), name: `${c.name} 복사본`.slice(0, 40) });
+  res.json({ id });
+});
+app.delete('/api/connections/:id', (req, res) => {
+  if (listConnections().length < 2) return res.status(400).json({ error: '연결은 하나는 있어야 해요.' });
+  db.prepare('DELETE FROM connections WHERE id = ?').run(req.params.id);
+  db.prepare('UPDATE chats SET connection_id = NULL WHERE connection_id = ?').run(req.params.id);
+  if (getSettings().default_connection === req.params.id) saveSettings({ default_connection: listConnections()[0]?.id || '' });
+  res.json({ ok: true });
+});
+// 모델 목록: 저장된 연결이면 그 키로, 아니면 화면에서 보낸 값으로
+app.post('/api/connections/models', async (req, res) => {
+  const b = req.body || {};
+  const c = getConnection(b.id);
+  const provider = b.provider || c?.provider || 'openrouter';
+  const apiKey = b.api_key || (c ? openKey(c.api_key) : '') || (provider === 'openrouter' ? ENV_KEY : '');
+  try { res.json(await fetchModels({ provider, base_url: b.base_url ?? c?.base_url, apiKey })); } catch (e) { res.status(400).json({ error: e.message }); }
+});
 
 // ---------- 페르소나 ----------
 ensurePersona();
@@ -297,6 +333,7 @@ app.get('/api/chats/:id', (req, res) => {
 
 app.patch('/api/chats/:id', (req, res) => {
   if ('persona_id' in (req.body || {})) db.prepare('UPDATE chats SET persona_id = ? WHERE id = ?').run(req.body.persona_id || null, req.params.id);
+  if ('connection_id' in (req.body || {})) db.prepare('UPDATE chats SET connection_id = ?, model = NULL WHERE id = ?').run(req.body.connection_id && getConnection(req.body.connection_id) ? req.body.connection_id : null, req.params.id);
   if ('model' in (req.body || {})) db.prepare('UPDATE chats SET model = ? WHERE id = ?').run(String(req.body.model || '').trim().slice(0, 120) || null, req.params.id);
   if (typeof req.body?.title === 'string') db.prepare('UPDATE chats SET title = ? WHERE id = ?').run(req.body.title.slice(0, 100), req.params.id);
   res.json({ ok: true });
@@ -346,7 +383,7 @@ app.get('/api/chats/:id/memory', (req, res) => {
 // 밀린 기억을 지금 만든다 (끝날 때까지 기다린다)
 app.post('/api/chats/:id/memory/run', async (req, res) => {
   try {
-    const made = await catchUp(req.params.id, API_KEY);
+    const made = await catchUp(req.params.id, orKey());
     res.json({ made, ...memoryOverview(req.params.id) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -359,7 +396,7 @@ app.patch('/api/memories/:id', (req, res) => {
 });
 
 app.post('/api/memories/:id/redo', async (req, res) => {
-  try { res.json(await redoMemory(req.params.id, API_KEY)); } catch (e) { res.status(500).json({ error: e.message }); }
+  try { res.json(await redoMemory(req.params.id, orKey())); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // 지우면 다음 정리 때 그 구간을 다시 만든다. 장기 기억을 지우면 합쳐졌던 단기 기억이 다시 풀린다.
@@ -496,7 +533,7 @@ app.post('/api/jsx/generate', async (req, res) => {
   const c = req.body?.character_id ? getChar(req.body.character_id) : null;
   const s = getSettings();
   try {
-    res.json(await generateComponent({ apiKey: API_KEY, chatId: req.body?.chatId || null, model: req.body?.model || s.model, description: description.slice(0, 4000), base: req.body?.base || null, characterName: c?.name }));
+    res.json(await generateComponent({ conn: req.body?.model ? resolveConn(req.body.model) : resolveAux('', req.body?.chatId ? db.prepare('SELECT * FROM chats WHERE id = ?').get(req.body.chatId) : null), chatId: req.body?.chatId || null, description: description.slice(0, 4000), base: req.body?.base || null, characterName: c?.name }));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -572,7 +609,8 @@ function assemble(chatId, history, sem = null) {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
   const c = getChar(chat.character_id);
   const s = settingsFor(chatId);
-  const model = chat.model || s.model;
+  const conn = resolveChat(chat);
+  const model = conn.model;
   const lore = selectLore({ characterId: c.id, history, settings: s });
   const { messages, dropped } = buildMessages({
     settings: s, card: c.card, history, loreFront: lore.front,
@@ -585,7 +623,7 @@ function assemble(chatId, history, sem = null) {
     // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
     finalText: (() => { const u = [...history].reverse().find((h) => h.role === 'user'); return (u && directiveFor(u.content, c.card)) || ''; })()
   });
-  return { chat, c, s, model, lore, messages, dropped };
+  return { chat, c, s, conn, model, lore, messages, dropped };
 }
 
 app.get('/api/chats/:id/prompt', (req, res) => {
@@ -603,13 +641,14 @@ async function semanticFor(chatId, history) {
   if (!s.embed_on) return null;
   const chat = db.prepare('SELECT character_id FROM chats WHERE id = ?').get(chatId);
   const used = new Set(selectLore({ characterId: chat.character_id, history, settings: s }).used.map((u) => u.id));
-  try { return await semanticPick({ apiKey: API_KEY, s, chatId, characterId: chat.character_id, history, usedLoreIds: used, booksFor, listMemories }); }
+  try { return await semanticPick({ apiKey: orKey(), s, chatId, characterId: chat.character_id, history, usedLoreIds: used, booksFor, listMemories }); }
   catch (e) { console.warn('임베딩 실패:', e.message); return { loreText: '', memIds: null, found: [], error: e.message }; }
 }
 
 async function generate(req, res, { chatId, targetId, history }) {
   const sem = await semanticFor(chatId, history);
-  const { c, s, model, lore, messages, dropped } = assemble(chatId, history, sem);
+  const { c, s, conn, model, lore, messages, dropped } = assemble(chatId, history, sem);
+  const sp = conn.reasoning ? { ...s, reasoning_effort: conn.reasoning } : s; // 연결마다 정한 추론 세기
   const send = sse(res);
   const ctrl = new AbortController();
   res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
@@ -628,15 +667,15 @@ async function generate(req, res, { chatId, targetId, history }) {
 
   try {
     const out = await streamChat({
-      apiKey: API_KEY,
+      apiKey: conn.apiKey, base: conn.base, kind: conn.kind,
       signal: ctrl.signal,
       body: {
         model,
         messages,
         temperature: Number(s.temperature),
         max_tokens: Number(s.max_tokens),
-        ...samplerBody(s),
-        session_id: chatId // 같은 채팅은 같은 공급자로 보내 캐시를 살린다
+        ...samplerBody(conn.kind === 'openrouter' ? sp : { ...sp, provider_order: [], provider_sort: '', provider_data_collection: '', provider_fallbacks: true }),
+        ...(conn.kind === 'openrouter' ? { session_id: chatId } : {}) // 같은 채팅은 같은 공급자로 보내 캐시를 살린다
       },
       onDelta: (d) => { text += d; send('delta', { t: d }); },
       receipt: { chatId, messageId: targetId, kind: 'chat', prefixHash: hashText(messages[0]?.content), dropped }
@@ -645,7 +684,7 @@ async function generate(req, res, { chatId, targetId, history }) {
     save(out.usage);
     send('done', { id: targetId, content: text, usage: out.usage, cache_ratio: cacheRatio(out.usage), receipt: out.receipt });
     // 답변이 끝나면 밀린 기억을 뒤에서 만든다 (화면은 기다리지 않음)
-    catchUp(chatId, API_KEY).then((made) => { if (made.length) console.log(`기억 생성 ${chatId}: ${made.join(', ')}`); })
+    catchUp(chatId, orKey()).then((made) => { if (made.length) console.log(`기억 생성 ${chatId}: ${made.join(', ')}`); })
       .catch((e) => console.warn(`기억 생성 실패 ${chatId}: ${e.message}`));
   } catch (e) {
     save(null);
@@ -690,7 +729,7 @@ function communityCtx(chatId) {
   const fill = (t) => fillMacros(t, { char: c.name, user: userName });
   const recent = history.slice(-14).map((h) => `${h.role === 'user' ? userName : c.name}: ${h.content.trim()}`).join('\n\n');
   return {
-    model: s.community_model || chat.model || s.model,
+    conn: resolveAux(s.community_model, chat),
     ctx: {
       charName: c.name, userName, persona: fill(s.user_persona || ''),
       card: { description: fill(c.card.description || ''), scenario: fill(c.card.scenario || ''), user_role: fill(c.card.user_role || '') },
@@ -709,8 +748,8 @@ app.get('/api/chats/:id/community', (req, res) => {
 app.put('/api/chats/:id/community/meta', (req, res) => res.json(saveCommunityMeta(req.params.id, req.body || {})));
 app.post('/api/chats/:id/community/refresh', async (req, res) => {
   try {
-    const { model, ctx } = communityCtx(req.params.id);
-    res.json({ posts: await refreshFeed({ apiKey: API_KEY, model, chatId: req.params.id, ctx, count: Math.max(1, Math.min(8, Number(req.body?.count) || 5)) }), meta: communityMeta(req.params.id) });
+    const { conn, ctx } = communityCtx(req.params.id);
+    res.json({ posts: await refreshFeed({ conn, chatId: req.params.id, ctx, count: Math.max(1, Math.min(8, Number(req.body?.count) || 5)) }), meta: communityMeta(req.params.id) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/chats/:id/community/posts', async (req, res) => {
@@ -718,16 +757,16 @@ app.post('/api/chats/:id/community/posts', async (req, res) => {
   if (!title || !body) return res.status(400).json({ error: '제목과 내용을 써 주세요.' });
   const post = addMyPost(req.params.id, { nick: req.body?.nick, title, body });
   try {
-    const { model, ctx } = communityCtx(req.params.id);
-    res.json(await moreComments({ apiKey: API_KEY, model, post, ctx, count: 6 }));
+    const { conn, ctx } = communityCtx(req.params.id);
+    res.json(await moreComments({ conn, post, ctx, count: 6 }));
   } catch (e) { res.json({ ...post, error: e.message }); }
 });
 app.post('/api/community/posts/:pid/comments', async (req, res) => {
   const post = getPost(req.params.pid);
   if (!post) return res.status(404).json({ error: '글이 없어요.' });
   try {
-    const { model, ctx } = communityCtx(post.chat_id);
-    res.json(await moreComments({ apiKey: API_KEY, model, post, ctx, count: 4 }));
+    const { conn, ctx } = communityCtx(post.chat_id);
+    res.json(await moreComments({ conn, post, ctx, count: 4 }));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/community/posts/:pid/like', (req, res) => res.json(toggleLike(req.params.pid)));
@@ -740,10 +779,10 @@ app.get('/api/embed/stats', (req, res) => res.json(embedStats()));
 // 로어북 항목을 미리 전부 임베딩해 둔다 (첫 답변이 느려지지 않게)
 app.post('/api/embed/rebuild', async (req, res) => {
   const s = getSettings();
-  if (!API_KEY) return res.status(400).json({ error: 'OPENROUTER_API_KEY가 없어요.' });
+  if (!orKey()) return res.status(400).json({ error: '오픈라우터 키가 없어요. 오픈라우터 연결에 키를 넣거나 서버 .env에 넣어 주세요.' });
   const items = db.prepare("SELECT id, title, content FROM lore_entries WHERE enabled = 1 AND constant = 0 AND content != ''").all().map((e) => ({ id: e.id, text: `${e.title || ''}\n${e.content}`.trim() }));
   try {
-    await vectorsFor({ apiKey: API_KEY, model: s.embed_model || 'openai/text-embedding-3-small', kind: 'lore', items });
+    await vectorsFor({ apiKey: orKey(), model: s.embed_model || 'openai/text-embedding-3-small', kind: 'lore', items });
     res.json({ ok: true, count: items.length, stats: embedStats() });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -781,7 +820,7 @@ function helperContext({ route, characterId, chatId }) {
 app.post('/api/helper', async (req, res) => {
   const s = getSettings();
   try {
-    const out = await askHelper({ apiKey: API_KEY, model: s.helper_model || s.model, context: helperContext(req.body?.context || {}), messages: Array.isArray(req.body?.messages) ? req.body.messages : [] });
+    const out = await askHelper({ conn: resolveAux(s.helper_model, req.body?.context?.chatId ? db.prepare('SELECT * FROM chats WHERE id = ?').get(req.body.context.chatId) : null), context: helperContext(req.body?.context || {}), messages: Array.isArray(req.body?.messages) ? req.body.messages : [] });
     res.json(out);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -851,5 +890,5 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'in
 app.listen(PORT, () => {
   console.log(`SUMSUM HOUSE: http://localhost:${PORT}`);
   if (!authEnabled) console.warn('경고: SUMSUM_PASSWORD가 비어 있어서 로그인 없이 열려 있어요. 서버에 올릴 땐 꼭 정해 주세요.');
-  if (!API_KEY) console.warn('경고: OPENROUTER_API_KEY가 비어 있어요.');
+  if (!orKey()) console.warn('알림: 오픈라우터 키가 없어요. 연결 설정에서 키를 넣어도 돼요.');
 });

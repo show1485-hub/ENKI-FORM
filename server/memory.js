@@ -4,6 +4,7 @@
 // 1~5턴 → 단기 #1, 6~10턴 → 단기 #2, 단기 #1·#2 → 장기 #1 (기본값 기준)
 import { db, now, newId, getSettings, settingsFor } from './db.js';
 import { complete } from './openrouter.js';
+import { resolveAux } from './connections.js';
 import { fillMacros } from './prompt.js';
 
 const parse = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
@@ -68,11 +69,12 @@ function transcript(parts, { char, user }) {
 async function summarize({ apiKey, settings, guide, len, input, charName, chatId }) {
   const userName = settings.user_name || '나';
   const sys = `${fillMacros(guide, { char: charName, user: userName })}\n\n분량: 한국어 ${len}자 안팎. 제목·머리말·목록 없이 문단 하나로만 써.\n등장인물 이름: ${charName}, ${userName}`;
+  const conn = resolveAux(settings.mem_model, db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId));
   const { text } = await complete({
-    apiKey,
+    apiKey: conn.apiKey, base: conn.base, kind: conn.kind,
     receipt: { chatId, kind: 'memory' },
     body: {
-      model: settings.mem_model || settings.model,
+      model: conn.model,
       temperature: 0.3,
       max_tokens: Math.max(256, Math.ceil(len * 2.5)),
       messages: [{ role: 'system', content: sys }, { role: 'user', content: input }]
