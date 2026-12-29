@@ -547,3 +547,7 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
   .tabbar a svg { box-sizing: content-box; padding: 4px 14px; border-radius: 999px; transition: background .2s; }
   .tabbar a[aria-current="page"] svg { transform: none; background: color-mix(in srgb, var(--accent) 16%, transparent); }
 }
+
+/* 발자국: 이모지 대신 분홍 발바닥 그림 (기기마다 색이 달라서) */
+.paw-i { height: 1.1em; width: auto; vertical-align: -0.15em; margin-right: 4px; }
+.side nav a[aria-current="page"]::after { content: ''; width: 18px; height: 18px; background: url("/art/st-paw-pink.webp") center / contain no-repeat; font-size: 0; }

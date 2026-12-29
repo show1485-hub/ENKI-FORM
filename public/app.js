@@ -125,7 +125,7 @@ function receiptPaper(r, settings) {
     <div class="paper-row"><span>캐시 적중</span><b>${ratio}%</b></div>
     <hr>
     <div class="paper-row total"><span>합계</span><b>${money(r.cost, settings)}</b></div>
-    ${r.notes?.length ? `<hr><div class="paper-notes"><b>🐾 캐시 메모</b>${r.notes.map((t) => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
+    ${r.notes?.length ? `<hr><div class="paper-notes"><b><img class="paw-i" src="/art/st-paw-pink.webp" alt="">캐시 메모</b>${r.notes.map((t) => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
     <div class="paper-foot"><img class="paper-foot-px" src="${hashPick(ART.pairs, r.id + 'f')}" alt="">이용해 주셔서 고마워요</div>
   </div>`;
 }
@@ -217,7 +217,7 @@ function helperDraw() {
       <button class="icon-btn" data-hclear aria-label="대화 지우기">${ICON.trash}</button><button class="icon-btn" data-hclose aria-label="도우미 닫기">${ICON.close}</button></div>
     <div class="h-msgs" id="hMsgs">${helper.msgs.length ? helper.msgs.map((m, mi) => `<div class="h-msg ${m.role}">${m.role === 'assistant' ? `<img src="${hashPick(ART.cats, 'helper')}" alt="">` : ''}<div class="h-bubble"><div class="h-text">${md(m.content)}</div>${(m.actions || []).map((a, ai) => helperActionHtml(a, mi, ai)).join('')}</div></div>`).join('')
       : `<div class="h-hello"><img src="/art/st-cat-box.webp" alt=""><p>안녕하세요, 숨숨이에요! 캐릭터 설정 다듬기, 로어북 만들기, 설정 추천, 캐시가 안 맞는 이유 같은 걸 도와드려요.</p></div>`}
-      ${helper.busy ? '<div class="h-msg assistant"><div class="h-bubble muted">생각하는 중… 🐾</div></div>' : ''}</div>
+      ${helper.busy ? '<div class="h-msg assistant"><div class="h-bubble muted">생각하는 중… <img class="paw-i" src="/art/st-paw-pink.webp" alt=""></div></div>' : ''}</div>
     <div class="h-quick">${['캐시가 왜 덜 맞아?', '이 캐릭터 설정 다듬어 줘', '로어북 항목 만들어 줘', '소설용 추천 설정 알려 줘'].map((q) => `<button class="chip" data-hq="${esc(q)}">${q}</button>`).join('')}</div>
     <form class="h-input" id="hForm"><label style="flex:1"><span class="sr">도우미에게 할 말</span><textarea id="hText" rows="1" placeholder="숨숨이에게 물어보기…" ${helper.busy ? 'disabled' : ''}></textarea></label><button class="icon-btn send" type="submit" aria-label="보내기" ${helper.busy ? 'disabled' : ''}>${ICON.send}</button></form>
   </div>`;
@@ -1208,7 +1208,7 @@ async function viewReceipts() {
               <span class="rc-top"><b>${esc(r.character_name || r.kind_label)}</b><span>${esc(when(r.created_at))}</span></span>
               <span class="rc-mid"><span class="rc-kind">${esc(r.kind_label)}</span>${esc(modelLabel(r.model, settings))}</span>
               <span class="rc-bot"><span>입력 ${n0(r.prompt_tokens)} · 출력 ${n0(r.completion_tokens)}</span><span class="rc-cache ${r.cache_ratio >= 0.5 ? 'good' : ''}">캐시 ${pct(r.cached_tokens, r.prompt_tokens)}%</span><b>${money(r.cost, settings)}</b></span>
-              ${r.notes?.length ? `<span class="rc-note">🐾 ${esc(r.notes[0])}</span>` : ''}
+              ${r.notes?.length ? `<span class="rc-note"><img class="paw-i" src="/art/st-paw-pink.webp" alt="">${esc(r.notes[0])}</span>` : ''}
             </button>`).join('') : '<div class="empty">아직 영수증이 없어요.<br>대화를 하면 답변마다 영수증이 쌓여요.</div>'}
         </section>
       </div></div>`);
