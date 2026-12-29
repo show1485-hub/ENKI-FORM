@@ -143,7 +143,7 @@ function openReceipt(r, settings) {
 }
 
 // 대화 화면의 모델 고르기
-function openModelPicker({ settings, current, onPick }) {
+function openModelPicker({ settings, current, onPick, personas, personaId, onPersona }) {
   const bg = document.createElement('div');
   bg.className = 'sheet-bg';
   const list = settings.models?.length ? settings.models : [{ id: settings.model, label: '' }];
@@ -153,11 +153,16 @@ function openModelPicker({ settings, current, onPick }) {
     <button class="model-opt" data-pick="" aria-pressed="${!current}"><b>기본 모델 따르기</b><span>${esc(modelLabel(settings.model, settings))}</span></button>
     ${list.map((m) => `<button class="model-opt" data-pick="${esc(m.id)}" aria-pressed="${current === m.id}"><b>${esc(m.label || shortModel(m.id))}</b><span>${esc(m.id)}</span></button>`).join('')}
     <p class="note">모델을 바꾸면 캐시가 처음부터 다시 쌓여요. 모델 목록은 「설정 → 연결」에서 추가해요.</p>
+    ${personas?.list?.length ? `<div class="vhead" style="margin-top:6px"><b>이 대화의 페르소나</b></div>
+      <button class="model-opt" data-persona="" aria-pressed="${!personaId}"><b>기본 페르소나 따르기</b><span>${esc(personas.list.find((p) => p.id === personas.default)?.name || '')}</span></button>
+      ${personas.list.map((p) => `<button class="model-opt" data-persona="${esc(p.id)}" aria-pressed="${personaId === p.id}"><b>${esc(p.name)}</b><span>${esc((p.description || '').slice(0, 60))}</span></button>`).join('')}
+      <p class="note">페르소나를 바꾸면 앞쪽 고정 블록이 달라져서 캐시가 한 번 처음부터 쌓여요.</p>` : ''}
   </div>`;
   const close = () => bg.remove();
   bg.addEventListener('click', (e) => {
     if (e.target === bg || e.target.closest('.close')) return close();
     const b = e.target.closest('[data-pick]'); if (b) { close(); onPick(b.dataset.pick); }
+    const pb = e.target.closest('[data-persona]'); if (pb && onPersona) { close(); onPersona(pb.dataset.persona); }
   });
   document.body.appendChild(bg);
 }
@@ -634,77 +639,354 @@ async function viewChats() {
 
 // ---------- 설정 ----------
 async function viewSettings() {
-  const [s, me] = await Promise.all([api('/api/settings'), api('/api/me')]);
-  $app.innerHTML = shell('settings', `<div class="page"><div class="page-head"><h1>설정</h1></div>
-    <form class="form" id="setForm">
-      ${me.hasKey ? '' : '<div class="note" style="color:#B3261E">서버에 OPENROUTER_API_KEY가 없어요. .env 파일에 넣고 다시 켜 주세요.</div>'}
-      <section class="models-box"><div class="mem-h2">연결 · 모델</div>
-        <p class="muted" style="margin:0;font-size:13px;line-height:1.6">자주 쓰는 오픈라우터 모델을 여러 개 등록해 두고, 대화 화면 위쪽에서 대화마다 바로 바꿀 수 있어요. ◉ 표시가 기본 모델이에요.</p>
-        <div id="modelList"></div>
-        <div class="model-add"><label style="flex:1"><span class="sr">추가할 모델 이름</span><input class="field" id="modelNew" list="modelCatalog" placeholder="모델 검색 · 예: anthropic/claude-sonnet" autocomplete="off"></label>
-          <button class="btn" type="button" id="modelAdd">추가</button></div>
-        <datalist id="modelCatalog"></datalist>
-        <label>원화 환율 <small>영수증에 ₩로 어림해 보여 줄 때 써요</small><input class="field" name="krw_rate" type="number" min="100" step="10" value="${esc(s.krw_rate)}" style="max-width:160px"></label>
-        <a class="btn" href="#/receipts" style="align-self:flex-start;display:inline-flex;align-items:center;gap:6px;text-decoration:none">${ICON.receipt}영수증 보기</a>
-      </section>
-      <div class="two">
-        <label>온도<input class="field" name="temperature" type="number" step="0.05" min="0" max="2" value="${esc(s.temperature)}"></label>
-        <label>답변 최대 토큰<input class="field" name="max_tokens" type="number" min="64" max="16000" value="${esc(s.max_tokens)}"></label>
-      </div>
-      <div class="two">
-        <label>기록 글자 한도 <small>넘으면 오래된 기록을 묶음으로 잘라요</small><input class="field" name="context_chars" type="number" min="4000" step="1000" value="${esc(s.context_chars)}"></label>
-        <label>한 번에 자를 메시지 수 <small>클수록 캐시가 오래 유지돼요</small><input class="field" name="trim_chunk" type="number" min="1" max="200" value="${esc(s.trim_chunk)}"></label>
-      </div>
-      <label>내 이름 <small>{{user}} 자리에 들어가요</small><input class="field" name="user_name" value="${esc(s.user_name)}"></label>
-      <label>내 페르소나<textarea class="field" name="user_persona" rows="4">${esc(s.user_persona)}</textarea></label>
-      <label>기본 시스템 프롬프트 <small>카드에 시스템 프롬프트가 없을 때 써요. 시간·랜덤 값처럼 매번 바뀌는 글자는 넣지 마세요. 캐시가 깨져요.</small><textarea class="field" name="system_prompt" rows="6">${esc(s.system_prompt)}</textarea></label>
-      <div style="display:flex;gap:8px"><button class="btn primary" type="submit">저장</button><button class="btn" type="button" id="logout">로그아웃</button></div>
-    </form></div>`);
+  let [s, me] = await Promise.all([api('/api/settings'), api('/api/me')]);
+  const TABS = [['conn', '연결'], ['gen', '생성'], ['prompt', '프롬프트'], ['style', '문체'], ['persona', '페르소나'], ['regex', '정규식'], ['data', '데이터']];
+  let tab = (location.hash.split('?tab=')[1] || 'conn');
+  if (!TABS.some(([k]) => k === tab)) tab = 'conn';
+  let catalog = [];
+  let presets = [];
+  let personas = { list: [], default: '' };
+  const dirty = new Set();
+
+  // ---------- 공통 부품 ----------
+  const num = (v, d) => (v === '' || v == null || Number.isNaN(Number(v)) ? d : Number(v));
+  const slider = (key, label, desc, min, max, step, def) => `<div class="srow" data-key="${key}">
+      <div class="slab"><b>${label}</b><small>${desc}</small></div>
+      <input type="range" min="${min}" max="${max}" step="${step}" value="${esc(num(s[key], def))}" data-range="${key}" aria-label="${label}">
+      <input class="field sval" type="number" min="${min}" max="${max}" step="${step}" value="${esc(num(s[key], def))}" data-num="${key}" aria-label="${label} 값">
+      <button type="button" class="txt-btn gray" data-reset="${key}" data-def="${def}" ${num(s[key], def) === def ? 'hidden' : ''}>기본값</button></div>`;
+  const sel = (key, label, desc, opts) => `<label class="mk-field"><span class="lbl">${label}</span>${desc ? `<small>${desc}</small>` : ''}
+      <select class="field" data-sel="${key}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(s[key] ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  const sw = (key, label, desc) => `<div class="row"><div class="lab">${label}${desc ? `<small>${desc}</small>` : ''}</div><button type="button" class="switch" data-sw="${key}" aria-pressed="${!!s[key]}" aria-label="${label}"></button></div>`;
+  const chipsInput = (key, label, desc, ph) => `<div class="mk-field"><span class="lbl">${label}</span>${desc ? `<small>${desc}</small>` : ''}
+      <div class="mk-tags" data-chips="${key}">${(s[key] || []).map((t, i) => `<span>${esc(t)}<button type="button" data-unchip="${key}:${i}" aria-label="${esc(t)} 빼기">×</button></span>`).join('')}<input data-chipin="${key}" placeholder="${esc(ph)}" aria-label="${label} 추가"></div></div>`;
+  const saveBar = () => `<div class="savebar"><button class="btn primary" type="button" data-save>저장</button><span class="muted" style="font-size:12px">${dirty.size ? '저장하지 않은 변경이 있어요' : ''}</span></div>`;
+  const set = (k, v) => { s[k] = v; dirty.add(k); const bar = document.querySelector('.savebar span'); if (bar) bar.textContent = '저장하지 않은 변경이 있어요'; };
+
+  // ---------- 탭: 연결 ----------
   let models = (s.models?.length ? s.models : [{ id: s.model, label: '' }]).map((m) => ({ ...m }));
   if (!models.some((m) => m.id === s.model)) models.unshift({ id: s.model, label: '' });
-  let active = s.model;
-  let catalog = [];
-  const priceOf = (id) => { const c = catalog.find((x) => x.id === id); return c ? `입력 $${(c.prompt * 1e6).toFixed(2)} · 출력 $${(c.completion * 1e6).toFixed(2)} / 백만 토큰` : ''; };
-  const drawModels = () => {
-    document.getElementById('modelList').innerHTML = models.map((m, i) => `<div class="model-row">
-      <button type="button" class="radio" data-active="${i}" aria-pressed="${m.id === active}" aria-label="${esc(m.id)}을 기본 모델로"></button>
+  const priceOf = (id) => { const c = catalog.find((x) => x.id === id); return c ? `입력 $${(c.prompt * 1e6).toFixed(2)} · 출력 $${(c.completion * 1e6).toFixed(2)} / 백만 토큰${c.context ? ` · 문맥 ${Math.round(c.context / 1000)}K` : ''}` : ''; };
+  const modelRows = () => models.map((m, i) => `<div class="model-row">
+      <button type="button" class="radio" data-active="${i}" aria-pressed="${m.id === s.model}" aria-label="${esc(m.id)}을 기본 모델로"></button>
       <div class="model-fields"><label><span class="sr">${esc(m.id)} 별명</span><input class="field" data-mlabel="${i}" value="${esc(m.label || '')}" placeholder="별명 (예: 제미니 빠른 거)"></label>
         <span class="model-id">${esc(m.id)}</span>${priceOf(m.id) ? `<span class="model-price">${esc(priceOf(m.id))}</span>` : ''}</div>
       <button type="button" class="icon-btn" data-mdel="${i}" aria-label="${esc(m.id)} 빼기" ${models.length < 2 ? 'disabled' : ''}>${ICON.trash}</button></div>`).join('');
+  const tabConn = () => `
+    ${me.hasKey ? '' : '<div class="note" style="color:#B3261E">서버에 OPENROUTER_API_KEY가 없어요. .env 파일에 넣고 다시 켜 주세요.</div>'}
+    <section class="set-card"><h2>모델</h2><p class="hint">자주 쓰는 오픈라우터 모델을 등록해 두고, 대화 화면 위쪽에서 대화마다 바꿀 수 있어요. ◉ 가 기본 모델이에요.</p>
+      <div id="modelList">${modelRows()}</div>
+      <div class="model-add"><label style="flex:1"><span class="sr">추가할 모델 이름</span><input class="field" id="modelNew" list="modelCatalog" placeholder="모델 검색 · 예: anthropic/claude-sonnet" autocomplete="off"></label><button class="btn" type="button" id="modelAdd">추가</button></div>
+      <datalist id="modelCatalog">${catalog.slice(0, 2000).map((c) => `<option value="${esc(c.id)}">${esc(c.name || '')}</option>`).join('')}</datalist>
+      <div class="two">
+        <label class="mk-field"><span class="lbl">기억 정리 모델</span><small>비우면 대화 모델</small><input class="field" data-text="mem_model" list="modelCatalog" value="${esc(s.mem_model || '')}" placeholder="예: google/gemini-2.5-flash-lite"></label>
+        <label class="mk-field"><span class="lbl">커뮤니티 모델</span><small>비우면 대화 모델</small><input class="field" data-text="community_model" list="modelCatalog" value="${esc(s.community_model || '')}" placeholder="비우면 대화 모델"></label>
+      </div></section>
+    <section class="set-card"><h2>공급자 지정 <small>오픈라우터</small></h2><p class="hint">같은 모델도 여러 회사(공급자)가 돌려요. 공급자를 고정하면 <b>캐시가 같은 곳에 쌓여서</b> 더 잘 맞아요. 대화마다 같은 공급자로 보내는 건 기본으로 하고 있어요.</p>
+      ${chipsInput('provider_order', '먼저 쓸 공급자', '순서대로 시도해요. 예: google-vertex, google-ai-studio', '공급자 이름 + Enter')}
+      ${sw('provider_fallbacks', '다른 공급자로 넘어가도 됨', '끄면 위 목록에 있는 공급자만 써요 (실패하면 오류)')}
+      ${sel('provider_sort', '정렬 기준', '공급자 목록이 비어 있을 때 고르는 방법', [['', '오픈라우터에 맡기기'], ['price', '싼 곳'], ['throughput', '빠른 곳 (처리량)'], ['latency', '첫 글자가 빨리 오는 곳']])}
+      ${sel('provider_data_collection', '데이터 학습', '', [['', '상관없음'], ['deny', '내 대화로 학습하는 공급자는 빼기']])}
+    </section>
+    <section class="set-card"><h2>영수증</h2>
+      <label class="mk-field"><span class="lbl">원화 환율</span><small>영수증에 ₩로 어림해 보여 줄 때 써요</small><input class="field" type="number" min="100" step="10" data-numfield="krw_rate" value="${esc(s.krw_rate)}" style="max-width:160px"></label>
+      <a class="btn" href="#/receipts" style="align-self:flex-start;display:inline-flex;align-items:center;gap:6px;text-decoration:none">${ICON.receipt}영수증 보기</a></section>
+    ${saveBar()}`;
+
+  // ---------- 탭: 생성 ----------
+  const tabGen = () => `
+    <section class="set-card"><h2>프리셋</h2><p class="hint">생성 설정·시스템 프롬프트·프롬프트 블록·문체를 한 묶음으로 저장해 두고 바꿔 끼워요.</p>
+      <div class="preset-bar"><label style="flex:1"><span class="sr">프리셋</span><select class="field" id="presetSel"><option value="">프리셋 고르기…</option>${presets.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+        <button class="btn" type="button" data-pset="apply">불러오기</button><button class="btn" type="button" data-pset="overwrite">지금 값으로 덮어쓰기</button><button class="btn" type="button" data-pset="del">지우기</button></div>
+      <div class="preset-bar"><label style="flex:1"><span class="sr">새 프리셋 이름</span><input class="field" id="presetName" placeholder="새 프리셋 이름 (예: 제미니 소설용)"></label><button class="btn" type="button" data-pset="new">지금 값으로 새로 저장</button></div>
+    </section>
+    <section class="set-card"><h2>샘플러</h2><p class="hint">모르면 기본값 그대로 두세요. 지원하지 않는 모델에서는 오픈라우터가 무시해요. 이 값들은 캐시에 영향을 주지 않아요.</p>
+      ${slider('temperature', '온도', '높을수록 엉뚱하고 다양해요', 0, 2, 0.05, 1)}
+      ${slider('top_p', 'Top P', '확률 상위 몇 %의 단어 중에서 고를지', 0, 1, 0.01, 1)}
+      ${slider('top_k', 'Top K', '상위 몇 개의 단어 중에서 고를지 (0 = 끔)', 0, 200, 1, 0)}
+      ${slider('min_p', 'Min P', '가장 그럴듯한 단어 대비 이 비율보다 낮은 단어는 버려요', 0, 1, 0.01, 0)}
+      ${slider('top_a', 'Top A', 'Min P와 비슷하지만 제곱 기준', 0, 1, 0.01, 0)}
+      ${slider('repetition_penalty', '반복 페널티', '같은 말 되풀이를 줄여요 (1 = 끔)', 0.5, 2, 0.01, 1)}
+      ${slider('frequency_penalty', '빈도 페널티', '자주 나온 단어일수록 덜 쓰게', -2, 2, 0.05, 0)}
+      ${slider('presence_penalty', '존재 페널티', '한 번이라도 나온 단어를 덜 쓰게 (새 화제로)', -2, 2, 0.05, 0)}
+    </section>
+    <section class="set-card"><h2>길이 · 기타</h2>
+      <div class="two">
+        <label class="mk-field"><span class="lbl">답변 최대 토큰</span><input class="field" type="number" min="64" max="32000" data-numfield="max_tokens" value="${esc(s.max_tokens)}"></label>
+        <label class="mk-field"><span class="lbl">시드</span><small>같은 시드면 비슷한 답 (비우면 무작위)</small><input class="field" data-text="seed" value="${esc(s.seed ?? '')}" inputmode="numeric" placeholder="비우면 무작위"></label>
+      </div>
+      ${chipsInput('stop', '정지 문자열', '이 글자가 나오면 답변을 멈춰요 (최대 4개). 예: {{user}}:', '문자열 + Enter')}
+    </section>
+    <section class="set-card"><h2>추론 (생각하는 모델)</h2><p class="hint">Gemini 2.5 Pro, Claude, o-시리즈처럼 답하기 전에 생각하는 모델에서 써요.</p>
+      ${sel('reasoning_effort', '생각 세기', '', [['', '모델 기본값'], ['minimal', '최소'], ['low', '낮게'], ['medium', '보통'], ['high', '높게']])}
+      ${sw('reasoning_exclude', '생각 과정은 답변에서 빼기', '켜 두면 본문만 받아요')}
+    </section>
+    ${saveBar()}`;
+
+  // ---------- 탭: 프롬프트 ----------
+  const BLOCK_LABEL = { system: ['시스템 프롬프트', '카드에 없으면 아래 기본 시스템 프롬프트'], nsfw: ['성인 콘텐츠 지침', '아래 「지침 칸」의 첫 번째 칸'], style: ['문체', '「문체」 탭에서 고른 지시문'], char: ['캐릭터 설정', '설정·성격·상황'], user_role: ['유저 역할', '카드의 유저 역할'], lore: ['세계관 (항상 켜진 로어)', '키워드 없이 늘 들어가는 로어북 항목'], persona: ['페르소나', '내 페르소나 설명'], examples: ['대화 예시', '카드의 대화 예시'] };
+  const blocks = () => {
+    let b = (s.prompt_blocks?.length ? s.prompt_blocks : Object.keys(BLOCK_LABEL).map((id) => ({ id, on: true }))).map((x) => ({ ...x }));
+    for (const id of Object.keys(BLOCK_LABEL)) if (!b.some((x) => x.id === id)) b.splice(id === 'style' || id === 'nsfw' ? 1 : b.length, 0, { id, on: true });
+    for (const c of s.custom_blocks || []) if ((c.where || 'front') === 'front' && !b.some((x) => x.id === `custom:${c.id}`)) b.push({ id: `custom:${c.id}`, on: true });
+    b = b.filter((x) => BLOCK_LABEL[x.id] || (s.custom_blocks || []).some((c) => `custom:${c.id}` === x.id && (c.where || 'front') === 'front'));
+    return b;
   };
-  drawModels();
-  api('/api/models/catalog').then((list) => {
-    catalog = list || [];
-    document.getElementById('modelCatalog').innerHTML = catalog.slice(0, 2000).map((c) => `<option value="${esc(c.id)}">${esc(c.name || '')}</option>`).join('');
-    drawModels();
-  }).catch(() => {});
-  const addModel = () => {
-    const inp = document.getElementById('modelNew'); const id = inp.value.trim();
-    if (!id) return;
-    if (!/^[\w.-]+\/[\w.:@-]+$/.test(id)) { toast('「회사/모델」 모양으로 적어 주세요. 예: google/gemini-2.5-flash'); return; }
-    if (models.some((m) => m.id === id)) { toast('이미 있는 모델이에요.'); return; }
-    models.push({ id, label: '' }); inp.value = ''; drawModels();
+  const customOf = (bid) => (s.custom_blocks || []).find((c) => `custom:${c.id}` === bid);
+  const tabPrompt = () => {
+    const b = blocks();
+    const tails = (s.custom_blocks || []).filter((c) => c.where === 'tail');
+    return `
+    <section class="set-card"><h2>기본 시스템 프롬프트</h2><p class="hint">카드에 시스템 프롬프트가 없을 때 써요. {{char}}, {{user}}를 쓸 수 있어요. 시간·랜덤 값처럼 매번 바뀌는 글자는 넣지 마세요.</p>
+      <label><span class="sr">기본 시스템 프롬프트</span><textarea class="field" rows="6" data-text="system_prompt">${esc(s.system_prompt)}</textarea></label></section>
+    <section class="set-card"><h2>프롬프트 관리자</h2><p class="hint">모델에게 보내는 <b>앞쪽 고정 블록</b>의 순서예요. 이 부분이 매번 같아야 캐시가 맞아요. 순서를 바꾸거나 끄면 다음 답변 한 번은 캐시가 처음부터 쌓여요.</p>
+      <ol class="blocks">${b.map((x, i) => { const c = customOf(x.id); const [name, desc] = c ? [c.name || '내 블록', '내가 만든 블록 · 앞쪽'] : BLOCK_LABEL[x.id]; return `<li class="${x.on === false ? 'off' : ''}">
+        <span class="bnum">${i + 1}</span><div class="bname"><b>${esc(name)}</b><small>${desc}</small></div>
+        <button type="button" class="icon-btn" data-bmove="${i}:-1" aria-label="${esc(name)} 위로" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="icon-btn" data-bmove="${i}:1" aria-label="${esc(name)} 아래로" ${i === b.length - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" class="switch" data-bon="${i}" aria-pressed="${x.on !== false}" aria-label="${esc(name)} 켜기"></button></li>`; }).join('')}</ol>
+      <div class="blocks-tail"><b>그다음</b> 대화 기록 → <b>마지막 내 메시지</b> 안에 로어(키워드)·기억·펫·기록 뒤 지침·뒤쪽 블록이 붙어요. 이쪽은 매번 바뀌어도 캐시를 깨지 않아요.</div>
+    </section>
+    <section class="set-card"><h2>지침 칸</h2><p class="hint">실리태번의 NSFW·탈옥 칸처럼 쓰는 두 칸이에요. 내용은 직접 채워 주세요. 모델·공급자의 이용 정책은 여전히 적용돼요.</p>
+      <label class="mk-field"><span class="lbl">① 성인 콘텐츠 지침</span><small>앞쪽 고정 블록에 들어가요 (캐시 안전). 위 목록에서 위치를 옮기거나 끌 수 있어요</small><textarea class="field" rows="4" data-text="nsfw_prompt">${esc(s.nsfw_prompt || '')}</textarea></label>
+      <div class="mk-field"><div class="row"><div class="lab"><span class="lbl">② 마지막 지침</span><small>매 턴 마지막 내 메시지의 맨 끝에 붙어요. 모델이 가장 마지막에 읽어요</small></div><button type="button" class="switch" data-sw="jailbreak_on" aria-pressed="${s.jailbreak_on !== false}" aria-label="마지막 지침 켜기"></button></div>
+        <label><span class="sr">마지막 지침</span><textarea class="field" rows="4" data-text="jailbreak_prompt">${esc(s.jailbreak_prompt || '')}</textarea></label></div>
+    </section>
+    <section class="set-card"><h2>내가 만든 블록</h2><p class="hint">원하는 지시문을 블록으로 넣어요. <b>앞쪽</b>은 고정 블록 사이에(캐시 안전, 자주 바꾸지 않을 것), <b>뒤쪽</b>은 매 턴 마지막 메시지에 붙어요(탈옥·리마인더 같은 것).</p>
+      ${(s.custom_blocks || []).map((c) => `<div class="cblock" data-cid="${c.id}">
+        <div class="row"><input class="field" data-cname="${c.id}" value="${esc(c.name || '')}" placeholder="블록 이름" aria-label="블록 이름" style="flex:1">
+          <select class="field" data-cwhere="${c.id}" style="width:auto" aria-label="위치"><option value="front" ${(c.where || 'front') === 'front' ? 'selected' : ''}>앞쪽 (고정)</option><option value="tail" ${c.where === 'tail' ? 'selected' : ''}>뒤쪽 (매 턴)</option></select>
+          <button type="button" class="switch" data-con="${c.id}" aria-pressed="${c.on !== false}" aria-label="블록 켜기"></button>
+          <button type="button" class="icon-btn" data-cdel="${c.id}" aria-label="블록 지우기">${ICON.trash}</button></div>
+        <textarea class="field" rows="4" data-ccontent="${c.id}" placeholder="지시문 ({{char}}, {{user}} 사용 가능)">${esc(c.content || '')}</textarea></div>`).join('') || '<p class="muted" style="margin:0;font-size:13px">아직 없어요.</p>'}
+      <button class="btn" type="button" data-cadd style="align-self:flex-start">+ 블록 추가</button>
+      ${tails.length ? `<p class="muted" style="margin:0;font-size:12px">뒤쪽 블록 ${tails.length}개는 매 턴 마지막 메시지에 붙어요.</p>` : ''}
+    </section>
+    <section class="set-card"><h2>대화 기록</h2>
+      <div class="two">
+        <label class="mk-field"><span class="lbl">기록 글자 한도</span><small>넘으면 오래된 기록을 묶음으로 잘라요</small><input class="field" type="number" min="4000" step="1000" data-numfield="context_chars" value="${esc(s.context_chars)}"></label>
+        <label class="mk-field"><span class="lbl">한 번에 자를 메시지 수</span><small>클수록 캐시가 오래 유지돼요</small><input class="field" type="number" min="1" max="200" data-numfield="trim_chunk" value="${esc(s.trim_chunk)}"></label>
+      </div>
+      <div class="two">
+        <label class="mk-field"><span class="lbl">로어 키워드 검사 깊이</span><small>최근 몇 개 메시지에서 키워드를 찾을지</small><input class="field" type="number" min="1" max="50" data-numfield="lore_scan_depth" value="${esc(s.lore_scan_depth)}"></label>
+        <label class="mk-field"><span class="lbl">로어 글자 예산</span><small>키워드로 켜진 항목에 쓸 최대 글자 수</small><input class="field" type="number" min="500" step="500" data-numfield="lore_budget" value="${esc(s.lore_budget)}"></label>
+      </div></section>
+    <section class="set-card"><h2>미리보기</h2><p class="hint">가장 최근 대화에 지금 설정으로 보낼 프롬프트를 그대로 보여 줘요. (저장한 설정 기준)</p>
+      <button class="btn" type="button" data-preview style="align-self:flex-start">프롬프트 미리보기</button><div id="previewBox"></div></section>
+    ${saveBar()}`;
   };
-  document.getElementById('modelAdd').onclick = addModel;
-  document.getElementById('modelNew').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addModel(); } };
-  document.getElementById('modelList').onclick = (e) => {
+
+  // ---------- 탭: 문체 ----------
+  const TONES = ['담백한', '서정적인', '유머러스한', '하드보일드', '몽환적인', '긴장감 있는', '따뜻한', '냉소적인', '고전 문학풍', '웹소설풍', '시적인', '건조한'];
+  const st = () => ({ on: false, tones: [], ...(s.style || {}) });
+  const radio = (key, label, opts) => `<div class="mk-field"><span class="lbl">${label}</span><div class="seg wrap" role="group" aria-label="${label}">${[['', '정하지 않음'], ...opts].map(([v, l]) => `<button type="button" data-st="${key}" data-v="${v}" aria-pressed="${(st()[key] || '') === v}">${l}</button>`).join('')}</div></div>`;
+  const tabStyle = () => `
+    <section class="set-card"><div class="row"><div class="lab"><b style="font-size:17px">문체 지시 쓰기</b><small>켜면 아래에서 고른 대로 지시문을 만들어 앞쪽 고정 블록에 넣어요 (캐시 안전)</small></div><button type="button" class="switch" data-ston aria-pressed="${!!st().on}" aria-label="문체 지시 켜기"></button></div></section>
+    <section class="set-card ${st().on ? '' : 'dim'}"><h2>기본 꼴</h2>
+      ${radio('pov', '시점', [['third', '3인칭'], ['first', '1인칭 (캐릭터)'], ['second', '2인칭 (너/당신)']])}
+      ${radio('tense', '시제', [['past', '과거형'], ['present', '현재형']])}
+      ${radio('quote', '대사 표기', [['double', '"큰따옴표"'], ['corner', '「낫표」'], ['dash', '― 줄표']])}
+      ${radio('action', '행동 묘사', [['star', '*별표*'], ['plain', '일반 문장']])}
+      ${radio('length', '답변 길이', [['short', '짧게 1~2문단'], ['medium', '보통 3~5문단'], ['long', '길게 6문단+']])}
+      ${radio('balance', '대사와 묘사', [['dialogue', '대사 위주'], ['balanced', '고르게'], ['prose', '묘사 위주']])}
+    </section>
+    <section class="set-card ${st().on ? '' : 'dim'}"><h2>분위기</h2><p class="hint">여러 개 골라도 돼요.</p>
+      <div class="tone-chips">${TONES.map((t) => `<button type="button" class="chip" data-tone="${esc(t)}" aria-pressed="${st().tones.includes(t)}">${t}</button>`).join('')}</div>
+      <label class="mk-field"><span class="lbl">직접 추가</span><input class="field" id="toneIn" placeholder="분위기 + Enter (예: 느와르)"></label></section>
+    <section class="set-card ${st().on ? '' : 'dim'}"><h2>더 자세히</h2>
+      <label class="mk-field"><span class="lbl">피할 표현</span><small>예: 갑자기, 순간, 마치 ~처럼 남발, 영어 섞기</small><textarea class="field" rows="2" data-sttext="avoid">${esc(st().avoid || '')}</textarea></label>
+      <label class="mk-field"><span class="lbl">문체 예시</span><small>이런 느낌으로 써 달라는 예시 문단. 내용은 따라 하지 않고 문체만 따라요</small><textarea class="field" rows="5" data-sttext="sample">${esc(st().sample || '')}</textarea></label>
+      <label class="mk-field"><span class="lbl">자유 지침</span><textarea class="field" rows="3" data-sttext="extra" placeholder="예: 감각 묘사(소리·냄새·온도)를 한 문단에 하나씩 넣는다.">${esc(st().extra || '')}</textarea></label></section>
+    <section class="set-card"><h2>만들어지는 지시문</h2><pre class="code" id="stylePreview" style="white-space:pre-wrap"></pre></section>
+    ${saveBar()}`;
+  const styleLocal = () => {
+    const x = st(); if (!x.on) return '(꺼져 있어요)';
+    const L = [];
+    const map = { pov: { third: '3인칭 시점', first: '1인칭 시점', second: '2인칭 시점' }, tense: { past: '지문은 과거형', present: '지문은 현재형' }, quote: { double: '대사는 큰따옴표', corner: '대사는 낫표', dash: '대사는 줄표' }, action: { star: '행동 묘사는 *별표*', plain: '행동 묘사는 일반 문장' }, length: { short: '1~2문단', medium: '3~5문단', long: '6문단 이상' }, balance: { dialogue: '대사 위주', balanced: '대사와 묘사 고르게', prose: '묘사 위주' } };
+    for (const k of Object.keys(map)) if (map[k][x[k]]) L.push(map[k][x[k]]);
+    if (x.tones?.length) L.push(`분위기: ${x.tones.join(', ')}`);
+    if (x.avoid) L.push(`피할 표현: ${x.avoid}`);
+    if (x.extra) L.push(x.extra);
+    if (x.sample) L.push('+ 문체 예시 문단');
+    return L.length ? `# 문체\n${L.map((l) => `- ${l}`).join('\n')}` : '(아직 고른 게 없어요)';
+  };
+
+  // ---------- 탭: 페르소나 ----------
+  const tabPersona = () => `
+    <section class="set-card"><h2>페르소나</h2><p class="hint">이야기 속 「나」예요. {{user}} 자리에 이름이 들어가고, 설명은 모델에게 보내져요. ◉ 가 기본 페르소나이고, 대화마다 다른 페르소나를 고를 수 있어요 (대화 화면 위쪽 모델 버튼).</p>
+      ${personas.list.map((p) => `<div class="persona" data-pid="${p.id}">
+        <div class="row"><button type="button" class="radio" data-pdef="${p.id}" aria-pressed="${p.id === personas.default}" aria-label="${esc(p.name)}을 기본 페르소나로"></button>
+          <input class="field" data-pname="${p.id}" value="${esc(p.name)}" aria-label="이름" style="flex:1" maxlength="40">
+          <button type="button" class="icon-btn" data-pdel="${p.id}" aria-label="${esc(p.name)} 지우기" ${personas.list.length < 2 ? 'disabled' : ''}>${ICON.trash}</button></div>
+        <textarea class="field" rows="4" data-pdesc="${p.id}" placeholder="외모, 성격, 말투, 이야기 속 위치…">${esc(p.description)}</textarea>
+        <div style="display:flex;justify-content:flex-end"><button type="button" class="btn" data-psave="${p.id}">저장</button></div></div>`).join('')}
+      <button class="btn" type="button" data-padd style="align-self:flex-start">+ 새 페르소나</button></section>`;
+
+  // ---------- 탭: 정규식 ----------
+  const TGT = [['input', '내 입력'], ['output', '답변 (저장 전)'], ['display', '화면에만']];
+  const tabRegex = () => `
+    <section class="set-card"><h2>정규식 스크립트</h2><p class="hint">글자를 찾아서 바꾸는 규칙이에요. <b>내 입력</b>은 보내기 전에, <b>답변</b>은 저장하기 전에 바꾸고, <b>화면에만</b>은 저장된 글은 그대로 두고 보이는 것만 바꿔요. 바꿀 말에 $1, $2로 묶음을 쓸 수 있어요.</p>
+      ${(s.regex_scripts || []).map((r) => `<div class="rx" data-rid="${r.id}">
+        <div class="row"><input class="field" data-rname="${r.id}" value="${esc(r.name || '')}" placeholder="이름 (예: 영어 괄호 지우기)" aria-label="이름" style="flex:1"><button type="button" class="switch" data-ron="${r.id}" aria-pressed="${r.on !== false}" aria-label="켜기"></button><button type="button" class="icon-btn" data-rdel="${r.id}" aria-label="지우기">${ICON.trash}</button></div>
+        <div class="rx-grid"><label class="mk-field"><span class="lbl">찾을 식</span><input class="field mono" data-rfind="${r.id}" value="${esc(r.find || '')}" placeholder="예: \\(([A-Za-z ]+)\\)"></label>
+          <label class="mk-field"><span class="lbl">옵션</span><input class="field mono" data-rflags="${r.id}" value="${esc(r.flags ?? 'g')}" style="width:80px"></label>
+          <label class="mk-field" style="grid-column:1/-1"><span class="lbl">바꿀 말</span><input class="field mono" data-rrep="${r.id}" value="${esc(r.replace || '')}" placeholder="비우면 지워요"></label></div>
+        <div class="row" style="flex-wrap:wrap;gap:6px">${TGT.map(([k, l]) => `<button type="button" class="chip" data-rt="${r.id}:${k}" aria-pressed="${(r.targets || []).includes(k)}">${l}</button>`).join('')}</div>
+        <label class="mk-field"><span class="lbl">시험해 보기</span><input class="field" data-rtest="${r.id}" placeholder="여기에 글을 넣으면 바뀐 결과가 아래에 보여요"></label><div class="rx-out" data-rout="${r.id}"></div></div>`).join('') || '<p class="muted" style="margin:0;font-size:13px">아직 없어요.</p>'}
+      <button class="btn" type="button" data-radd style="align-self:flex-start">+ 스크립트 추가</button></section>
+    ${saveBar()}`;
+
+  // ---------- 탭: 데이터 ----------
+  const tabData = () => `
+    <section class="set-card"><h2>설정 내보내기 · 가져오기</h2><p class="hint">설정·프리셋·페르소나만 담아요. 다른 서버로 옮기거나 남과 나눌 때 써요. (캐릭터·대화는 빠져요)</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="/api/settings/export" download style="display:inline-flex;align-items:center;text-decoration:none">설정 내보내기</a>
+        <label class="btn" style="display:inline-flex;align-items:center">설정 가져오기<input type="file" accept=".json,application/json" class="sr" id="setImport"></label></div></section>
+    <section class="set-card"><h2>전체 백업</h2><p class="hint">캐릭터, 대화, 기억, 로어북, 펫, 커뮤니티, 영수증, 설정까지 전부 파일 하나에 담아요. 되살리면 <b>지금 데이터는 모두 지워지고</b> 백업으로 바뀌어요.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="/api/backup" download style="display:inline-flex;align-items:center;text-decoration:none">백업 받기</a>
+        <label class="btn" style="display:inline-flex;align-items:center">백업으로 되살리기<input type="file" accept=".json,application/json" class="sr" id="restoreFile"></label></div></section>
+    <section class="set-card"><h2>계정</h2><button class="btn" type="button" id="logout" style="align-self:flex-start">로그아웃</button></section>`;
+
+  function draw() {
+    const body = { conn: tabConn, gen: tabGen, prompt: tabPrompt, style: tabStyle, persona: tabPersona, regex: tabRegex, data: tabData }[tab]();
+    $app.innerHTML = shell('settings', `<div class="page" style="max-width:1100px"><div class="page-head"><h1>설정</h1></div>
+      <div class="set-layout"><nav class="set-tabs" aria-label="설정 분류">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('')}</nav>
+      <div class="set-body">${body}</div></div></div>`);
+    if (tab === 'style') { const p = document.getElementById('stylePreview'); if (p) p.textContent = styleLocal(); }
+    if (tab === 'regex') for (const el of document.querySelectorAll('[data-rtest]')) testRegex(el.dataset.rtest);
+  }
+  function testRegex(id) {
+    const r = s.regex_scripts.find((x) => x.id === id); const inp = document.querySelector(`[data-rtest="${id}"]`); const out = document.querySelector(`[data-rout="${id}"]`);
+    if (!r || !inp || !out) return;
+    if (!inp.value) { out.textContent = ''; return; }
+    try { out.textContent = `→ ${inp.value.replace(new RegExp(r.find, (r.flags || 'g').replace(/[^gimsuy]/g, '')), r.replace || '')}`; out.classList.remove('bad'); } catch (e) { out.textContent = `식이 잘못됐어요: ${e.message}`; out.classList.add('bad'); }
+  }
+  async function save() {
+    const patch = {};
+    for (const k of dirty) patch[k] = s[k];
+    if (tab === 'conn' || dirty.has('models')) { patch.models = models; patch.model = s.model; }
+    if (!Object.keys(patch).length) { toast('바뀐 게 없어요.'); return; }
+    s = await api('/api/settings', { method: 'PUT', body: patch });
+    dirty.clear(); toast('저장했어요.'); draw();
+  }
+  const reload = async () => { [presets, personas] = await Promise.all([api('/api/presets'), api('/api/personas')]); };
+  await reload();
+  api('/api/models/catalog').then((list) => { catalog = list || []; if (tab === 'conn') draw(); }).catch(() => {});
+
+  $app.oninput = (e) => {
+    const t = e.target; const d = t.dataset;
+    if (d.range || d.num) {
+      const k = d.range || d.num; const v = Number(t.value); set(k, v);
+      const row = t.closest('.srow'); row.querySelector(d.range ? '[data-num]' : '[data-range]').value = v;
+      const rb = row.querySelector('[data-reset]'); rb.hidden = v === Number(rb.dataset.def);
+    } else if (d.text) set(d.text, t.value);
+    else if (d.numfield) set(d.numfield, Number(t.value));
+    else if (d.mlabel) { models[Number(d.mlabel)].label = t.value.slice(0, 40); dirty.add('models'); }
+    else if (d.sttext) { set('style', { ...st(), [d.sttext]: t.value }); const p = document.getElementById('stylePreview'); if (p) p.textContent = styleLocal(); }
+    else if (d.cname || d.ccontent) { const id = d.cname || d.ccontent; set('custom_blocks', s.custom_blocks.map((c) => (c.id === id ? { ...c, [d.cname ? 'name' : 'content']: t.value } : c))); }
+    else if (d.rname || d.rfind || d.rflags || d.rrep) {
+      const id = d.rname || d.rfind || d.rflags || d.rrep; const f = d.rname ? 'name' : d.rfind ? 'find' : d.rflags ? 'flags' : 'replace';
+      set('regex_scripts', s.regex_scripts.map((r) => (r.id === id ? { ...r, [f]: t.value } : r))); testRegex(id);
+    } else if (d.rtest) testRegex(d.rtest);
+  };
+  $app.onchange = async (e) => {
+    const t = e.target; const d = t.dataset;
+    if (d.sel) set(d.sel, t.value);
+    else if (d.cwhere) {
+      const id = d.cwhere; set('custom_blocks', s.custom_blocks.map((c) => (c.id === id ? { ...c, where: t.value } : c)));
+      if (t.value === 'tail') set('prompt_blocks', blocks().filter((b) => b.id !== `custom:${id}`)); else set('prompt_blocks', blocks());
+      draw();
+    } else if (t.id === 'setImport' && t.files[0]) {
+      try { await api('/api/settings/import', { method: 'POST', body: JSON.parse(await t.files[0].text()) }); s = await api('/api/settings'); await reload(); toast('설정을 가져왔어요.'); draw(); } catch (err) { toast(err.message || '파일을 읽지 못했어요.'); }
+    } else if (t.id === 'restoreFile' && t.files[0]) {
+      if (!confirm('지금 데이터를 모두 지우고 백업으로 바꿀까요? 되돌릴 수 없어요.')) { t.value = ''; return; }
+      try {
+        const res = await fetch('/api/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: await t.files[0].text() });
+        const j = await res.json(); if (!res.ok) throw new Error(j.error || '실패');
+        toast('백업으로 되살렸어요.'); setTimeout(() => location.reload(), 800);
+      } catch (err) { toast(err.message); }
+    }
+  };
+  $app.onkeydown = (e) => {
+    const t = e.target;
+    if (e.key !== 'Enter' || e.isComposing) return;
+    if (t.dataset.chipin) {
+      e.preventDefault(); const k = t.dataset.chipin; const v = t.value.trim(); if (!v) return;
+      if (k === 'stop' && (s.stop || []).length >= 4) { toast('정지 문자열은 4개까지예요.'); return; }
+      set(k, [...(s[k] || []), v]); draw(); document.querySelector(`[data-chipin="${k}"]`)?.focus();
+    } else if (t.id === 'toneIn') { e.preventDefault(); const v = t.value.trim(); if (v) { set('style', { ...st(), tones: [...new Set([...st().tones, v])] }); draw(); } }
+    else if (t.id === 'modelNew') { e.preventDefault(); document.getElementById('modelAdd').click(); }
+  };
+  $app.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.active) { active = models[Number(b.dataset.active)].id; drawModels(); }
-    if (b.dataset.mdel) { const [gone] = models.splice(Number(b.dataset.mdel), 1); if (gone.id === active) active = models[0].id; drawModels(); }
+    const d = b.dataset;
+    if (d.tab) { if (dirty.size && !confirm('저장하지 않은 변경이 있어요. 그냥 넘어갈까요?')) return; if (dirty.size) { s = await api('/api/settings'); dirty.clear(); } tab = d.tab; history.replaceState(null, '', `#/settings?tab=${tab}`); draw(); return; }
+    if ('save' in d) { await save(); return; }
+    if (d.reset) { set(d.reset, Number(d.def)); draw(); return; }
+    if (d.sw) { set(d.sw, !s[d.sw]); b.setAttribute('aria-pressed', String(!!s[d.sw])); return; }
+    if (d.unchip) { const [k, i] = d.unchip.split(':'); const arr = [...(s[k] || [])]; arr.splice(Number(i), 1); set(k, arr); draw(); return; }
+    // 연결
+    if (d.active) { s.model = models[Number(d.active)].id; dirty.add('models'); draw(); return; }
+    if (d.mdel) { const [gone] = models.splice(Number(d.mdel), 1); if (gone.id === s.model) s.model = models[0].id; dirty.add('models'); draw(); return; }
+    if (b.id === 'modelAdd') {
+      const inp = document.getElementById('modelNew'); const id = inp.value.trim(); if (!id) return;
+      if (!/^[\w.-]+\/[\w.:@-]+$/.test(id)) { toast('「회사/모델」 모양으로 적어 주세요. 예: google/gemini-2.5-flash'); return; }
+      if (models.some((m) => m.id === id)) { toast('이미 있는 모델이에요.'); return; }
+      models.push({ id, label: '' }); dirty.add('models'); draw(); return;
+    }
+    // 프리셋
+    if (d.pset) {
+      const id = document.getElementById('presetSel')?.value;
+      if (d.pset === 'new') {
+        if (dirty.size) await save();
+        const name = document.getElementById('presetName').value.trim(); if (!name) { toast('프리셋 이름을 적어 주세요.'); return; }
+        await api('/api/presets', { method: 'POST', body: { name } }); await reload(); toast(`「${name}」 프리셋을 저장했어요.`); draw(); return;
+      }
+      if (!id) { toast('프리셋을 먼저 골라 주세요.'); return; }
+      const p = presets.find((x) => x.id === id);
+      if (d.pset === 'apply') { s = await api(`/api/presets/${id}/apply`, { method: 'POST' }); dirty.clear(); toast(`「${p.name}」을(를) 불러왔어요.`); draw(); }
+      if (d.pset === 'overwrite') { if (dirty.size) await save(); if (!confirm(`「${p.name}」을(를) 지금 값으로 덮어쓸까요?`)) return; await api(`/api/presets/${id}`, { method: 'PUT', body: {} }); await reload(); toast('덮어썼어요.'); }
+      if (d.pset === 'del') { if (!confirm(`「${p.name}」 프리셋을 지울까요?`)) return; await api(`/api/presets/${id}`, { method: 'DELETE' }); await reload(); draw(); }
+      return;
+    }
+    // 프롬프트
+    if (d.bmove) { const [i, dir] = d.bmove.split(':').map(Number); const arr = blocks(); const [x] = arr.splice(i, 1); arr.splice(i + dir, 0, x); set('prompt_blocks', arr); draw(); return; }
+    if (d.bon) { const arr = blocks(); arr[Number(d.bon)].on = arr[Number(d.bon)].on === false; set('prompt_blocks', arr); draw(); return; }
+    if ('cadd' in d) { const id = Math.random().toString(36).slice(2, 9); set('custom_blocks', [...(s.custom_blocks || []), { id, name: '내 블록', content: '', on: true, where: 'front' }]); set('prompt_blocks', [...blocks()]); draw(); return; }
+    if (d.con) { set('custom_blocks', s.custom_blocks.map((c) => (c.id === d.con ? { ...c, on: c.on === false } : c))); b.setAttribute('aria-pressed', String(s.custom_blocks.find((c) => c.id === d.con).on !== false)); return; }
+    if (d.cdel) { if (!confirm('이 블록을 지울까요?')) return; set('custom_blocks', s.custom_blocks.filter((c) => c.id !== d.cdel)); set('prompt_blocks', blocks().filter((x) => x.id !== `custom:${d.cdel}`)); draw(); return; }
+    if ('preview' in d) {
+      const chats = await api('/api/chats'); const box = document.getElementById('previewBox');
+      if (!chats[0]) { box.innerHTML = '<p class="muted">대화가 아직 없어요.</p>'; return; }
+      const p = await api(`/api/chats/${chats[0].id}/prompt`);
+      box.innerHTML = `<p class="muted" style="font-size:12px">${esc(chats[0].character_name || '')} · ${esc(p.model)} · 고정 블록 ${n0(p.system_chars)}자${p.dropped ? ` · 오래된 메시지 ${p.dropped}개 잘림` : ''}</p>
+        <div class="pv">${p.messages.map((m, i) => `<details ${i === 0 || i === p.messages.length - 1 ? 'open' : ''}><summary><b>${m.role}</b> ${i === 0 ? '(고정 · 캐시 대상)' : i === p.messages.length - 1 ? '(마지막 · 매번 바뀜)' : ''} <small>${n0(m.content.length)}자</small></summary><pre class="code" style="white-space:pre-wrap">${esc(m.content)}</pre></details>`).join('')}</div>
+        <pre class="code">${esc(JSON.stringify(p.sampler, null, 1))}</pre>`;
+      return;
+    }
+    // 문체
+    if ('ston' in d) { set('style', { ...st(), on: !st().on }); draw(); return; }
+    if (d.st) { set('style', { ...st(), [d.st]: d.v }); draw(); return; }
+    if (d.tone) { const tones = st().tones.includes(d.tone) ? st().tones.filter((x) => x !== d.tone) : [...st().tones, d.tone]; set('style', { ...st(), tones }); draw(); return; }
+    // 페르소나
+    if (d.psave || d.pdef) {
+      const id = d.psave || d.pdef;
+      await api(`/api/personas/${id}`, { method: 'PUT', body: { name: document.querySelector(`[data-pname="${id}"]`).value, description: document.querySelector(`[data-pdesc="${id}"]`).value, make_default: !!d.pdef } });
+      await reload(); s = await api('/api/settings'); toast(d.pdef ? '기본 페르소나로 정했어요.' : '저장했어요.'); draw(); return;
+    }
+    if ('padd' in d) { await api('/api/personas', { method: 'POST', body: { name: '새 페르소나' } }); await reload(); draw(); return; }
+    if (d.pdel) { if (!confirm('이 페르소나를 지울까요? 이 페르소나를 쓰던 대화는 기본 페르소나로 돌아가요.')) return; try { await api(`/api/personas/${d.pdel}`, { method: 'DELETE' }); await reload(); draw(); } catch (err) { toast(err.message); } return; }
+    // 정규식
+    if ('radd' in d) { const id = Math.random().toString(36).slice(2, 9); set('regex_scripts', [...(s.regex_scripts || []), { id, name: '', find: '', flags: 'g', replace: '', on: true, targets: ['output'] }]); draw(); return; }
+    if (d.ron) { set('regex_scripts', s.regex_scripts.map((r) => (r.id === d.ron ? { ...r, on: r.on === false } : r))); b.setAttribute('aria-pressed', String(s.regex_scripts.find((r) => r.id === d.ron).on !== false)); return; }
+    if (d.rdel) { if (!confirm('이 스크립트를 지울까요?')) return; set('regex_scripts', s.regex_scripts.filter((r) => r.id !== d.rdel)); draw(); return; }
+    if (d.rt) { const [id, k] = d.rt.split(':'); set('regex_scripts', s.regex_scripts.map((r) => (r.id === id ? { ...r, targets: (r.targets || []).includes(k) ? r.targets.filter((x) => x !== k) : [...(r.targets || []), k] } : r))); draw(); return; }
+    if (b.id === 'logout') { await api('/api/logout', { method: 'POST' }); showLogin(); }
   };
-  document.getElementById('modelList').oninput = (e) => { if (e.target.dataset.mlabel) models[Number(e.target.dataset.mlabel)].label = e.target.value.slice(0, 40); };
-  const f = document.getElementById('setForm');
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    const d = Object.fromEntries(new FormData(f));
-    for (const k of ['temperature', 'max_tokens', 'context_chars', 'trim_chunk', 'krw_rate']) d[k] = Number(d[k]);
-    d.models = models; d.model = active;
-    await api('/api/settings', { method: 'PUT', body: d }); toast('저장했어요.');
-  };
-  document.getElementById('logout').onclick = async () => { await api('/api/logout', { method: 'POST' }); showLogin(); };
+  const warn = (e) => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } };
+  window.addEventListener('beforeunload', warn);
+  pageCleanup = () => window.removeEventListener('beforeunload', warn);
+  draw();
 }
-
-
 
 // ---------- 익명 커뮤니티 ----------
 const STYLE_LABEL = { auto: '세계관 맞춤', dc: '갤러리', everytime: '익명 커뮤', sns: 'SNS', news: '소식·제보' };
@@ -852,7 +1134,10 @@ async function viewChat(chatId) {
   let messages = data.messages;
   const runner = createRunner({ chatId, character, chatTitle: chat.title, userName: settings.user_name, getMessages: () => messages });
   pageCleanup = () => runner.destroy();
-  const paintBody = (el, text) => renderInto(el, text, { isBlock: runner.isBlock, onBlock: runner.onBlock });
+  // 정규식 스크립트 중 「화면에만」은 보이는 글만 바꾼다
+  const displayRx = (settings.regex_scripts || []).filter((r) => r.on !== false && r.find && (r.targets || []).includes('display'));
+  const showText = (t) => displayRx.reduce((acc, r) => { try { return acc.replace(new RegExp(r.find, (r.flags || 'g').replace(/[^gimsuy]/g, '')), r.replace || ''); } catch { return acc; } }, String(t ?? ''));
+  const paintBody = (el, text) => renderInto(el, showText(text), { isBlock: runner.isBlock, onBlock: runner.onBlock });
   let view = loadView(chatId);
   applyView(view);
   let viewerOpen = false;
@@ -888,7 +1173,12 @@ async function viewChat(chatId) {
   const $modelBtn = document.getElementById('modelBtn');
   const drawModelChip = () => { $modelBtn.textContent = modelLabel(chat.model || settings.model, settings); $modelBtn.classList.toggle('own', !!chat.model); };
   drawModelChip();
-  $modelBtn.onclick = () => openModelPicker({ settings, current: chat.model || '', onPick: async (id) => {
+  $modelBtn.onclick = async () => openModelPicker({ settings, current: chat.model || '', personas: await api('/api/personas').catch(() => null), personaId: chat.persona_id || '',
+    onPersona: async (pid) => {
+      await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { persona_id: pid } });
+      chat.persona_id = pid || null; toast('이 대화의 페르소나를 바꿨어요.');
+    },
+    onPick: async (id) => {
     if ((id || null) === (chat.model || null)) return;
     await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { model: id } });
     chat.model = id || null; drawModelChip();
@@ -1565,7 +1855,7 @@ async function route() {
     else if (h.startsWith('/components/')) await viewComponents(decodeURIComponent(h.slice(12)));
     else if (h === '/lore') await viewLoreList();
     else if (h.startsWith('/lore/')) await viewLoreBook(decodeURIComponent(h.slice(6)));
-    else if (h === '/settings') await viewSettings();
+    else if (h.split('?')[0] === '/settings') await viewSettings();
     else if (h === '/receipts') await viewReceipts();
     else if (h.startsWith('/community/')) await viewCommunity(decodeURIComponent(h.slice(11)));
     else await viewList();

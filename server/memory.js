@@ -2,7 +2,7 @@
 //
 // "턴" = 내 메시지 하나 + 그 뒤 캐릭터 답변 하나. 첫 인사말은 1턴 앞에 붙여서 정리한다.
 // 1~5턴 → 단기 #1, 6~10턴 → 단기 #2, 단기 #1·#2 → 장기 #1 (기본값 기준)
-import { db, now, newId, getSettings } from './db.js';
+import { db, now, newId, getSettings, settingsFor } from './db.js';
 import { complete } from './openrouter.js';
 import { fillMacros } from './prompt.js';
 
@@ -91,7 +91,7 @@ export function catchUp(chatId, apiKey) {
     const made = [];
     await null; // running.set 이 먼저 끝나도록 한 박자 쉰다 (바로 끝나는 경우에도 잠금이 남지 않게)
     try {
-      const s = getSettings();
+      const s = settingsFor(chatId);
       if (!s.mem_enabled) return made;
       const chat = db.prepare('SELECT character_id FROM chats WHERE id = ?').get(chatId);
       if (!chat) return made;
@@ -150,7 +150,7 @@ export async function redoMemory(id, apiKey) {
   const m = db.prepare('SELECT * FROM memories WHERE id = ?').get(id);
   if (!m) throw new Error('기억이 없어요.');
   const chatId = m.chat_id;
-  const s = getSettings();
+  const s = settingsFor(chatId);
   const chat = db.prepare('SELECT character_id FROM chats WHERE id = ?').get(m.chat_id);
   const charName = db.prepare('SELECT name FROM characters WHERE id = ?').get(chat.character_id)?.name || '캐릭터';
   let text;

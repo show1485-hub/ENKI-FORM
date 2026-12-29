@@ -1,9 +1,9 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db, now, newId, getSettings, saveSettings } from './db.js';
+import { db, now, newId, getSettings, saveSettings, settingsFor, listPersonas, ensurePersona, syncDefaultPersona, listPresets, savePreset, PRESET_KEYS } from './db.js';
 import { parseCardFile, normalizeCard, writeCardPng, toCardV2, isPng } from './cards.js';
-import { buildMessages, fillMacros } from './prompt.js';
+import { buildMessages, fillMacros, applyRegex, samplerBody } from './prompt.js';
 import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
 import { STYLES as COMMUNITY_STYLES, getMeta as communityMeta, saveMeta as saveCommunityMeta, listPosts, getPost, refreshFeed, moreComments, addMyPost, toggleLike } from './community.js';
 import { recordReceipt, receiptForMessage, listReceipts, hashText } from './receipts.js';
@@ -21,7 +21,8 @@ const API_KEY = process.env.OPENROUTER_API_KEY || '';
 const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === '1');
 app.disable('x-powered-by');
-app.use(express.json({ limit: '4mb' }));
+const jsonSmall = express.json({ limit: '4mb' });
+app.use((req, res, next) => (req.path === '/api/restore' ? next() : jsonSmall(req, res, next))); // 백업 되살리기만 큰 파일 허용
 
 // ---------- 로그인 ----------
 app.post('/api/login', loginRoute);
@@ -46,6 +47,99 @@ const touchChat = (id) => db.prepare('UPDATE chats SET updated_at = ? WHERE id =
 // ---------- 설정 ----------
 app.get('/api/settings', (req, res) => res.json(getSettings()));
 app.put('/api/settings', (req, res) => res.json(saveSettings(req.body || {})));
+
+// ---------- 페르소나 ----------
+ensurePersona();
+app.get('/api/personas', (req, res) => res.json({ list: listPersonas(), default: getSettings().default_persona }));
+app.post('/api/personas', (req, res) => {
+  const id = newId();
+  db.prepare('INSERT INTO personas(id, name, description, created_at) VALUES(?,?,?,?)').run(id, String(req.body?.name || '새 페르소나').slice(0, 40), String(req.body?.description || '').slice(0, 8000), now());
+  res.json({ id });
+});
+app.put('/api/personas/:id', (req, res) => {
+  db.prepare('UPDATE personas SET name = ?, description = ? WHERE id = ?').run(String(req.body?.name || '나').slice(0, 40), String(req.body?.description || '').slice(0, 8000), req.params.id);
+  if (req.body?.make_default) saveSettings({ default_persona: req.params.id });
+  syncDefaultPersona();
+  res.json({ ok: true });
+});
+app.delete('/api/personas/:id', (req, res) => {
+  if (listPersonas().length < 2) return res.status(400).json({ error: '페르소나는 하나는 있어야 해요.' });
+  db.prepare('DELETE FROM personas WHERE id = ?').run(req.params.id);
+  db.prepare('UPDATE chats SET persona_id = NULL WHERE persona_id = ?').run(req.params.id);
+  syncDefaultPersona();
+  res.json({ ok: true });
+});
+
+// ---------- 생성 프리셋 ----------
+app.get('/api/presets', (req, res) => res.json(listPresets()));
+app.post('/api/presets', (req, res) => {
+  const s = getSettings();
+  const data = req.body?.data || Object.fromEntries(PRESET_KEYS.map((k) => [k, s[k]]));
+  res.json({ id: savePreset(req.body?.name, data) });
+});
+app.put('/api/presets/:id', (req, res) => {
+  const s = getSettings();
+  const data = Object.fromEntries(PRESET_KEYS.map((k) => [k, s[k]]));
+  db.prepare('UPDATE presets SET data = ?, name = COALESCE(?, name) WHERE id = ?').run(JSON.stringify(data), req.body?.name ? String(req.body.name).slice(0, 60) : null, req.params.id);
+  res.json({ ok: true });
+});
+app.post('/api/presets/:id/apply', (req, res) => {
+  const p = listPresets().find((x) => x.id === req.params.id);
+  if (!p) return res.status(404).json({ error: '프리셋이 없어요.' });
+  res.json(saveSettings(p.data));
+});
+app.delete('/api/presets/:id', (req, res) => { db.prepare('DELETE FROM presets WHERE id = ?').run(req.params.id); res.json({ ok: true }); });
+
+// ---------- 백업 ----------
+// 전체 데이터: 모든 표를 JSON으로. 그림(BLOB)은 base64로 바꿔 담는다.
+app.get('/api/backup', (req, res) => {
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((t) => t.name);
+  const out = { app: 'sumsum-house', version: 1, at: Date.now(), tables: {} };
+  for (const t of tables) {
+    out.tables[t] = db.prepare(`SELECT * FROM "${t}"`).all().map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Buffer.isBuffer(v) ? { __b64: v.toString('base64') } : v])));
+  }
+  const d = new Date();
+  res.setHeader('Content-Disposition', `attachment; filename="sumsum-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json"`);
+  res.json(out);
+});
+app.post('/api/restore', express.json({ limit: '300mb' }), (req, res) => {
+  const b = req.body;
+  if (b?.app !== 'sumsum-house' || !b.tables) return res.status(400).json({ error: '숨숨집 백업 파일이 아니에요.' });
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((t) => t.name);
+  db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      for (const t of tables) {
+        if (!Array.isArray(b.tables[t])) continue;
+        const cols = db.prepare(`PRAGMA table_info("${t}")`).all().map((c) => c.name);
+        db.prepare(`DELETE FROM "${t}"`).run();
+        for (const row of b.tables[t]) {
+          const keys = Object.keys(row).filter((k) => cols.includes(k));
+          if (!keys.length) continue;
+          db.prepare(`INSERT INTO "${t}"(${keys.map((k) => `"${k}"`).join(',')}) VALUES(${keys.map(() => '?').join(',')})`)
+            .run(...keys.map((k) => (row[k] && typeof row[k] === 'object' && '__b64' in row[k] ? Buffer.from(row[k].__b64, 'base64') : row[k])));
+        }
+      }
+    })();
+  } catch (e) { db.pragma('foreign_keys = ON'); return res.status(500).json({ error: `되살리지 못했어요: ${e.message}` }); }
+  db.pragma('foreign_keys = ON');
+  ensurePersona();
+  res.json({ ok: true });
+});
+// 설정만 (프리셋·페르소나 포함)
+app.get('/api/settings/export', (req, res) => {
+  res.setHeader('Content-Disposition', 'attachment; filename="sumsum-settings.json"');
+  res.json({ app: 'sumsum-house-settings', settings: getSettings(), presets: listPresets(), personas: listPersonas() });
+});
+app.post('/api/settings/import', (req, res) => {
+  const b = req.body;
+  if (b?.app !== 'sumsum-house-settings') return res.status(400).json({ error: '숨숨집 설정 파일이 아니에요.' });
+  saveSettings(b.settings || {});
+  for (const p of b.presets || []) if (!db.prepare('SELECT 1 FROM presets WHERE id = ?').get(p.id)) db.prepare('INSERT INTO presets(id, name, data, created_at) VALUES(?,?,?,?)').run(p.id, p.name, JSON.stringify(p.data || {}), p.created_at || now());
+  for (const p of b.personas || []) if (!db.prepare('SELECT 1 FROM personas WHERE id = ?').get(p.id)) db.prepare('INSERT INTO personas(id, name, description, created_at) VALUES(?,?,?,?)').run(p.id, p.name, p.description || '', p.created_at || now());
+  syncDefaultPersona();
+  res.json({ ok: true });
+});
 
 // ---------- 캐릭터 ----------
 app.get('/api/characters', (req, res) => {
@@ -176,10 +270,11 @@ app.get('/api/chats', (req, res) => {
 app.post('/api/chats', (req, res) => {
   const c = getChar(req.body?.character_id);
   if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
-  const s = getSettings();
   const id = newId();
   const count = db.prepare('SELECT COUNT(*) AS n FROM chats WHERE character_id = ?').get(c.id).n;
-  db.prepare('INSERT INTO chats(id, character_id, title, created_at, updated_at) VALUES(?,?,?,?,?)').run(id, c.id, `제 ${count + 1} 장`, now(), now());
+  const personaId = req.body?.persona_id && db.prepare('SELECT id FROM personas WHERE id = ?').get(req.body.persona_id) ? req.body.persona_id : null;
+  db.prepare('INSERT INTO chats(id, character_id, title, created_at, updated_at, persona_id) VALUES(?,?,?,?,?,?)').run(id, c.id, `제 ${count + 1} 장`, now(), now(), personaId);
+  const s = settingsFor(id);
   const greetings = [c.card.first_mes, ...(c.card.alternate_greetings || [])].map((g) => fillMacros(g, { char: c.name, user: s.user_name })).filter((g) => g.trim());
   if (greetings.length) {
     db.prepare('INSERT INTO messages(id, chat_id, seq, role, swipes, swipe_idx, created_at) VALUES(?,?,?,?,?,?,?)').run(newId(), id, 0, 'assistant', JSON.stringify(greetings), 0, now());
@@ -199,6 +294,7 @@ app.get('/api/chats/:id', (req, res) => {
 });
 
 app.patch('/api/chats/:id', (req, res) => {
+  if ('persona_id' in (req.body || {})) db.prepare('UPDATE chats SET persona_id = ? WHERE id = ?').run(req.body.persona_id || null, req.params.id);
   if ('model' in (req.body || {})) db.prepare('UPDATE chats SET model = ? WHERE id = ?').run(String(req.body.model || '').trim().slice(0, 120) || null, req.params.id);
   if (typeof req.body?.title === 'string') db.prepare('UPDATE chats SET title = ? WHERE id = ?').run(req.body.title.slice(0, 100), req.params.id);
   res.json({ ok: true });
@@ -429,7 +525,7 @@ function petResponse(chatId) {
 function petNames(chatId) {
   const chat = db.prepare('SELECT character_id FROM chats WHERE id = ?').get(chatId);
   const c = chat && getChar(chat.character_id);
-  return { char: c?.name || '캐릭터', user: getSettings().user_name || '나' };
+  return { char: c?.name || '캐릭터', user: settingsFor(chatId).user_name || '나' };
 }
 const petChat = (req, res, next) => (db.prepare('SELECT 1 FROM chats WHERE id = ?').get(req.params.id) ? next() : res.status(404).json({ error: '채팅이 없어요.' }));
 
@@ -469,10 +565,11 @@ function sse(res) {
   return (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
-async function generate(req, res, { chatId, targetId, history }) {
+// 한 번의 요청에 보낼 메시지를 조립한다 (실제 생성과 미리보기가 같이 쓴다)
+function assemble(chatId, history) {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
   const c = getChar(chat.character_id);
-  const s = getSettings();
+  const s = settingsFor(chatId);
   const model = chat.model || s.model;
   const lore = selectLore({ characterId: c.id, history, settings: s });
   const { messages, dropped } = buildMessages({
@@ -485,6 +582,20 @@ async function generate(req, res, { chatId, targetId, history }) {
     // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
     finalText: (() => { const u = [...history].reverse().find((h) => h.role === 'user'); return (u && directiveFor(u.content, c.card)) || ''; })()
   });
+  return { chat, c, s, model, lore, messages, dropped };
+}
+
+app.get('/api/chats/:id/prompt', (req, res) => {
+  const chat = db.prepare('SELECT id FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  let history = listMessages(chat.id).map((m) => ({ role: m.role, content: m.content }));
+  if (!history.length || history[history.length - 1].role !== 'user') history = [...history, { role: 'user', content: '(다음에 보낼 메시지 자리)' }];
+  const { model, messages, dropped, s } = assemble(chat.id, history);
+  res.json({ model, dropped, messages, sampler: { temperature: Number(s.temperature), max_tokens: Number(s.max_tokens), ...samplerBody(s) }, system_chars: messages[0]?.content.length || 0 });
+});
+
+async function generate(req, res, { chatId, targetId, history }) {
+  const { c, s, model, lore, messages, dropped } = assemble(chatId, history);
   const send = sse(res);
   const ctrl = new AbortController();
   res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
@@ -510,12 +621,13 @@ async function generate(req, res, { chatId, targetId, history }) {
         messages,
         temperature: Number(s.temperature),
         max_tokens: Number(s.max_tokens),
+        ...samplerBody(s),
         session_id: chatId // 같은 채팅은 같은 공급자로 보내 캐시를 살린다
       },
       onDelta: (d) => { text += d; send('delta', { t: d }); },
       receipt: { chatId, messageId: targetId, kind: 'chat', prefixHash: hashText(messages[0]?.content), dropped }
     });
-    text = out.text || text;
+    text = applyRegex(out.text || text, s.regex_scripts, 'output');
     save(out.usage);
     send('done', { id: targetId, content: text, usage: out.usage, cache_ratio: cacheRatio(out.usage), receipt: out.receipt });
     // 답변이 끝나면 밀린 기억을 뒤에서 만든다 (화면은 기다리지 않음)
@@ -531,7 +643,7 @@ async function generate(req, res, { chatId, targetId, history }) {
 app.post('/api/chats/:id/send', async (req, res) => {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
-  const userText = String(req.body?.text || '').trim();
+  const userText = applyRegex(String(req.body?.text || '').trim(), settingsFor(req.params.id).regex_scripts, 'input').trim();
   if (userText) {
     db.prepare('INSERT INTO messages(id, chat_id, seq, role, swipes, swipe_idx, created_at) VALUES(?,?,?,?,?,?,?)')
       .run(newId(), chat.id, nextSeq(chat.id), 'user', JSON.stringify([userText]), 0, now());
@@ -556,7 +668,7 @@ app.post('/api/chats/:id/regenerate', async (req, res) => {
 function communityCtx(chatId) {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
   const c = getChar(chat.character_id);
-  const s = getSettings();
+  const s = settingsFor(chatId);
   const history = listMessages(chatId).map((m) => ({ role: m.role, content: m.content }));
   const userName = s.user_name || '나';
   const lore = selectLore({ characterId: c.id, history, settings: s });

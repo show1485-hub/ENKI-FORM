@@ -79,6 +79,22 @@ CREATE TABLE IF NOT EXISTS settings (
 const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
 if (!cols('chats').includes('model')) db.exec('ALTER TABLE chats ADD COLUMN model TEXT'); // 이 대화만 쓰는 모델 (비우면 기본 모델)
 
+if (!cols('chats').includes('persona_id')) db.exec('ALTER TABLE chats ADD COLUMN persona_id TEXT'); // 이 대화에서 쓰는 페르소나
+db.exec(`
+CREATE TABLE IF NOT EXISTS personas (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS presets (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+`);
+
 export const now = () => Date.now();
 export const newId = () => crypto.randomUUID();
 
@@ -88,6 +104,36 @@ const DEFAULT_SETTINGS = {
   temperature: 1.0,
   krw_rate: 1400,            // 영수증에 원화로 어림해 보여 줄 때 쓰는 환율
   max_tokens: 1200,
+  // 생성 (샘플러). 기본값이면 요청에 넣지 않는다 (지원 안 하는 모델에서 오류가 나지 않게)
+  top_p: 1,
+  top_k: 0,
+  min_p: 0,
+  top_a: 0,
+  frequency_penalty: 0,
+  presence_penalty: 0,
+  repetition_penalty: 1,
+  seed: '',
+  stop: [],                  // 정지 문자열
+  reasoning_effort: '',      // '' | 'minimal' | 'low' | 'medium' | 'high' (추론 모델)
+  reasoning_exclude: true,   // 추론 과정을 답변에서 빼기
+  // 오픈라우터 공급자 지정
+  provider_order: [],        // 예: ['google-vertex', 'google-ai-studio']
+  provider_fallbacks: true,
+  provider_sort: '',         // '' | 'price' | 'throughput' | 'latency'
+  provider_data_collection: '', // '' | 'deny'
+  // 프롬프트 관리자: 앞쪽 시스템 블록의 순서와 켜기/끄기, 내가 만든 블록
+  prompt_blocks: [
+    { id: 'system', on: true }, { id: 'style', on: true }, { id: 'char', on: true }, { id: 'user_role', on: true },
+    { id: 'lore', on: true }, { id: 'persona', on: true }, { id: 'examples', on: true }
+  ],
+  // 문체 (on 일 때만 지시문이 들어간다)
+  style: { on: false, pov: '', tense: '', quote: '', action: '', length: '', balance: '', tones: [], avoid: '', sample: '', extra: '' },
+  nsfw_prompt: '',           // 성인 콘텐츠 지침 칸 (앞쪽 고정)
+  jailbreak_prompt: '',      // 마지막 지침 칸 (매 턴 마지막 메시지 끝)
+  jailbreak_on: true,
+  custom_blocks: [],         // [{ id, name, content, on, where: 'front' | 'tail' }]
+  default_persona: '',
+  regex_scripts: [],         // [{ id, name, find, flags, replace, on, targets: ['input'|'output'|'display'] }]
   context_chars: 60000,      // 기록에 쓸 최대 글자 수 (대략 토큰 x 2~3)
   trim_chunk: 20,            // 기록을 자를 때 이 개수만큼 한 번에 잘라서 앞부분을 오래 고정한다
   user_name: '나',
@@ -126,4 +172,40 @@ export function saveSettings(patch) {
   });
   tx(patch);
   return getSettings();
+}
+
+
+// ---------- 페르소나 ----------
+export const listPersonas = () => db.prepare('SELECT * FROM personas ORDER BY created_at').all();
+// 처음 켜질 때 기존 내 이름·페르소나로 기본 페르소나를 하나 만든다
+export function ensurePersona() {
+  if (listPersonas().length) return;
+  const s = getSettings();
+  const id = newId();
+  db.prepare('INSERT INTO personas(id, name, description, created_at) VALUES(?,?,?,?)').run(id, s.user_name || '나', s.user_persona || '', now());
+  saveSettings({ default_persona: id });
+}
+// 기본 페르소나가 바뀌면 설정의 user_name / user_persona 도 맞춰 둔다 (기억 요약 등 옛 코드가 읽는 값)
+export function syncDefaultPersona() {
+  const s = getSettings();
+  const p = db.prepare('SELECT * FROM personas WHERE id = ?').get(s.default_persona) || listPersonas()[0];
+  if (p) saveSettings({ default_persona: p.id, user_name: p.name, user_persona: p.description });
+}
+// 대화마다 쓸 설정: 그 대화의 페르소나가 있으면 내 이름·페르소나를 바꿔 끼운다
+export function settingsFor(chatId) {
+  const s = getSettings();
+  const chat = chatId ? db.prepare('SELECT persona_id FROM chats WHERE id = ?').get(chatId) : null;
+  const p = chat?.persona_id && db.prepare('SELECT * FROM personas WHERE id = ?').get(chat.persona_id);
+  return p ? { ...s, user_name: p.name, user_persona: p.description, persona_id: p.id } : { ...s, persona_id: s.default_persona };
+}
+
+// ---------- 생성 프리셋 ----------
+export const PRESET_KEYS = ['nsfw_prompt', 'jailbreak_prompt', 'jailbreak_on', 'style', 'temperature', 'max_tokens', 'top_p', 'top_k', 'min_p', 'top_a', 'frequency_penalty', 'presence_penalty', 'repetition_penalty',
+  'seed', 'stop', 'reasoning_effort', 'reasoning_exclude', 'system_prompt', 'prompt_blocks', 'custom_blocks'];
+export const listPresets = () => db.prepare('SELECT * FROM presets ORDER BY created_at').all().map((p) => ({ ...p, data: JSON.parse(p.data) }));
+export function savePreset(name, data) {
+  const id = newId();
+  const clean = Object.fromEntries(Object.entries(data || {}).filter(([k]) => PRESET_KEYS.includes(k)));
+  db.prepare('INSERT INTO presets(id, name, data, created_at) VALUES(?,?,?,?)').run(id, String(name || '프리셋').slice(0, 60), JSON.stringify(clean), now());
+  return id;
 }
