@@ -6,6 +6,7 @@ const BASE = (process.env.OPENROUTER_BASE || 'https://openrouter.ai/api/v1').rep
 // 호출이 끝날 때마다 영수증을 남기는 고리 (index.js가 채운다)
 let onReceipt = null;
 export function setReceiptHook(fn) { onReceipt = fn; }
+export function noteReceipt(meta, model, usage, t0) { return receiptOf(meta, model, usage, t0); }
 function receiptOf(receipt, model, usage, t0) {
   if (!onReceipt || !receipt) return null;
   try { return onReceipt({ meta: receipt, model, usage, ms: Date.now() - t0 }); } catch (e) { console.warn('영수증 기록 실패:', e.message); return null; }

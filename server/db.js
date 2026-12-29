@@ -134,6 +134,14 @@ const DEFAULT_SETTINGS = {
   custom_blocks: [],         // [{ id, name, content, on, where: 'front' | 'tail' }]
   default_persona: '',
   regex_scripts: [],         // [{ id, name, find, flags, replace, on, targets: ['input'|'output'|'display'] }]
+  // 임베딩
+  embed_on: false,
+  embed_model: 'openai/text-embedding-3-small',
+  embed_lore: true,          // 키워드가 안 걸린 로어 항목도 뜻으로 찾기
+  embed_memory: true,        // 기억 넣기 방식이 '관련 있는 것만'일 때 기억 고르기
+  embed_top_k: 4,
+  embed_threshold: 0.35,
+  embed_query_depth: 3,      // 최근 몇 개 메시지로 찾을지
   context_chars: 60000,      // 기록에 쓸 최대 글자 수 (대략 토큰 x 2~3)
   trim_chunk: 20,            // 기록을 자를 때 이 개수만큼 한 번에 잘라서 앞부분을 오래 고정한다
   user_name: '나',

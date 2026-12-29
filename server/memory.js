@@ -167,13 +167,14 @@ export async function redoMemory(id, apiKey) {
 }
 
 // 프롬프트 뒤쪽에 넣을 기억 글. droppedTurns: 기록에서 잘려 나간 턴 수
-export function memoryTail({ chatId, characterId, droppedTurns, settings }) {
+export function memoryTail({ chatId, characterId, droppedTurns, settings, pickIds = null }) {
   const out = [];
   if (settings.mem_enabled) {
     const all = listMemories(chatId);
     const longs = all.filter((m) => m.kind === 'long');
     const shorts = all.filter((m) => m.kind === 'short' && !m.merged_into);
-    const want = (m) => settings.mem_inject === 'always' || m.start_turn <= droppedTurns;
+    // semantic: 임베딩으로 고른 기억만 (못 골랐으면 잘린 부분 기준으로 되돌아감)
+    const want = (m) => (settings.mem_inject === 'semantic' && pickIds ? pickIds.has(m.id) : settings.mem_inject === 'always' || m.start_turn <= droppedTurns);
     const L = longs.filter(want);
     const S = shorts.filter(want);
     if (L.length) out.push(`[장기 기억]\n${L.map((m) => `#${m.no} (${m.start_turn}~${m.end_turn}턴) ${m.text}`).join('\n')}`);

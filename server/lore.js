@@ -202,6 +202,6 @@ export function selectLore({ characterId, history, settings }) {
   return {
     front: frontList.map((e) => e.content.trim()).join('\n\n'),
     tail: tailList.length ? [`[로어북]\n${tailList.map((e) => e.content.trim()).join('\n\n')}`] : [],
-    used: [...frontList, ...tailList].map((e) => ({ book: e.book, title: e.title || e.keys[0] || '(제목 없음)', front: e.position === 'front' }))
+    used: [...frontList, ...tailList].map((e) => ({ id: e.id, book: e.book, title: e.title || e.keys[0] || '(제목 없음)', front: e.position === 'front' }))
   };
 }

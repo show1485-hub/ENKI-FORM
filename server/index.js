@@ -6,13 +6,14 @@ import { parseCardFile, normalizeCard, writeCardPng, toCardV2, isPng } from './c
 import { buildMessages, fillMacros, applyRegex, samplerBody } from './prompt.js';
 import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
 import { STYLES as COMMUNITY_STYLES, getMeta as communityMeta, saveMeta as saveCommunityMeta, listPosts, getPost, refreshFeed, moreComments, addMyPost, toggleLike } from './community.js';
+import { semanticPick, vectorsFor, embedStats } from './embed.js';
 import { recordReceipt, receiptForMessage, listReceipts, hashText } from './receipts.js';
 import { authEnabled, loginRoute, logoutRoute, requireAuth } from './auth.js';
 import { loadPet, savePet, createPet, doCare, addDiary, applyEvent, petTail, ageDays, stage } from './pet.js';
 import { directiveFor, cleanComponents, componentsOf, EXT } from './commands.js';
 import { selectLore, importBook, exportBook, createBook, insertEntry, updateEntry, entryRow, booksFor } from './lore.js';
 import { generateComponent } from './jsxgen.js';
-import { catchUp, memoryTail, memoryOverview, pruneMemories, redoMemory, turnsInPrefix } from './memory.js';
+import { catchUp, memoryTail, memoryOverview, pruneMemories, redoMemory, turnsInPrefix, listMemories } from './memory.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -566,7 +567,7 @@ function sse(res) {
 }
 
 // 한 번의 요청에 보낼 메시지를 조립한다 (실제 생성과 미리보기가 같이 쓴다)
-function assemble(chatId, history) {
+function assemble(chatId, history, sem = null) {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
   const c = getChar(chat.character_id);
   const s = settingsFor(chatId);
@@ -576,7 +577,8 @@ function assemble(chatId, history) {
     settings: s, card: c.card, history, loreFront: lore.front,
     tail: (dropped) => [
       ...lore.tail,
-      ...memoryTail({ chatId, characterId: c.id, droppedTurns: turnsInPrefix(history, dropped), settings: s }),
+      ...(sem?.loreText ? [sem.loreText] : []),
+      ...memoryTail({ chatId, characterId: c.id, droppedTurns: turnsInPrefix(history, dropped), settings: s, pickIds: sem?.memIds || null }),
       ...petTail(chatId, { char: c.name, user: s.user_name || '나' })
     ],
     // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
@@ -594,8 +596,19 @@ app.get('/api/chats/:id/prompt', (req, res) => {
   res.json({ model, dropped, messages, sampler: { temperature: Number(s.temperature), max_tokens: Number(s.max_tokens), ...samplerBody(s) }, system_chars: messages[0]?.content.length || 0 });
 });
 
+// 임베딩이 켜져 있으면 뜻으로 찾은 로어·기억을 미리 고른다 (실패해도 대화는 계속)
+async function semanticFor(chatId, history) {
+  const s = settingsFor(chatId);
+  if (!s.embed_on) return null;
+  const chat = db.prepare('SELECT character_id FROM chats WHERE id = ?').get(chatId);
+  const used = new Set(selectLore({ characterId: chat.character_id, history, settings: s }).used.map((u) => u.id));
+  try { return await semanticPick({ apiKey: API_KEY, s, chatId, characterId: chat.character_id, history, usedLoreIds: used, booksFor, listMemories }); }
+  catch (e) { console.warn('임베딩 실패:', e.message); return { loreText: '', memIds: null, found: [], error: e.message }; }
+}
+
 async function generate(req, res, { chatId, targetId, history }) {
-  const { c, s, model, lore, messages, dropped } = assemble(chatId, history);
+  const sem = await semanticFor(chatId, history);
+  const { c, s, model, lore, messages, dropped } = assemble(chatId, history, sem);
   const send = sse(res);
   const ctrl = new AbortController();
   res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
@@ -610,7 +623,7 @@ async function generate(req, res, { chatId, targetId, history }) {
     touchChat(chatId);
   };
   save(null);
-  send('start', { id: targetId, swipe_idx: idx, swipe_count: swipes.length, dropped, lore: lore.used });
+  send('start', { id: targetId, swipe_idx: idx, swipe_count: swipes.length, dropped, lore: lore.used, semantic: sem?.found || [] });
 
   try {
     const out = await streamChat({
@@ -720,6 +733,19 @@ app.post('/api/community/posts/:pid/like', (req, res) => res.json(toggleLike(req
 app.post('/api/community/posts/:pid/view', (req, res) => { db.prepare('UPDATE community_posts SET views = views + 1 WHERE id = ?').run(req.params.pid); res.json({ ok: true }); });
 app.delete('/api/community/posts/:pid', (req, res) => { db.prepare('DELETE FROM community_posts WHERE id = ?').run(req.params.pid); res.json({ ok: true }); });
 app.delete('/api/chats/:id/community', (req, res) => { db.prepare('DELETE FROM community_posts WHERE chat_id = ?').run(req.params.id); res.json({ ok: true }); });
+
+// ---------- 임베딩 ----------
+app.get('/api/embed/stats', (req, res) => res.json(embedStats()));
+// 로어북 항목을 미리 전부 임베딩해 둔다 (첫 답변이 느려지지 않게)
+app.post('/api/embed/rebuild', async (req, res) => {
+  const s = getSettings();
+  if (!API_KEY) return res.status(400).json({ error: 'OPENROUTER_API_KEY가 없어요.' });
+  const items = db.prepare("SELECT id, title, content FROM lore_entries WHERE enabled = 1 AND constant = 0 AND content != ''").all().map((e) => ({ id: e.id, text: `${e.title || ''}\n${e.content}`.trim() }));
+  try {
+    await vectorsFor({ apiKey: API_KEY, model: s.embed_model || 'openai/text-embedding-3-small', kind: 'lore', items });
+    res.json({ ok: true, count: items.length, stats: embedStats() });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 
 // ---------- 영수증 ----------
 setReceiptHook(recordReceipt);

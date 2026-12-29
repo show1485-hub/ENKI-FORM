@@ -688,6 +688,16 @@ async function viewSettings() {
       ${sel('provider_sort', '정렬 기준', '공급자 목록이 비어 있을 때 고르는 방법', [['', '오픈라우터에 맡기기'], ['price', '싼 곳'], ['throughput', '빠른 곳 (처리량)'], ['latency', '첫 글자가 빨리 오는 곳']])}
       ${sel('provider_data_collection', '데이터 학습', '', [['', '상관없음'], ['deny', '내 대화로 학습하는 공급자는 빼기']])}
     </section>
+    <section class="set-card"><h2>임베딩 <small>뜻으로 찾기</small></h2><p class="hint">켜면 키워드가 안 걸려도 <b>뜻이 비슷한 로어북 항목</b>을 찾아 넣어요. 기억 넣기 방식을 「관련 있는 것만」으로 하면 기억도 뜻으로 골라요. 찾은 내용은 마지막 메시지 쪽에 붙어서 캐시를 깨지 않아요. 임베딩 비용도 영수증에 남아요.</p>
+      ${sw('embed_on', '임베딩 쓰기', '')}
+      <label class="mk-field"><span class="lbl">임베딩 모델</span><small>오픈라우터 임베딩 모델 (한국어는 다국어 모델이 좋아요)</small><input class="field" data-text="embed_model" value="${esc(s.embed_model || '')}" placeholder="openai/text-embedding-3-small"></label>
+      ${sw('embed_lore', '로어북 항목 찾기', '키워드로 안 걸린 항목 중 비슷한 것을 더해요')}
+      ${sw('embed_memory', '기억 고르기', '「기억」 화면에서 넣기 방식을 「관련 있는 것만」으로 했을 때')}
+      ${slider('embed_top_k', '최대 개수', '한 번에 찾아 넣을 최대 항목 수', 1, 20, 1, 4)}
+      ${slider('embed_threshold', '비슷함 기준', '이 값보다 비슷한 것만 (높을수록 깐깐)', 0, 1, 0.01, 0.35)}
+      ${slider('embed_query_depth', '찾을 때 볼 메시지', '최근 몇 개 메시지의 뜻으로 찾을지', 1, 10, 1, 3)}
+      <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn" type="button" data-embed-build>로어북 미리 임베딩하기</button><span class="muted" id="embedStat" style="font-size:12px"></span></div>
+    </section>
     <section class="set-card"><h2>영수증</h2>
       <label class="mk-field"><span class="lbl">원화 환율</span><small>영수증에 ₩로 어림해 보여 줄 때 써요</small><input class="field" type="number" min="100" step="10" data-numfield="krw_rate" value="${esc(s.krw_rate)}" style="max-width:160px"></label>
       <a class="btn" href="#/receipts" style="align-self:flex-start;display:inline-flex;align-items:center;gap:6px;text-decoration:none">${ICON.receipt}영수증 보기</a></section>
@@ -980,6 +990,12 @@ async function viewSettings() {
     if (d.ron) { set('regex_scripts', s.regex_scripts.map((r) => (r.id === d.ron ? { ...r, on: r.on === false } : r))); b.setAttribute('aria-pressed', String(s.regex_scripts.find((r) => r.id === d.ron).on !== false)); return; }
     if (d.rdel) { if (!confirm('이 스크립트를 지울까요?')) return; set('regex_scripts', s.regex_scripts.filter((r) => r.id !== d.rdel)); draw(); return; }
     if (d.rt) { const [id, k] = d.rt.split(':'); set('regex_scripts', s.regex_scripts.map((r) => (r.id === id ? { ...r, targets: (r.targets || []).includes(k) ? r.targets.filter((x) => x !== k) : [...(r.targets || []), k] } : r))); draw(); return; }
+    if ('embedBuild' in d) {
+      if (dirty.size) await save();
+      const st = document.getElementById('embedStat'); st.textContent = '만드는 중…';
+      try { const r = await api('/api/embed/rebuild', { method: 'POST' }); st.textContent = `로어 항목 ${r.count}개 준비됨`; } catch (err) { st.textContent = err.message; }
+      return;
+    }
     if (b.id === 'logout') { await api('/api/logout', { method: 'POST' }); showLogin(); }
   };
   const warn = (e) => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } };
@@ -1477,7 +1493,7 @@ async function viewMemory(chatId) {
       <div class="mem-progress">
         <div><div class="lbl"><b>다음 단기 기억 #${ns.no}</b><span class="muted">${ns.left}턴 남음</span></div><div class="bar"><i style="width:${pct(ns.done, ns.done + ns.left)}%"></i></div></div>
         <div><div class="lbl"><b>다음 장기 기억 #${nl.no}</b><span class="muted">${nl.turns_left}턴 남음</span></div><div class="bar dark"><i style="width:${pct(nl.shorts_done, nl.shorts_needed)}%"></i></div></div>
-        <div class="muted" style="font-size:12px;line-height:1.5">${d.running ? '<span class="badge">정리하는 중…</span> ' : ''}${d.settings.mem_inject === 'always' ? '기억은 항상 대화에 넣어요.' : '기록에서 잘려 나간 부분의 기억만 대화에 넣어요.'} 기억은 마지막 내 메시지 쪽에 붙어서 앞쪽 캐시를 깨지 않아요.</div>
+        <div class="muted" style="font-size:12px;line-height:1.5">${d.running ? '<span class="badge">정리하는 중…</span> ' : ''}${d.settings.mem_inject === 'always' ? '기억은 항상 대화에 넣어요.' : d.settings.mem_inject === 'semantic' ? '지금 장면과 뜻이 가까운 기억만 골라 넣어요 (설정에서 임베딩을 켜야 해요).' : '기록에서 잘려 나간 부분의 기억만 대화에 넣어요.'} 기억은 마지막 내 메시지 쪽에 붙어서 앞쪽 캐시를 깨지 않아요.</div>
       </div>
       ${d.settings.mem_enabled ? '' : '<div class="note">기억 자동 정리가 꺼져 있어요. 「정리 지침」에서 켤 수 있어요.</div>'}
       <div class="mem-cols">
@@ -1505,8 +1521,9 @@ async function viewMemory(chatId) {
           ${stepper('장기 기억 주기', `단기 기억 ${guide.mem_long_every}개 = ${longEveryTurns}턴마다 1개`, 'mem_long_every', 1, 2, 6, '개')}
           ${stepper('장기 기억 길이', `한 개에 ${guide.mem_long_len}자 안팎`, 'mem_long_len', 50, 100, 1000, '자')}
           <div class="row"><div class="lab">대화에 넣는 기억<small>잘린 부분만: 이미 기록에 있는 내용은 빼서 토큰을 아껴요</small></div>
-            <button class="opt" data-gopt="mem_inject" data-v="dropped" aria-pressed="${guide.mem_inject !== 'always'}">잘린 부분만</button>
-            <button class="opt" data-gopt="mem_inject" data-v="always" aria-pressed="${guide.mem_inject === 'always'}">항상</button></div>
+            <button class="opt" data-gopt="mem_inject" data-v="dropped" aria-pressed="${guide.mem_inject !== 'always' && guide.mem_inject !== 'semantic'}">잘린 부분만</button>
+            <button class="opt" data-gopt="mem_inject" data-v="always" aria-pressed="${guide.mem_inject === 'always'}">항상</button>
+            <button class="opt" data-gopt="mem_inject" data-v="semantic" aria-pressed="${guide.mem_inject === 'semantic'}">관련 있는 것만 (임베딩)</button></div>
           <label style="display:flex;flex-direction:column;gap:6px;font-size:14px">요약 모델 <small class="muted">비우면 대화 모델을 그대로 써요. 싼 모델을 넣어도 돼요.</small><input class="field" id="memModel" value="${esc(guide.mem_model || '')}" placeholder="예: google/gemini-2.5-flash-lite"></label>
         </section>
         <section>
