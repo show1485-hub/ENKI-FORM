@@ -2240,7 +2240,7 @@ async function viewChat(chatId, focusId = null) {
     });
     document.body.appendChild(bg);
   }
-  let statusMap = Object.fromEntries((data.status || []).map((x) => [x.message_id, x])); let statusBusy = false;
+  let statusMap = Object.fromEntries((data.status || []).map((x) => [x.message_id, x])); let statusBusy = false; let statusErr = null;
   // 상태창 카드 (답변 아래, 기록에는 안 남는다)
   function statusCard(st, open) {
     const row = (k, v) => (v ? `<div class="st-row"><span>${k}</span><b>${esc(v)}</b></div>` : '');
@@ -2263,6 +2263,7 @@ async function viewChat(chatId, focusId = null) {
     for (let i = 0; i < 40 && document.body.contains($story); i++) {
       await sleep(i ? 2500 : 1500);
       const r = await api(`/api/chats/${chatId}/status`).catch(() => null); if (!r) continue;
+      statusErr = r.error && r.error.message_id === last.id ? r.error.error : null;
       const mine = r.list.find((x) => x.message_id === last.id);
       if (mine && (!statusMap[last.id] || mine.created_at !== statusMap[last.id].created_at) || !r.busy) { statusMap = Object.fromEntries(r.list.map((x) => [x.message_id, x])); break; }
     }
@@ -2466,7 +2467,8 @@ async function viewChat(chatId, focusId = null) {
       const brMark = bp ? `<button class="br-mark" data-act="brlist" data-id="${m.id}">${ICON.branch} 여기서 갈라진 이야기 ${bp.length}개</button>` : '';
       const pics = scenes.filter((x) => x.message_id === m.id);
       const scn = pics.length ? `<div class="scn-row">${pics.map((x) => `<button class="scn" data-act="scnview" data-sid="${esc(x.id)}" aria-label="${esc(x.caption || '장면 그림')} 크게 보기"><img src="/api/scenes/${esc(x.id)}/image" loading="lazy" alt=""></button>`).join('')}</div>` : '';
-      const stc = m.role !== 'assistant' ? '' : statusMap[m.id] ? statusCard(statusMap[m.id], isLast) : isLast && statusBusy ? '<div class="st-card st-wait">📋 상태창 적는 중…</div>' : '';
+      const stc = m.role !== 'assistant' ? '' : statusMap[m.id] ? statusCard(statusMap[m.id], isLast) : isLast && statusBusy ? '<div class="st-card st-wait">📋 상태창 적는 중…</div>'
+        : isLast && chat.status_on && m.content.trim() ? `<div class="st-card st-miss"><span>📋 ${statusErr ? `상태창을 못 적었어요 — ${esc(statusErr)}` : '이 답변엔 아직 상태창이 없어요'}</span><button type="button" class="txt-btn" data-act="stredo" data-id="${m.id}">${statusErr ? '다시 적기' : '지금 적기'}</button></div>` : '';
       return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}" id="m-${m.id}">${tag}${think}<div class="turn-body"></div>${scn}${stc}${foot}${brMark}${tools}</div>`;
     }).join('');
     if (cap) setTimeout(drawCapBar, 0);
@@ -2531,6 +2533,7 @@ async function viewChat(chatId, focusId = null) {
   };
   document.addEventListener('visibilitychange', onVisible);
   api(`/api/chats/${chatId}/live`).then((lv) => { if (lv.busy && !busy) follow(); }).catch(() => {});
+  if (chat.status_on) api(`/api/chats/${chatId}/status`).then((r) => { const last = [...messages].reverse().find((m) => m.role === 'assistant'); statusErr = r.error && r.error.message_id === last?.id ? r.error.error : null; if (r.busy) pollStatus(); else if (statusErr) drawMessages(); }).catch(() => {});
 
   async function run(path, body) {
     const ctrl = new AbortController();
@@ -2643,7 +2646,7 @@ async function viewChat(chatId, focusId = null) {
       case 'capture': startCapture(id); break;
       case 'stredo': {
         b.textContent = '적는 중…'; b.disabled = true;
-        try { statusMap[id] = await api(`/api/chats/${chatId}/status/refresh`, { method: 'POST', body: { message_id: id } }); drawMessages(); } catch (err) { toast(err.message); b.textContent = '다시 적기'; b.disabled = false; }
+        try { statusMap[id] = await api(`/api/chats/${chatId}/status/refresh`, { method: 'POST', body: { message_id: id } }); statusErr = null; drawMessages(); } catch (err) { statusErr = err.message; drawMessages(); toast(err.message); }
         break;
       }
       case 'scene': openSceneMaker(chatId, { messageId: id, people: scenePeople(), onDone: async (sc) => { await reloadScenes(); openSceneView(chatId, sc.id, { onChange: reloadScenes }); } }); break;

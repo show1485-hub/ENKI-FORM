@@ -840,6 +840,7 @@ async function generate(req, res, { chatId, targetId, history, speakerId = null,
 
 // ---------- 상태창 ----------
 const STATUS_BUSY = new Set();
+const STATUS_ERR = new Map(); // chatId → { message_id, error }
 function lastAssistantId(chatId) { return [...listMessages(chatId)].reverse().find((m) => m.role === 'assistant' && m.content.trim())?.id || null; }
 async function runStatus(chatId, messageId) {
   const msgs = listMessages(chatId);
@@ -858,21 +859,22 @@ function kickStatus(chatId, messageId = null) {
   if (!chat?.status_on || STATUS_BUSY.has(chatId)) return false;
   const mid = messageId || lastAssistantId(chatId); if (!mid) return false;
   STATUS_BUSY.add(chatId);
-  runStatus(chatId, mid).catch((e) => console.warn(`상태창 실패 ${chatId}: ${e.message}`)).finally(() => STATUS_BUSY.delete(chatId));
+  STATUS_ERR.delete(chatId);
+  runStatus(chatId, mid).catch((e) => { STATUS_ERR.set(chatId, { message_id: mid, error: e.message }); console.warn(`상태창 실패 ${chatId}: ${e.message}`); }).finally(() => STATUS_BUSY.delete(chatId));
   return true;
 }
 app.get('/api/chats/:id/status', (req, res) => {
   const chat = db.prepare('SELECT status_on FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
-  res.json({ on: !!chat.status_on, busy: STATUS_BUSY.has(req.params.id), list: listStatus(req.params.id) });
+  res.json({ on: !!chat.status_on, busy: STATUS_BUSY.has(req.params.id), error: STATUS_ERR.get(req.params.id) || null, list: listStatus(req.params.id) });
 });
 app.post('/api/chats/:id/status/refresh', async (req, res) => {
   const chatId = req.params.id;
   if (STATUS_BUSY.has(chatId)) return res.status(409).json({ error: '상태창을 만드는 중이에요.' });
   const mid = req.body?.message_id || lastAssistantId(chatId);
   if (!mid) return res.status(400).json({ error: '아직 캐릭터의 답이 없어요.' });
-  STATUS_BUSY.add(chatId);
-  try { res.json(await runStatus(chatId, mid)); } catch (e) { res.status(400).json({ error: e.message }); } finally { STATUS_BUSY.delete(chatId); }
+  STATUS_BUSY.add(chatId); STATUS_ERR.delete(chatId);
+  try { res.json(await runStatus(chatId, mid)); } catch (e) { STATUS_ERR.set(chatId, { message_id: mid, error: e.message }); res.status(400).json({ error: e.message }); } finally { STATUS_BUSY.delete(chatId); }
 });
 // 번역·병기
 app.post('/api/messages/:id/translate', async (req, res) => {

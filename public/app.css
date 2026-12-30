@@ -1210,3 +1210,5 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .pl-who span { background: var(--field); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--muted); }
 .pl-who b { color: var(--ink); }
 .pl-who em { color: #b4785a; font-style: normal; }
+
+.st-miss { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 9px 14px; color: #a8907a; font-size: 13px; }
