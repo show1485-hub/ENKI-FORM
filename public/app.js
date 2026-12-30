@@ -325,8 +325,8 @@ async function openBranches(chatId) {
   const tree = await api(`/api/chats/${chatId}/branches`);
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   bg.innerHTML = `<div class="model-sheet gm-sheet" role="dialog" aria-modal="true" aria-label="갈림길"><div class="vhead"><b>갈림길</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
-    <div class="gm-sheet-body">${tree.length > 1 ? `<ul class="br-tree">${tree.map((b) => `<li style="--d:${b.depth}"><a href="#/chat/${esc(b.id)}" class="${b.id === chatId ? 'on' : ''}">
-      <b>${b.depth ? '↳ ' : ''}${esc(b.title)}</b>${b.id === chatId ? '<em>지금 여기</em>' : ''}
+    <div class="gm-sheet-body">${tree.length > 1 ? `<ul class="br-tree">${tree.map((b) => `<li><a href="#/chat/${esc(b.id)}" class="${b.id === chatId ? 'on' : ''}">
+      <b>${esc(b.title)}${b.depth ? ' <span class="br-tag">분기</span>' : ''}</b>${b.id === chatId ? '<em>지금 여기</em>' : ''}
       <small>${b.at ? `${b.at.seq + 1}번째 메시지에서 갈라짐 · 「${esc(b.at.text)}…」` : '처음 이야기'} · 메시지 ${b.messages}개</small></a></li>`).join('')}</ul>`
       : '<p class="muted" style="margin:0;font-size:14px">아직 갈림길이 없어요.</p>'}
       <p class="muted" style="font-size:12px;margin:0">메시지를 눌러 나오는 ${ICON.branch.replace('width="20" height="20"', 'width="14" height="14" style="vertical-align:-2px"')} 버튼으로, 그 턴에서 이야기를 나눠 새 대화방을 만들 수 있어요. 원래 대화는 그대로 남아요.</p></div></div>`;
