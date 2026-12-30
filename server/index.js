@@ -47,6 +47,7 @@ const getChar = (id) => {
 import { searchMessages, exportChat } from './export.js';
 import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
 import { getConfig as proConfig, saveConfig as proSave, dueChats, markTry, agoText, localNow } from './proactive.js';
+import { NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, scenePrompt, naiGenerate, saveScene, listScenes, sceneImage, deleteScene } from './scene.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
 import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
@@ -382,7 +383,7 @@ app.get('/api/chats/:id', async (req, res) => {
   const rec = db.prepare("SELECT message_id, model, tier, prompt_tokens, cached_tokens, completion_tokens, reasoning_tokens, cost FROM receipts WHERE chat_id = ? AND kind IN ('chat', 'proactive') AND message_id IS NOT NULL ORDER BY created_at").all(chat.id);
   const st = getSettings(); const cat = await priceCatalog();
   const byMsg = new Map(rec.map((x) => [x.message_id, { ...x, final: priceReceipt(x, st, cat).final }]));
-  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, members: listMembers(chat.id), branch_points: branchPoints(chat.id), branched: !!chat.parent_id || Object.keys(branchPoints(chat.id)).length > 0, messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
+  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, members: listMembers(chat.id), scenes: listScenes(chat.id).map((x) => ({ id: x.id, message_id: x.message_id, caption: x.prompt.caption || '' })), branch_points: branchPoints(chat.id), branched: !!chat.parent_id || Object.keys(branchPoints(chat.id)).length > 0, messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
 });
 
 app.patch('/api/chats/:id', (req, res) => {
@@ -855,6 +856,45 @@ app.post('/api/chats/:id/regenerate', async (req, res) => {
   if (!last || last.role !== 'assistant' || msgs.length < 2) return res.status(400).json({ error: '다시 쓸 답변이 없어요.' });
   const history = historyFor(req.params.id, msgs.slice(0, -1));
   await generate(req, res, { chatId: req.params.id, targetId: last.id, history, speakerId: last.speaker_id || null });
+});
+
+// ---------- 장면 이미지 (NAI) ----------
+app.get('/api/nai', (req, res) => res.json({ token: naiTokenInfo(), models: NAI_MODELS }));
+app.put('/api/nai/token', (req, res) => res.json({ token: setNaiToken(req.body?.token) }));
+app.get('/api/characters/:id/art', (req, res) => res.json(getArt(req.params.id)));
+app.put('/api/characters/:id/art', (req, res) => res.json(setArt(req.params.id, req.body || {})));
+app.get('/api/chats/:id/scenes', (req, res) => res.json(listScenes(req.params.id)));
+app.get('/api/scenes/:sid/image', (req, res) => {
+  const img = sceneImage(req.params.sid);
+  if (!img) return res.status(404).end();
+  res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+  res.send(img);
+});
+app.delete('/api/scenes/:sid', (req, res) => { deleteScene(req.params.sid); res.json({ ok: true }); });
+app.post('/api/chats/:id/scenes', async (req, res) => {
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  try {
+    const s = settingsFor(chat.id);
+    const userName = s.user_name || '나';
+    const mem = listMembers(chat.id);
+    const people = (mem.length >= 2 ? mem : [{ id: chat.character_id, name: getChar(chat.character_id).name }]).map((m) => ({ id: m.id, name: m.name, ...getArt(m.id) }));
+    // 그릴 메시지까지의 최근 이야기 (그룹이면 이름표 붙여서)
+    const msgs = listMessages(chat.id);
+    const upto = req.body?.message_id ? msgs.findIndex((m) => m.id === req.body.message_id) : msgs.length - 1;
+    const hist = historyFor(chat.id, msgs.slice(0, upto < 0 ? msgs.length : upto + 1));
+    const one = mem.length < 2 ? people[0].name : null;
+    const recent = hist.slice(-8).map((h) => `${h.role === 'user' ? userName : one || ''}${h.role === 'user' || one ? ': ' : ''}${h.content.trim()}`).join('\n\n');
+    // 고친 프롬프트로 다시 그릴 때는 태그 만들기를 건너뛴다
+    const tp = req.body?.prompt?.scene != null ? req.body.prompt : await scenePrompt({ conn: resolveAux(s.scene_model, chat), chatId: chat.id, people, userName, userTags: s.nai_user_tags, recent, focus: String(req.body?.focus || '').slice(0, 500) });
+    const chars = (tp.chars || []).map((c) => {
+      const p = people.find((x) => x.name === c.name || (c.name && x.name.includes(c.name)));
+      const look = p ? p.tags : c.name === userName ? s.nai_user_tags : '';
+      return { name: c.name, x: c.x, y: c.y, tags: c.tags, prompt: [look, c.tags].filter(Boolean).join(', '), uc: p?.negative || '' };
+    });
+    const { png, used } = await naiGenerate({ s, base: tp.scene, chars });
+    res.json(saveScene({ chatId: chat.id, messageId: req.body?.message_id || msgs[msgs.length - 1]?.id, png, prompt: { ...used, scene: tp.scene, caption: tp.caption || '', tagChars: tp.chars } }));
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 // ---------- 갈림길 ----------

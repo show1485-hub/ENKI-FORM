@@ -32,6 +32,7 @@ const ICON = {
   download: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>',
   branch: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg>',
   bell: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
+  art: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5L20 17"/></svg>',
   tower: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="9" height="3" rx="1.2"/><rect x="10" y="10" width="10" height="3" rx="1.2"/><path d="M8.5 6v15M15 13v8M4 21h16"/><path d="M8.5 9h-.01M8.5 12h-.01M8.5 15h-.01"/></svg>',
   ham: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 8.5 5 4.5l4 2M17.5 8.5 19 4.5l-4 2"/><path d="M4 15c0-4.4 3.6-8 8-8s8 3.6 8 8c0 2.8-3.6 4.5-8 4.5S4 17.8 4 15z"/><circle cx="9.3" cy="13" r=".9" fill="currentColor" stroke="none"/><circle cx="14.7" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>',
   talk: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M17 9h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-3"/></svg>',
@@ -254,6 +255,95 @@ function openExport(chatId) {
     if (e.target.closest('a[download]')) setTimeout(() => bg.remove(), 300);
   });
   draw(); document.body.appendChild(bg);
+}
+
+// ---------- 장면 이미지 (NAI) ----------
+// 장면 그리기 창: 캐릭터 외모 태그 + 「이렇게 그려 줘」 → NAI
+async function openSceneMaker(chatId, { messageId, people, onDone }) {
+  const arts = await Promise.all(people.map((p) => api(`/api/characters/${p.id}/art`).catch(() => ({ tags: '', negative: '' }))));
+  const look = people.map((p, i) => ({ ...p, tags: arts[i].tags, negative: arts[i].negative, dirty: false }));
+  let focus = ''; let busy = false; let err = '';
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  const draw = () => {
+    bg.innerHTML = `<div class="model-sheet gm-sheet" role="dialog" aria-modal="true" aria-label="장면 그리기"><div class="vhead"><b>장면 그리기</b><button class="icon-btn close" aria-label="닫기" ${busy ? 'disabled' : ''}>${ICON.close}</button></div>
+    <div class="gm-sheet-body">
+      <label class="mk-field"><span class="lbl">이렇게 그려 줘 <small>(선택)</small></span><input class="field" id="scFocus" value="${esc(focus)}" placeholder="예: 둘이 눈 덮인 창밖을 보는 뒷모습, 따뜻한 조명"></label>
+      <div class="lbl" style="font-weight:800;font-size:14px">캐릭터 외모 태그 <small class="muted">영어 태그로 · 한 번 넣으면 계속 써요</small></div>
+      ${look.map((p, i) => `<div class="sc-look">${faceOf(p)}<div><b>${esc(p.name)}</b><textarea class="field" rows="2" data-look="${i}" placeholder="예: 1boy, dragon horns, long silver hair, red eyes, black coat">${esc(p.tags)}</textarea></div></div>`).join('')}
+      ${err ? `<div class="err" role="alert">${esc(err)}</div>` : ''}
+      <button class="btn primary" data-scgo ${busy ? 'disabled' : ''}>${busy ? '<span class="spin"></span> 그리는 중… (10~30초)' : `${ICON.art} 그리기`}</button>
+      <p class="muted" style="font-size:12px;margin:0">이 메시지까지의 장면을 보조 모델이 태그로 바꾸고, NAI가 그려요. 그림은 그 메시지 아래에 붙어요.</p>
+    </div></div>`;
+  };
+  bg.addEventListener('input', (e) => { if (e.target.id === 'scFocus') focus = e.target.value; if (e.target.dataset.look) { const p = look[Number(e.target.dataset.look)]; p.tags = e.target.value; p.dirty = true; } });
+  bg.addEventListener('click', async (e) => {
+    if (!busy && (e.target === bg || e.target.closest('.close'))) { bg.remove(); return; }
+    if (!e.target.closest('[data-scgo]') || busy) return;
+    busy = true; err = ''; draw();
+    try {
+      await Promise.all(look.filter((p) => p.dirty).map((p) => api(`/api/characters/${p.id}/art`, { method: 'PUT', body: { tags: p.tags, negative: p.negative } })));
+      look.forEach((p) => { p.dirty = false; });
+      const sc = await api(`/api/chats/${chatId}/scenes`, { method: 'POST', body: { message_id: messageId, focus } });
+      bg.remove(); onDone?.(sc);
+    } catch (e2) { err = e2.message; busy = false; draw(); }
+  });
+  draw(); document.body.appendChild(bg);
+}
+
+// 그림 크게 보기: 다시 그리기 · 태그 고쳐서 그리기 · 받기 · 지우기
+async function openSceneView(chatId, sceneId, { onChange } = {}) {
+  let list = await api(`/api/chats/${chatId}/scenes`);
+  let cur = list.find((x) => x.id === sceneId) || list[list.length - 1];
+  if (!cur) return;
+  let editing = false; let busy = false; let err = '';
+  const bg = document.createElement('div'); bg.className = 'sheet-bg sc-view';
+  const draw = () => {
+    const p = cur.prompt;
+    const i = list.findIndex((x) => x.id === cur.id);
+    bg.innerHTML = `<div class="sc-box" role="dialog" aria-modal="true" aria-label="장면 그림">
+      <div class="sc-top"><span>${i + 1} / ${list.length}</span><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+      <div class="sc-img">${i > 0 ? `<button class="sc-nav l" data-nav="-1" aria-label="이전 그림">${ICON.prev}</button>` : ''}<img src="/api/scenes/${esc(cur.id)}/image" alt="${esc(p.caption || '장면 그림')}">${i < list.length - 1 ? `<button class="sc-nav r" data-nav="1" aria-label="다음 그림">${ICON.next}</button>` : ''}</div>
+      ${p.caption ? `<p class="sc-cap">${esc(p.caption)}</p>` : ''}
+      ${editing ? `<div class="sc-edit"><label class="mk-field"><span class="lbl">장면 태그</span><textarea class="field mono" rows="3" id="scScene">${esc(p.scene || '')}</textarea></label>
+        ${(p.tagChars || []).map((c, k) => `<label class="mk-field"><span class="lbl">${esc(c.name)} 동작·표정</span><textarea class="field mono" rows="2" data-ctag="${k}">${esc(c.tags || '')}</textarea></label>`).join('')}</div>` : ''}
+      ${err ? `<div class="err" role="alert">${esc(err)}</div>` : ''}
+      <div class="sc-acts">
+        <button class="btn primary" data-redo ${busy ? 'disabled' : ''}>${busy ? '<span class="spin"></span> 그리는 중…' : editing ? '고친 태그로 그리기' : '같은 장면 다시 그리기'}</button>
+        <button class="btn" data-edit>${editing ? '고치기 닫기' : '태그 고치기'}</button>
+        <a class="btn" href="/api/scenes/${esc(cur.id)}/image" download="sumsum-scene-${esc(cur.id.slice(0, 8))}.png">${ICON.download} 받기</a>
+        <button class="btn" data-del>지우기</button></div>
+      <details class="sc-info"><summary>그린 설정</summary><div class="mono">${esc(p.model)} · ${p.width}×${p.height} · 스텝 ${p.steps} · CFG ${p.scale} · seed ${p.seed}<br><b>프롬프트</b> ${esc(p.prompt)}${(p.chars || []).map((c) => `<br><b>${esc(c.name)}</b> ${esc(c.prompt)}`).join('')}</div></details>
+    </div>`;
+  };
+  bg.addEventListener('click', async (e) => {
+    if (e.target === bg || e.target.closest('.close')) { bg.remove(); return; }
+    const b = e.target.closest('button'); if (!b || busy) return;
+    if (b.dataset.nav) { const i = list.findIndex((x) => x.id === cur.id) + Number(b.dataset.nav); cur = list[i] || cur; editing = false; err = ''; draw(); return; }
+    if ('edit' in b.dataset) { editing = !editing; draw(); return; }
+    if ('del' in b.dataset) { if (!confirm('이 그림을 지울까요?')) return; await api(`/api/scenes/${cur.id}`, { method: 'DELETE' }); list = list.filter((x) => x.id !== cur.id); onChange?.(); if (!list.length) { bg.remove(); return; } cur = list[list.length - 1]; draw(); return; }
+    if ('redo' in b.dataset) {
+      const p = cur.prompt;
+      const prompt = { scene: editing ? bg.querySelector('#scScene').value : p.scene, caption: p.caption, chars: (p.tagChars || []).map((c, k) => ({ ...c, tags: editing ? bg.querySelector(`[data-ctag="${k}"]`).value : c.tags })) };
+      busy = true; err = ''; draw();
+      try { const sc = await api(`/api/chats/${chatId}/scenes`, { method: 'POST', body: { message_id: cur.message_id, prompt } }); list.push(sc); cur = sc; editing = false; onChange?.(); }
+      catch (e2) { err = e2.message; }
+      busy = false; draw();
+    }
+  });
+  draw(); document.body.appendChild(bg);
+}
+
+// 장면 앨범: 이 대화방의 그림 모아 보기
+async function openAlbum(chatId, onChange) {
+  const list = await api(`/api/chats/${chatId}/scenes`);
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="model-sheet gm-sheet" role="dialog" aria-modal="true" aria-label="장면 앨범"><div class="vhead"><b>장면 앨범</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+    <div class="gm-sheet-body">${list.length ? `<div class="album">${list.map((x) => `<button data-sid="${esc(x.id)}" aria-label="${esc(x.prompt.caption || '장면 그림')}"><img src="/api/scenes/${esc(x.id)}/image" loading="lazy" alt=""></button>`).join('')}</div>` : `<p class="muted" style="margin:0;font-size:14px">아직 그림이 없어요. 메시지를 눌러 나오는 ${ICON.art.replace('width="20" height="20"', 'width="14" height="14" style="vertical-align:-2px"')} 버튼으로 장면을 그려 보세요.</p>`}</div></div>`;
+  bg.addEventListener('click', (e) => {
+    if (e.target === bg || e.target.closest('.close')) { bg.remove(); return; }
+    const b = e.target.closest('[data-sid]'); if (b) { bg.remove(); openSceneView(chatId, b.dataset.sid, { onChange }); }
+  });
+  document.body.appendChild(bg);
 }
 
 // ---------- 휴대폰 알림 ----------
@@ -976,7 +1066,7 @@ async function viewChats() {
 
 // ---------- 설정 ----------
 async function viewSettings() {
-  let [s, me] = await Promise.all([api('/api/settings'), api('/api/me')]);
+  let [s, me, nai] = await Promise.all([api('/api/settings'), api('/api/me'), api('/api/nai').catch(() => ({ token: {}, models: [] }))]);
   const TABS = [['conn', '연결'], ['gen', '생성'], ['prompt', '프롬프트'], ['style', '문체'], ['persona', '페르소나'], ['regex', '정규식'], ['data', '데이터'], ['update', '업데이트']];
   let upd = UPD; let updBusy = false;
   let tab = (location.hash.split('?tab=')[1] || 'conn');
@@ -1109,7 +1199,19 @@ async function viewSettings() {
       ${editing ? '' : '<button class="btn" type="button" data-cnew style="align-self:flex-start">+ 새 연결</button>'}
     </section>
     <section class="set-card"><h2>보조 작업 연결</h2><p class="hint">비워 두면 그 대화에서 쓰는 연결을 그대로 따라요. 싼 모델을 골라 두면 비용을 아낄 수 있어요.</p>
-      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}</div></section>
+      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}${auxSel('scene_model', '장면 → 그림 태그')}</div></section>
+    <section class="set-card"><h2>장면 이미지 <small>NovelAI</small></h2><p class="hint">채팅에서 메시지의 🎨 버튼을 누르면 그 장면을 NAI로 그려요. 먼저 보조 모델이 장면을 영어 태그로 바꾸고(영수증에 「장면 태그」), 그 태그로 NAI가 그림을 그려요. NAI 비용은 NAI 구독·Anlas에서 나가요.</p>
+      <div class="mk-field"><span class="lbl">NAI 토큰</span><small>NovelAI 웹 → 설정 → 계정 → 「Get Persistent API Token」. 암호화해서 저장하고 화면에는 끝 4자리만 보여요.</small>
+        ${nai.token?.has ? `<div class="row" style="gap:8px"><span class="mono">••••${esc(nai.token.last4)}</span>${nai.token.from_env ? '<small class="muted">서버 .env의 NAI_TOKEN</small>' : '<button type="button" class="btn" data-naitok-del>지우기</button>'}</div>` : ''}
+        <div class="row" style="gap:8px"><input class="field" type="password" id="naiTok" placeholder="${nai.token?.has ? '새 토큰으로 바꾸기' : 'pst-로 시작하는 토큰'}" autocomplete="off" style="flex:1"><button type="button" class="btn" data-naitok-save>저장</button></div></div>
+      <div class="two">${sel('nai_model', '모델', '', (nai.models || []).map(([v, l]) => [v, l]))}${sel('nai_size', '크기', '', [['portrait', '세로 832×1216'], ['landscape', '가로 1216×832'], ['square', '정사각 1024×1024']])}</div>
+      <div class="two"><label class="mk-field"><span class="lbl">스텝</span><small>28 이하 + 기본 크기면 Opus 구독은 무료 생성</small><input class="field" type="number" min="1" max="50" data-numfield="nai_steps" value="${esc(s.nai_steps ?? 28)}"></label>
+        <label class="mk-field"><span class="lbl">프롬프트 따르는 정도 (CFG)</span><input class="field" type="number" min="1" max="10" step="0.1" data-numfield="nai_scale" value="${esc(s.nai_scale ?? 5)}"></label></div>
+      <label class="mk-field"><span class="lbl">그림체 태그 <small>(앞에 항상 붙어요)</small></span><input class="field" data-text="nai_style" value="${esc(s.nai_style || '')}" placeholder="예: artist:xxx, watercolor, soft lighting"></label>
+      <label class="mk-field"><span class="lbl">내 외모 태그</span><small>장면에 내가 나올 때 붙여요</small><input class="field" data-text="nai_user_tags" value="${esc(s.nai_user_tags || '')}" placeholder="예: 1girl, short brown hair, round glasses, hoodie"></label>
+      ${sw('nai_quality', '품질 태그 붙이기', s.nai_quality_tags || '')}
+      <label class="mk-field"><span class="lbl">빼고 싶은 것 (네거티브)</span><textarea class="field" rows="3" data-text="nai_negative">${esc(s.nai_negative || '')}</textarea></label>
+      <p class="hint" style="margin:0">캐릭터 외모 태그는 채팅방의 🎨 장면 그리기 창에서 캐릭터마다 넣어요.</p></section>
     <section class="set-card"><h2>공급자 지정 <small>오픈라우터</small></h2><p class="hint">같은 모델도 여러 회사(공급자)가 돌려요. 공급자를 고정하면 <b>캐시가 같은 곳에 쌓여서</b> 더 잘 맞아요. 대화마다 같은 공급자로 보내는 건 기본으로 하고 있어요.</p>
       <div class="mk-field"><span class="lbl">먼저 쓸 공급자</span><small>순서대로 시도해요. 연결 편집에서 연결마다 따로 정하면 그쪽이 먼저예요.</small>${providerBox('g')}</div>
       ${sw('provider_fallbacks', '다른 공급자로 넘어가도 됨', '끄면 위 목록에 있는 공급자만 써요 (실패하면 오류)')}
@@ -1443,6 +1545,8 @@ async function viewSettings() {
     const d = b.dataset;
     if (d.tab) { if (dirty.size && !confirm('저장하지 않은 변경이 있어요. 그냥 넘어갈까요?')) return; if (dirty.size) { s = await api('/api/settings'); dirty.clear(); } tab = d.tab; history.replaceState(null, '', `#/settings?tab=${tab}`); draw(); if (tab === 'update') loadUpd(false); return; }
     if ('updgo' in d) { startUpdate(); return; }
+    if ('naitokSave' in d) { const v = document.getElementById('naiTok').value.trim(); if (!v) { toast('토큰을 넣어 주세요.'); return; } nai.token = (await api('/api/nai/token', { method: 'PUT', body: { token: v } })).token; toast('NAI 토큰을 저장했어요.'); draw(); return; }
+    if ('naitokDel' in d) { if (!confirm('NAI 토큰을 지울까요?')) return; nai.token = (await api('/api/nai/token', { method: 'PUT', body: { token: '' } })).token; draw(); return; }
     if ('updcheck' in d) { upd = null; draw(); loadUpd(true); return; }
     if ('updcopy' in d) { navigator.clipboard?.writeText('cd ENKI-FORM && git pull && docker compose up -d --build').then(() => toast('명령을 복사했어요.')).catch(() => toast('복사하지 못했어요.')); return; }
     if ('save' in d) { await save(); return; }
@@ -1835,6 +1939,9 @@ async function viewChat(chatId, focusId = null) {
   let messages = data.messages;
   let members = data.members || [];
   let branchPts = data.branch_points || {};
+  let scenes = data.scenes || [];
+  const reloadScenes = async () => { scenes = (await api(`/api/chats/${chatId}/scenes`)).map((x) => ({ id: x.id, message_id: x.message_id, caption: x.prompt.caption || '' })); const keep = atBottom(); drawMessages(); if (keep) toBottom(); };
+  const scenePeople = () => (isGrp() ? members : [{ id: character.id, name: character.name, has_avatar: character.has_avatar }]);
   const isGrp = () => members.length >= 2;
   const memberOf = (id) => members.find((m) => m.id === id);
   const runner = createRunner({ chatId, character, chatTitle: chat.title, userName: settings.user_name, getMessages: () => messages });
@@ -1885,6 +1992,7 @@ async function viewChat(chatId, focusId = null) {
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'members', label: isGrp() ? '그룹 멤버' : '그룹으로', icon: ICON.paw, run: editMembers },
     { key: 'proactive', label: '먼저 말 걸기', icon: ICON.bell, run: () => openProactive(chatId, async () => { messages = (await api(`/api/chats/${chatId}`)).messages; drawMessages(); toBottom(); }) },
+    { key: 'album', label: '장면 앨범', icon: ICON.art, run: () => openAlbum(chatId, reloadScenes) },
     { key: 'branches', label: '갈림길', icon: ICON.branch, run: () => openBranches(chatId) },
     { key: 'search', label: '검색', icon: ICON.search, run: () => openChatSearch(chatId, (id) => focusTurn(id)) },
     { key: 'export', label: '내보내기', icon: ICON.download, run: () => openExport(chatId) },
@@ -1957,6 +2065,7 @@ async function viewChat(chatId, focusId = null) {
           <button class="icon-btn" data-act="edit" data-id="${m.id}" aria-label="수정">${ICON.edit}</button>
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
           <button class="icon-btn" data-act="branch" data-id="${m.id}" aria-label="여기서 갈림길 만들기">${ICON.branch}</button>
+          <button class="icon-btn" data-act="scene" data-id="${m.id}" aria-label="이 장면 그리기">${ICON.art}</button>
           <button class="icon-btn" data-act="rewind" data-id="${m.id}" aria-label="여기서부터 지우기">${ICON.trash}</button>
         </div>`;
       // 생각 과정(추론 모델)은 접힌 상자로, 영수증 아이콘은 답변마다 늘 보이게
@@ -1966,7 +2075,9 @@ async function viewChat(chatId, focusId = null) {
       const tag = (spk ? `<div class="spk">${faceOf(spk)}<b>${esc(spk.name)}</b>${m.proactive ? '<span class="pro-tag">💌 먼저 말 걸었어요</span>' : ''}</div>` : '') + (!spk && m.proactive ? '<div class="pro-tag solo">💌 먼저 말 걸었어요</div>' : '');
       const bp = branchPts[m.id];
       const brMark = bp ? `<button class="br-mark" data-act="brlist" data-id="${m.id}">${ICON.branch} 여기서 갈라진 이야기 ${bp.length}개</button>` : '';
-      return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}" id="m-${m.id}">${tag}${think}<div class="turn-body"></div>${foot}${brMark}${tools}</div>`;
+      const pics = scenes.filter((x) => x.message_id === m.id);
+      const scn = pics.length ? `<div class="scn-row">${pics.map((x) => `<button class="scn" data-act="scnview" data-sid="${esc(x.id)}" aria-label="${esc(x.caption || '장면 그림')} 크게 보기"><img src="/api/scenes/${esc(x.id)}/image" loading="lazy" alt=""></button>`).join('')}</div>` : '';
+      return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}" id="m-${m.id}">${tag}${think}<div class="turn-body"></div>${scn}${foot}${brMark}${tools}</div>`;
     }).join('');
     for (const m of messages) {
       const body = document.querySelector(`#m-${CSS.escape(m.id)} .turn-body`);
@@ -2128,6 +2239,8 @@ async function viewChat(chatId, focusId = null) {
       }
       case 'regen': await run(`/api/chats/${chatId}/regenerate`); break;
       case 'brlist': openBranches(chatId); break;
+      case 'scene': openSceneMaker(chatId, { messageId: id, people: scenePeople(), onDone: async (sc) => { await reloadScenes(); openSceneView(chatId, sc.id, { onChange: reloadScenes }); } }); break;
+      case 'scnview': openSceneView(chatId, b.dataset.sid, { onChange: reloadScenes }); break;
       case 'branch': {
         const idx = messages.findIndex((x) => x.id === id);
         if (!confirm(`${idx + 1}번째 메시지까지 복사해서 새 갈림길을 만들까요?\n원래 대화는 그대로 남아요.`)) break;
