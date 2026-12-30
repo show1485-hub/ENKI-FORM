@@ -1,5 +1,5 @@
 // SUMSUM HOUSE(숨숨집) 화면. 빌드 과정 없이 브라우저에서 그대로 돈다.
-import { renderInto, renderStory } from './story.js';
+import { renderInto, renderStory, proseLength } from './story.js';
 import { createRunner, previewInto } from './jsx/runner.js';
 import { VIEW_DEFAULT, PRESETS, loadView, saveView, applyView } from './view.js';
 import { ART, hashPick, randPick } from './art.js';
@@ -1326,6 +1326,17 @@ async function viewSettings() {
         <label class="mk-field"><span class="lbl">답변 최대 토큰</span><input class="field" type="number" min="64" max="32000" data-numfield="max_tokens" value="${esc(s.max_tokens)}"></label>
         <label class="mk-field"><span class="lbl">시드</span><small>같은 시드면 비슷한 답 (비우면 무작위)</small><input class="field" data-text="seed" value="${esc(s.seed ?? '')}" inputmode="numeric" placeholder="비우면 무작위"></label>
       </div>
+    </section>
+    <section class="set-card"><h2>출력량</h2><p class="hint">답변 본문을 몇 자로 쓸지 정해요. JSX·HTML 코드와 마크다운 기호(*, #, > 등)는 세지 않고, 서술과 대사만 세요. 답변마다 아래쪽에 실제 글자 수가 보여요.</p>
+      ${sw('out_len_on', '출력량 지시 켜기', '켜면 프롬프트 맨 끝에 글자 수 범위를 붙여요 (캐시는 거의 그대로예요)')}
+      <div class="two">
+        <label class="mk-field"><span class="lbl">최소 글자 수</span><input class="field" type="number" min="0" max="20000" step="100" data-numfield="out_len_min" value="${esc(s.out_len_min ?? 1500)}"></label>
+        <label class="mk-field"><span class="lbl">최대 글자 수</span><input class="field" type="number" min="100" max="20000" step="100" data-numfield="out_len_max" value="${esc(s.out_len_max ?? 2000)}"></label>
+      </div>
+      ${sw('out_len_spaces', '공백 포함해서 세기', '끄면 띄어쓰기를 빼고 세요')}
+      <p class="hint" style="margin:0">「답변 최대 토큰」이 모자라면 중간에 끊겨요. 한국어는 대략 글자 수의 1.5배에 JSX 몫을 더해 잡으시면 안전해요${Number(s.max_tokens) < (Number(s.out_len_max) || 0) * 1.5 ? ` — <b>지금 ${esc(s.max_tokens)}토큰은 최대 ${esc(s.out_len_max)}자엔 모자랄 수 있어요</b>` : ''}.</p>
+    </section>
+    <section class="set-card"><h2>정지 문자열</h2>
       ${chipsInput('stop', '정지 문자열', '이 글자가 나오면 답변을 멈춰요 (최대 4개). 예: {{user}}:', '문자열 + Enter')}
     </section>
     <section class="set-card"><h2>추론 (생각하는 모델)</h2><p class="hint">Gemini 2.5 Pro, Claude, o-시리즈처럼 답하기 전에 생각하는 모델에서 써요.</p>
@@ -2187,6 +2198,14 @@ async function viewChat(chatId, focusId = null) {
   let programmatic = false;
   const toBottom = () => { programmatic = true; $story.scrollTop = $story.scrollHeight; requestAnimationFrame(() => { programmatic = false; }); };
 
+  // 답변 글자 수 (코드·HTML·마크다운 기호 빼고). 출력량 범위를 벗어나면 색으로 알려 준다
+  function lenTag(text) {
+    const n = proseLength(text, { spaces: settings.out_len_spaces !== false });
+    if (!n) return '';
+    const on = settings.out_len_on; const lo = Number(settings.out_len_min) || 0; const hi = Number(settings.out_len_max) || 0;
+    const st = !on || !hi ? '' : n < lo ? ' short' : n > hi ? ' long' : ' ok';
+    return `<span class="len-tag${st}" title="코드·HTML·마크다운 기호를 뺀 글자 수 (${settings.out_len_spaces !== false ? '공백 포함' : '공백 제외'})">${n0(n)}자</span>`;
+  }
   function drawMessages() {
     const lastAsst = [...messages].reverse().find((m) => m.role === 'assistant');
     $inner.innerHTML = `<div class="chapter"><img src="${hashPick(ART.items, chat.id)}" alt="">${esc(chat.title)}</div>` + messages.map((m) => {
@@ -2207,7 +2226,7 @@ async function viewChat(chatId, focusId = null) {
         </div>`;
       // 생각 과정(추론 모델)은 접힌 상자로, 영수증 아이콘은 답변마다 늘 보이게
       const think = m.role === 'assistant' && m.thinking ? `<details class="think" ${settings.reasoning_collapsed === false ? 'open' : ''}><summary>💭 생각 과정 <small>${n0(m.thinking.length)}자</small></summary><div class="think-body">${esc(m.thinking)}</div></details>` : '';
-      const foot = m.role === 'assistant' ? `<div class="turn-foot"><button class="rc-btn" data-act="receipt" data-id="${m.id}" aria-label="이 답변의 영수증">${ICON.receipt}</button></div>` : '';
+      const foot = m.role === 'assistant' ? `<div class="turn-foot">${lenTag(m.content)}<button class="rc-btn" data-act="receipt" data-id="${m.id}" aria-label="이 답변의 영수증">${ICON.receipt}</button></div>` : '';
       const spk = isGrp() && m.role === 'assistant' ? memberOf(m.speaker_id || character.id) || { id: m.speaker_id, name: '(나간 캐릭터)' } : null;
       const tag = (spk ? `<div class="spk">${faceOf(spk)}<b>${esc(spk.name)}</b>${m.proactive ? '<span class="pro-tag">💌 먼저 말 걸었어요</span>' : ''}</div>` : '') + (!spk && m.proactive ? '<div class="pro-tag solo">💌 먼저 말 걸었어요</div>' : '');
       const bp = branchPts[m.id];

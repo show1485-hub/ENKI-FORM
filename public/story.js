@@ -94,3 +94,20 @@ export function renderInto(el, text, { isBlock = () => false, onBlock = () => {}
   }
   for (let k = i; k < kids.length; k++) kids[k].remove();
 }
+
+// 출력량 세기: 코드 블록(JSX 포함)·HTML 태그·마크다운 기호를 빼고 서술과 대사만 센다
+export function proseLength(text, { spaces = true } = {}) {
+  let t = String(text || '');
+  t = t.replace(/```[\s\S]*?(```|$)/g, ' ')            // 코드 블록 (JSX·HTML 블록)
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<\/?[A-Za-z][^>]*>/g, ' ')                 // HTML 태그
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')              // 그림
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')            // 링크는 글자만
+    .replace(/^[ \t]*(#{1,6}|>+|[-*+]|\d+\.)[ \t]+/gm, '') // 제목·인용·목록 표시
+    .replace(/^[ \t]*([-*_][ \t]*){3,}$/gm, '')           // 가로줄
+    .replace(/[*_~`|]/g, '')                              // 강조·표 기호
+    .replace(/\r?\n/g, '');
+  if (!spaces) t = t.replace(/\s/g, '');
+  else t = t.replace(/[ \t]+/g, ' ').trim();
+  return [...t].length;
+}

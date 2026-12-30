@@ -1129,3 +1129,9 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 /* 사칭 토글 칩 */
 .imp-chip { flex: none; border: 1.5px solid var(--line); background: var(--field); color: var(--muted); border-radius: 999px; padding: 3px 9px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 .imp-chip.on { border-color: var(--accent); background: var(--accent); color: #fff; }
+
+/* 답변 글자 수 */
+.turn-foot { align-items: center; gap: 6px; }
+.len-tag { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 1px 7px; border-radius: 999px; }
+.len-tag.ok { background: #e6f2e4; color: #3d6b3a; }
+.len-tag.short, .len-tag.long { background: #fbe9dc; color: #a2532a; }

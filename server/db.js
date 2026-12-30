@@ -109,6 +109,11 @@ const DEFAULT_SETTINGS = {
   flex_pct: 50,              // flex 할인율 (%)
   flex_models: {},           // { '모델 이름': true } 이 모델은 flex로 계산
   max_tokens: 1200,
+  out_len_on: false,         // 출력량(글자 수) 지시
+  out_len_min: 1500,
+  out_len_max: 2000,
+  out_len_spaces: true,      // 공백 포함해서 세기
+
   // 생성 (샘플러). 기본값이면 요청에 넣지 않는다 (지원 안 하는 모델에서 오류가 나지 않게)
   top_p: 1,
   top_k: 0,
@@ -238,7 +243,7 @@ export function settingsFor(chatId) {
 }
 
 // ---------- 생성 프리셋 ----------
-export const PRESET_KEYS = ['prompt_vars', 'reasoning_max_tokens', 'nsfw_prompt', 'jailbreak_prompt', 'jailbreak_on', 'style', 'temperature', 'max_tokens', 'top_p', 'top_k', 'min_p', 'top_a', 'frequency_penalty', 'presence_penalty', 'repetition_penalty',
+export const PRESET_KEYS = ['prompt_vars', 'out_len_on', 'out_len_min', 'out_len_max', 'out_len_spaces', 'reasoning_max_tokens', 'nsfw_prompt', 'jailbreak_prompt', 'jailbreak_on', 'style', 'temperature', 'max_tokens', 'top_p', 'top_k', 'min_p', 'top_a', 'frequency_penalty', 'presence_penalty', 'repetition_penalty',
   'seed', 'stop', 'reasoning_effort', 'reasoning_exclude', 'system_prompt', 'prompt_blocks', 'custom_blocks'];
 export const listPresets = () => db.prepare('SELECT * FROM presets ORDER BY created_at').all().map((p) => ({ ...p, data: JSON.parse(p.data) }));
 export function savePreset(name, data) {

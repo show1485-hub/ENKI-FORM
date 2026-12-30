@@ -51,7 +51,7 @@ import { hasNaiToken, NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, sce
 import * as Ph from './phone.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
-import { impersonateRule, cutImpersonation } from './imperson.js';
+import { impersonateRule, cutImpersonation, lengthRule } from './imperson.js';
 import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
 const msgRow = (r) => {
   const swipes = parse(r.swipes, ['']);
@@ -717,7 +717,8 @@ function assemble(chatId, history, sem = null, speakerId = null) {
       ...hamdokuTail(chatId, c.name),
       ...placeTail(chatId),
       ...Ph.phoneTail(chatId, s.user_name || '나'),
-      impersonateRule(chat.impersonate, s.user_name || '나')
+      impersonateRule(chat.impersonate, s.user_name || '나'),
+      ...(lengthRule(s) ? [lengthRule(s)] : [])
     ],
     // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
     finalText: (() => { const u = [...history].reverse().find((h) => h.role === 'user'); return (u && directiveFor(u.content, c.card)) || ''; })()
