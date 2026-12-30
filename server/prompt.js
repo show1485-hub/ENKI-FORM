@@ -44,24 +44,34 @@ export function styleText(st, m) {
 
 // 앞쪽 시스템 블록. settings.prompt_blocks 순서대로, 꺼진 블록은 빼고 이어 붙인다.
 // 내가 만든 블록(custom_blocks, where='front')은 prompt_blocks 안에 'custom:<id>' 로 자리를 잡는다.
-export function buildSystemBlock({ settings, card, loreFront = '' }) {
-  const m = { char: card.name, user: settings.user_name || '나' };
+export function buildSystemBlock({ settings, card, loreFront = '', group = null }) {
+  // 그룹이면 {{char}}는 멤버 이름 전체 (말하는 사람이 바뀌어도 앞쪽 블록이 같아서 캐시가 산다)
+  const m = { char: group ? group.cards.map((g) => g.name).join(', ') : card.name, user: settings.user_name || '나' };
+  const charBlock = (cd, mm) => {
+    const lines = [];
+    if (cd.description) lines.push(fillMacros(cd.description, mm));
+    if (cd.personality) lines.push(`성격: ${fillMacros(cd.personality, mm)}`);
+    if (cd.scenario) lines.push(`상황: ${fillMacros(cd.scenario, mm)}`);
+    return lines.length ? `# ${cd.name || mm.char}\n${lines.join('\n\n')}` : '';
+  };
   const custom = new Map((settings.custom_blocks || []).map((b) => [`custom:${b.id}`, b]));
   const make = {
     system: () => fillMacros(card.system_prompt || settings.system_prompt, m),
     style: () => styleText(settings.style, m),
     nsfw: () => (settings.nsfw_prompt ? fillMacros(settings.nsfw_prompt, m) : ''),
     char: () => {
-      const lines = [];
-      if (card.description) lines.push(fillMacros(card.description, m));
-      if (card.personality) lines.push(`성격: ${fillMacros(card.personality, m)}`);
-      if (card.scenario) lines.push(`상황: ${fillMacros(card.scenario, m)}`);
-      return lines.length ? `# ${card.name}\n${lines.join('\n\n')}` : '';
+      if (!group) return charBlock(card, m);
+      const names = group.cards.map((g) => g.name);
+      const rule = `# 그룹 대화\n이 장면에는 ${names.join(', ')}이(가) 함께 있다. 각 답변은 지침이 정한 한 캐릭터가 맡아, 그 캐릭터의 행동·대사·속마음만 쓴다. 다른 캐릭터의 대사나 행동을 대신 쓰지 않고, ${m.user}의 말·행동도 쓰지 않는다. 앞의 답변들 맨 위 【이름】은 누가 말했는지 표시다.`;
+      return [rule, ...group.cards.map((g) => charBlock({ ...g.card, name: g.name }, { ...m, char: g.name }))].filter(Boolean).join('\n\n');
     },
     user_role: () => (card.user_role ? `# ${m.user}의 역할\n${fillMacros(card.user_role, m)}` : ''),
     lore: () => (loreFront ? `# 세계관\n${fillMacros(loreFront, m)}` : ''), // 항상 켜진 앞쪽 로어북 (매 턴 같음)
     persona: () => (settings.user_persona ? `# ${m.user}\n${fillMacros(settings.user_persona, m)}` : ''),
-    examples: () => (card.mes_example ? `# 대화 예시\n${fillMacros(card.mes_example, m).replace(/<START>/gi, '---')}` : '')
+    examples: () => {
+      if (group) return group.cards.filter((g) => g.card.mes_example).map((g) => `# ${g.name}의 대화 예시\n${fillMacros(g.card.mes_example, { ...m, char: g.name }).replace(/<START>/gi, '---')}`).join('\n\n');
+      return card.mes_example ? `# 대화 예시\n${fillMacros(card.mes_example, m).replace(/<START>/gi, '---')}` : '';
+    }
   };
   let order = Array.isArray(settings.prompt_blocks) && settings.prompt_blocks.length ? settings.prompt_blocks : DEFAULT_BLOCKS;
   if (!order.some((b) => b.id === 'nsfw')) { const i = order.findIndex((b) => b.id === 'system'); order = [...order.slice(0, i + 1), { id: 'nsfw', on: true }, ...order.slice(i + 1)]; }
@@ -140,9 +150,11 @@ export function trimHistory(history, { budgetChars, chunk }) {
 // tail: 마지막 사용자 메시지에 붙일 가변 지침 문자열 배열,
 //       또는 (잘린 메시지 수) => 배열 함수 (잘린 부분에 맞춰 기억을 고를 때)
 // finalText: <지침> 뒤, 마지막 사용자 메시지 맨 끝에 붙일 글 (채팅 명령어 지시처럼 모델이 마지막에 읽어야 하는 것)
-export function buildMessages({ settings, card, history, tail = [], finalText = '', loreFront = '' }) {
-  const m = { char: card.name, user: settings.user_name || '나' };
-  const system = buildSystemBlock({ settings, card, loreFront });
+export function buildMessages({ settings, card, history, tail = [], finalText = '', loreFront = '', group = null }) {
+  // 그룹이면 말할 캐릭터 기준으로 매크로·뒤쪽 지침을 채운다
+  const sp = group?.speaker;
+  const m = { char: sp ? sp.name : card.name, user: settings.user_name || '나' };
+  const system = buildSystemBlock({ settings, card, loreFront, group });
   const { kept, dropped } = trimHistory(history, {
     budgetChars: Number(settings.context_chars) || 60000,
     chunk: Number(settings.trim_chunk) || 20
@@ -152,21 +164,25 @@ export function buildMessages({ settings, card, history, tail = [], finalText = 
   // 일부 모델(Gemini 등)은 첫 대화 메시지가 사용자여야 한다. 항상 같은 글자로 넣어 캐시를 지킨다.
   if (kept.length && kept[0].role !== 'user') msgs.push({ role: 'user', content: '(이야기 시작)' });
   for (const h of kept) msgs.push({ role: h.role, content: h.content });
+  // 그룹에서 다른 캐릭터가 이어 말할 때: 마지막이 답변이면 짧은 차례 표시를 넣는다 (답변 끝에 이어 쓰기 방지)
+  if (sp && msgs[msgs.length - 1].role !== 'user') msgs.push({ role: 'user', content: '(이어서)' });
 
   const extra = [...(typeof tail === 'function' ? tail(dropped) : tail)];
-  if (card.post_history_instructions) extra.push(fillMacros(card.post_history_instructions, m));
+  const phi = sp ? sp.card.post_history_instructions : card.post_history_instructions;
+  if (phi) extra.push(fillMacros(phi, m));
   extra.push(...customTail(settings, m));
   // 마지막 지침 칸: 언제나 맨 끝 (모델이 가장 마지막에 읽음)
   if (settings.jailbreak_on !== false && settings.jailbreak_prompt) extra.push(fillMacros(settings.jailbreak_prompt, m));
   const extraText = extra.map((s) => String(s || '').trim()).filter(Boolean).join('\n\n');
 
-  if (extraText || finalText) {
+  if (extraText || finalText || sp) {
     // 마지막 사용자 메시지를 찾아 그 안에만 붙인다.
     for (let i = msgs.length - 1; i > 0; i--) {
       if (msgs[i].role === 'user') {
         let content = msgs[i].content;
         if (extraText) content += `\n\n<지침>\n${extraText}\n</지침>`;
         if (finalText) content += `\n\n${finalText}`;
+        if (sp) content += `\n\n(이번 답변은 【${sp.name}】 차례다. ${sp.name}의 행동·대사만 쓰고, 이름표는 붙이지 않는다.)`;
         msgs[i] = { role: 'user', content };
         break;
       }

@@ -1,6 +1,9 @@
 services:
   sumsum-house:
-    build: .
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-}
     container_name: sumsum-house
     restart: unless-stopped
     env_file: .env
@@ -11,3 +14,14 @@ services:
       - "${PORT:-3000}:3000"
     volumes:
       - ./data:/app/data
+
+  # 업데이트 도우미: 설정 → 업데이트의 「지금 업데이트」 버튼을 누르면 git pull 하고 앱만 다시 빌드해요.
+  # 바깥으로 포트를 열지 않고, 앱과 나눈 비밀 토큰이 있어야만 움직여요.
+  # 도커 소켓을 쓰기 때문에 싫으면 이 블록을 지우세요 (업데이트 알림은 그래도 떠요).
+  sumsum-updater:
+    build: ./updater
+    container_name: sumsum-updater
+    restart: unless-stopped
+    volumes:
+      - .:/repo
+      - /var/run/docker.sock:/var/run/docker.sock

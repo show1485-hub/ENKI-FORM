@@ -35,7 +35,7 @@ app.use((req, res, next) => (req.path === '/api/restore' ? next() : jsonSmall(re
 // ---------- 로그인 ----------
 app.post('/api/login', loginRoute);
 app.post('/api/logout', logoutRoute);
-app.get('/api/me', (req, res, next) => requireAuth(req, res, () => res.json({ ok: true, auth: authEnabled, hasKey: !!orKey() || listConnections().some((c) => c.provider === 'openai') })));
+app.get('/api/me', (req, res, next) => requireAuth(req, res, () => res.json({ ok: true, auth: authEnabled, hasKey: !!orKey() || listConnections().some((c) => c.provider === 'openai'), version: APP_SHA.slice(0, 7) })));
 app.use('/api', requireAuth);
 
 // ---------- 도우미 ----------
@@ -44,12 +44,26 @@ const getChar = (id) => {
   const r = db.prepare('SELECT id, name, card, avatar_type, created_at, updated_at FROM characters WHERE id = ?').get(id);
   return r ? { ...r, card: parse(r.card, {}) } : null;
 };
+import { updateStatus, updateApply, APP_SHA } from './update.js';
+import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
 const msgRow = (r) => {
   const swipes = parse(r.swipes, ['']);
   const th = parse(r.thinking, []);
-  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', thinking: th[r.swipe_idx] || '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at };
+  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', thinking: th[r.swipe_idx] || '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at, speaker_id: r.speaker_id || null };
 };
 const listMessages = (chatId) => db.prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY seq').all(chatId).map(msgRow);
+// 모델에 보낼 대화 기록. 그룹이면 답변 앞에 【이름】을 붙여 누가 말했는지 알려 준다.
+function historyFor(chatId, msgs = listMessages(chatId)) {
+  const mem = listMembers(chatId);
+  if (mem.length < 2) return msgs.map((m) => ({ role: m.role, content: m.content }));
+  const chat = db.prepare('SELECT character_id FROM chats WHERE id = ?').get(chatId);
+  const nameOf = new Map(mem.map((x) => [x.id, x.name]));
+  return msgs.map((m) => {
+    if (m.role !== 'assistant') return { role: m.role, content: m.content };
+    const sid = m.speaker_id || chat.character_id;
+    return { role: 'assistant', content: `【${nameOf.get(sid) || '?'}】\n${m.content}`, speaker_id: sid };
+  });
+}
 const nextSeq = (chatId) => (db.prepare('SELECT MAX(seq) AS m FROM messages WHERE chat_id = ?').get(chatId).m ?? -1) + 1;
 const touchChat = (id) => db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?').run(now(), id);
 
@@ -314,11 +328,14 @@ app.delete('/api/characters/:id', (req, res) => {
 app.get('/api/chats', (req, res) => {
   const where = req.query.character_id ? 'WHERE ch.character_id = ?' : '';
   const args = req.query.character_id ? [req.query.character_id] : [];
-  res.json(db.prepare(`SELECT ch.id, ch.title, ch.character_id, ch.updated_at, c.name AS character_name FROM chats ch JOIN characters c ON c.id = ch.character_id ${where} ORDER BY ch.updated_at DESC LIMIT 200`).all(...args));
+  const rows = db.prepare(`SELECT ch.id, ch.title, ch.character_id, ch.updated_at, c.name AS character_name FROM chats ch JOIN characters c ON c.id = ch.character_id ${where} ORDER BY ch.updated_at DESC LIMIT 200`).all(...args);
+  res.json(rows.map((r) => { const mem = listMembers(r.id); return mem.length >= 2 ? { ...r, members: mem.map((m) => ({ id: m.id, name: m.name, has_avatar: m.has_avatar })) } : r; }));
 });
 
 app.post('/api/chats', (req, res) => {
-  const c = getChar(req.body?.character_id);
+  const ids = Array.isArray(req.body?.members) ? req.body.members.filter((x) => getChar(x)) : [];
+  if (ids.length >= 2) return res.json({ id: makeGroupChat(ids, req.body) });
+  const c = getChar(req.body?.character_id || ids[0]);
   if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
   const id = newId();
   const count = db.prepare('SELECT COUNT(*) AS n FROM chats WHERE character_id = ?').get(c.id).n;
@@ -332,6 +349,24 @@ app.post('/api/chats', (req, res) => {
   res.json({ id });
 });
 
+// 그룹 대화방: 멤버마다 첫 인사 하나씩(있으면) 차례로
+function makeGroupChat(ids, body) {
+  const id = newId();
+  const cs = ids.map(getChar);
+  const personaId = body?.persona_id && db.prepare('SELECT id FROM personas WHERE id = ?').get(body.persona_id) ? body.persona_id : null;
+  const title = String(body?.title || '').trim().slice(0, 100) || `${cs.map((c) => c.name).join('·')}`.slice(0, 60);
+  db.prepare('INSERT INTO chats(id, character_id, title, created_at, updated_at, persona_id) VALUES(?,?,?,?,?,?)').run(id, cs[0].id, title, now(), now(), personaId);
+  setMembers(id, ids);
+  if (body?.greetings !== false) {
+    const s = settingsFor(id);
+    cs.forEach((c) => {
+      const g = fillMacros(c.card.first_mes || '', { char: c.name, user: s.user_name });
+      if (g.trim()) db.prepare('INSERT INTO messages(id, chat_id, seq, role, swipes, swipe_idx, created_at, speaker_id) VALUES(?,?,?,?,?,?,?,?)').run(newId(), id, nextSeq(id), 'assistant', JSON.stringify([g]), 0, now(), c.id);
+    });
+  }
+  return id;
+}
+
 app.get('/api/chats/:id', async (req, res) => {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
@@ -341,7 +376,7 @@ app.get('/api/chats/:id', async (req, res) => {
   const rec = db.prepare("SELECT message_id, model, tier, prompt_tokens, cached_tokens, completion_tokens, reasoning_tokens, cost FROM receipts WHERE chat_id = ? AND kind = 'chat' AND message_id IS NOT NULL ORDER BY created_at").all(chat.id);
   const st = getSettings(); const cat = await priceCatalog();
   const byMsg = new Map(rec.map((x) => [x.message_id, { ...x, final: priceReceipt(x, st, cat).final }]));
-  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
+  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, members: listMembers(chat.id), messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
 });
 
 app.patch('/api/chats/:id', (req, res) => {
@@ -631,15 +666,25 @@ app.post('/api/chats/:id/stop', (req, res) => {
 });
 
 // 한 번의 요청에 보낼 메시지를 조립한다 (실제 생성과 미리보기가 같이 쓴다)
-function assemble(chatId, history, sem = null) {
+function assemble(chatId, history, sem = null, speakerId = null) {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
   const c = getChar(chat.character_id);
   const s = settingsFor(chatId);
   const conn = resolveChat(chat);
   const model = conn.model;
-  const lore = selectLore({ characterId: c.id, history, settings: s });
+  // 그룹: 멤버 전원의 카드·로어북을 쓰고, 말할 캐릭터만 마지막에 지정
+  const mem = listMembers(chatId);
+  const cards = mem.length >= 2 ? mem.map((x) => getChar(x.id)).filter(Boolean) : null;
+  const speaker = cards ? (cards.find((x) => x.id === speakerId) || c) : null;
+  let lore = selectLore({ characterId: c.id, history, settings: s });
+  if (cards) {
+    const all = cards.map((x) => selectLore({ characterId: x.id, history, settings: s }));
+    const seenUsed = new Set();
+    lore = { front: [...new Set(all.map((l) => l.front).filter(Boolean))].join('\n\n'), tail: [...new Set(all.flatMap((l) => l.tail))], used: all.flatMap((l) => l.used).filter((u) => !seenUsed.has(u.id) && seenUsed.add(u.id)) };
+  }
+  const group = cards ? { cards: cards.map((x) => ({ name: x.name, card: x.card })), speaker: { name: speaker.name, card: speaker.card } } : null;
   const { messages, dropped } = buildMessages({
-    settings: s, card: c.card, history, loreFront: lore.front,
+    settings: s, card: c.card, history, loreFront: lore.front, group,
     tail: (dropped) => [
       ...lore.tail,
       ...(sem?.loreText ? [sem.loreText] : []),
@@ -651,15 +696,16 @@ function assemble(chatId, history, sem = null) {
     // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
     finalText: (() => { const u = [...history].reverse().find((h) => h.role === 'user'); return (u && directiveFor(u.content, c.card)) || ''; })()
   });
-  return { chat, c, s, conn, model, lore, messages, dropped };
+  return { chat, c, s, conn, model, lore, messages, dropped, speaker };
 }
 
 app.get('/api/chats/:id/prompt', (req, res) => {
   const chat = db.prepare('SELECT id FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
-  let history = listMessages(chat.id).map((m) => ({ role: m.role, content: m.content }));
+  let history = historyFor(chat.id);
   if (!history.length || history[history.length - 1].role !== 'user') history = [...history, { role: 'user', content: '(다음에 보낼 메시지 자리)' }];
-  const { model, messages, dropped, s } = assemble(chat.id, history);
+  const mem = listMembers(chat.id);
+  const { model, messages, dropped, s } = assemble(chat.id, history, null, mem.length >= 2 ? pickFirst({ members: mem, history, userText: history[history.length - 1].content }) : null);
   res.json({ model, dropped, messages, sampler: { temperature: Number(s.temperature), max_tokens: Number(s.max_tokens), ...samplerBody(s) }, system_chars: messages[0]?.content.length || 0 });
 });
 
@@ -673,17 +719,12 @@ async function semanticFor(chatId, history) {
   catch (e) { console.warn('임베딩 실패:', e.message); return { loreText: '', memIds: null, found: [], error: e.message }; }
 }
 
-async function generate(req, res, { chatId, targetId, history }) {
+// 답변 하나를 써서 저장한다. 그룹이면 speakerId 캐릭터로.
+async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live }) {
   const sem = await semanticFor(chatId, history);
-  const { c, s, conn, model, lore, messages, dropped } = assemble(chatId, history, sem);
+  const { s, conn, model, lore, messages, dropped, speaker } = assemble(chatId, history, sem, speakerId);
   // 연결마다 정한 추론 세기·공급자 순서가 있으면 그걸 쓴다
   const sp = { ...s, ...(conn.reasoning ? { reasoning_effort: conn.reasoning } : {}), ...(conn.providerOrder?.length ? { provider_order: conn.providerOrder } : {}) };
-  const send = sse(res);
-  const ctrl = new AbortController(); // 멈추기 버튼(/stop)으로만 끊는다
-  const live = { ctrl, id: targetId, text: '', think: '' };
-  LIVE.set(chatId, live);
-  let lastSave = Date.now();
-
   const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(targetId);
   const swipes = parse(row.swipes, []);
   const idx = swipes.length && swipes[swipes.length - 1] === '' ? swipes.length - 1 : swipes.push('') - 1;
@@ -696,9 +737,10 @@ async function generate(req, res, { chatId, targetId, history }) {
     db.prepare('UPDATE messages SET swipes = ?, swipe_idx = ?, thinking = ?, usage = COALESCE(?, usage) WHERE id = ?').run(JSON.stringify(swipes), idx, JSON.stringify(thinks), usage ? JSON.stringify(usage) : null, targetId);
     touchChat(chatId);
   };
+  live.id = targetId; live.text = ''; live.think = '';
+  let lastSave = Date.now();
   save(null);
-  send('start', { id: targetId, swipe_idx: idx, swipe_count: swipes.length, dropped, lore: lore.used, semantic: sem?.found || [] });
-
+  send('start', { id: targetId, swipe_idx: idx, swipe_count: swipes.length, dropped, lore: lore.used, semantic: sem?.found || [], speaker: speaker ? { id: speaker.id, name: speaker.name } : null });
   try {
     const out = await streamChat({
       apiKey: conn.apiKey, base: conn.base, kind: conn.kind,
@@ -716,18 +758,56 @@ async function generate(req, res, { chatId, targetId, history }) {
       receipt: { chatId, messageId: targetId, kind: 'chat', prefixHash: hashText(messages[0]?.content), dropped, tier: conn.kind === 'openrouter' && /\/flex$/i.test(String((sp.provider_order || [])[0] || '')) ? 'flex' : null }
     });
     text = applyRegex(out.text || text, s.regex_scripts, 'output');
+    if (speaker) text = stripName(text, speaker.name);
     save(out.usage);
     send('done', { id: targetId, content: text, usage: out.usage, cache_ratio: cacheRatio(out.usage), receipt: out.receipt });
+    return text;
+  } catch (e) {
+    if (speaker) text = stripName(text, speaker.name);
+    save(null);
+    throw e;
+  }
+}
+
+// 한 번의 요청: 보통은 답 하나, 그룹이면 어울리는 캐릭터가 차례로 이어서 (최대 group_chain 명)
+async function generate(req, res, { chatId, targetId, history, speakerId = null, userText = '', chain = false }) {
+  const send = sse(res);
+  const ctrl = new AbortController(); // 멈추기 버튼(/stop)으로만 끊는다
+  const live = { ctrl, id: targetId, text: '', think: '' };
+  LIVE.set(chatId, live);
+  try {
+    let reply = await writeOne({ chatId, targetId, history, speakerId, send, ctrl, live });
+    const mem = listMembers(chatId);
+    if (chain && mem.length >= 2) {
+      const spoken = [speakerId];
+      const max = Number(settingsFor(chatId).group_chain) || 2;
+      for (;;) {
+        if (ctrl.signal.aborted) break;
+        const next = pickNext({ members: mem, spoken, userText, lastReply: reply, max });
+        if (!next) break;
+        spoken.push(next);
+        const tid = newId();
+        db.prepare('INSERT INTO messages(id, chat_id, seq, role, swipes, swipe_idx, created_at, speaker_id) VALUES(?,?,?,?,?,?,?,?)')
+          .run(tid, chatId, nextSeq(chatId), 'assistant', JSON.stringify(['']), 0, now(), next);
+        reply = await writeOne({ chatId, targetId: tid, history: historyFor(chatId).slice(0, -1), speakerId: next, send, ctrl, live });
+      }
+    }
     // 답변이 끝나면 밀린 기억을 뒤에서 만든다 (화면은 기다리지 않음)
     catchUp(chatId, orKey()).then((made) => { if (made.length) console.log(`기억 생성 ${chatId}: ${made.join(', ')}`); })
       .catch((e) => console.warn(`기억 생성 실패 ${chatId}: ${e.message}`));
   } catch (e) {
-    save(null);
     if (!ctrl.signal.aborted) send('error', { error: e.message });
   } finally {
     if (LIVE.get(chatId) === live) LIVE.delete(chatId);
   }
   if (!res.destroyed && !res.writableEnded) res.end();
+}
+
+function newAnswer(chatId, speakerId) {
+  const id = newId();
+  db.prepare('INSERT INTO messages(id, chat_id, seq, role, swipes, swipe_idx, created_at, speaker_id) VALUES(?,?,?,?,?,?,?,?)')
+    .run(id, chatId, nextSeq(chatId), 'assistant', JSON.stringify(['']), 0, now(), speakerId || null);
+  return id;
 }
 
 app.post('/api/chats/:id/send', async (req, res) => {
@@ -739,12 +819,27 @@ app.post('/api/chats/:id/send', async (req, res) => {
     db.prepare('INSERT INTO messages(id, chat_id, seq, role, swipes, swipe_idx, created_at) VALUES(?,?,?,?,?,?,?)')
       .run(newId(), chat.id, nextSeq(chat.id), 'user', JSON.stringify([userText]), 0, now());
   }
-  const history = listMessages(chat.id).map((m) => ({ role: m.role, content: m.content }));
+  const history = historyFor(chat.id);
   if (!history.length || history[history.length - 1].role !== 'user') return res.status(400).json({ error: '보낼 내용이 없어요.' });
-  const targetId = newId();
-  db.prepare('INSERT INTO messages(id, chat_id, seq, role, swipes, swipe_idx, created_at) VALUES(?,?,?,?,?,?,?)')
-    .run(targetId, chat.id, nextSeq(chat.id), 'assistant', JSON.stringify(['']), 0, now());
-  await generate(req, res, { chatId: chat.id, targetId, history });
+  const mem = listMembers(chat.id);
+  const group = mem.length >= 2;
+  const lastUser = userText || history[history.length - 1].content;
+  const speakerId = group ? (mem.some((m) => m.id === req.body?.speaker_id) ? req.body.speaker_id : pickFirst({ members: mem, history, userText: lastUser })) : null;
+  if (group && !speakerId) return res.status(400).json({ error: '말할 수 있는 캐릭터가 없어요. 멤버의 쉬기를 풀어 주세요.' });
+  const targetId = newAnswer(chat.id, speakerId);
+  await generate(req, res, { chatId: chat.id, targetId, history, speakerId, userText: lastUser, chain: group && !req.body?.speaker_id });
+});
+
+// 그룹: 이 캐릭터가 지금 말하게 (내 메시지 없이)
+app.post('/api/chats/:id/speak', async (req, res) => {
+  if (LIVE.has(req.params.id)) return res.status(409).json({ error: '아직 답을 쓰는 중이에요.' });
+  const mem = listMembers(req.params.id);
+  const who = mem.find((m) => m.id === req.body?.speaker_id);
+  if (!who) return res.status(400).json({ error: '이 대화방의 멤버가 아니에요.' });
+  const history = historyFor(req.params.id);
+  if (!history.length) return res.status(400).json({ error: '먼저 이야기를 시작해 주세요.' });
+  const targetId = newAnswer(req.params.id, who.id);
+  await generate(req, res, { chatId: req.params.id, targetId, history, speakerId: who.id });
 });
 
 app.post('/api/chats/:id/regenerate', async (req, res) => {
@@ -752,9 +847,28 @@ app.post('/api/chats/:id/regenerate', async (req, res) => {
   const msgs = listMessages(req.params.id);
   const last = msgs[msgs.length - 1];
   if (!last || last.role !== 'assistant' || msgs.length < 2) return res.status(400).json({ error: '다시 쓸 답변이 없어요.' });
-  const history = msgs.slice(0, -1).map((m) => ({ role: m.role, content: m.content }));
-  await generate(req, res, { chatId: req.params.id, targetId: last.id, history });
+  const history = historyFor(req.params.id, msgs.slice(0, -1));
+  await generate(req, res, { chatId: req.params.id, targetId: last.id, history, speakerId: last.speaker_id || null });
 });
+
+// ---------- 숨숨집 업데이트 ----------
+let updCache = null;
+app.get('/api/update', async (req, res) => {
+  if (req.query.fresh !== '1' && updCache && Date.now() - updCache.at < 10 * 60_000 && !updCache.data.state?.running) return res.json(updCache.data);
+  const data = await updateStatus();
+  updCache = { at: Date.now(), data };
+  res.json(data);
+});
+app.post('/api/update/apply', async (req, res) => {
+  try { updCache = null; res.json(await updateApply()); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// ---------- 그룹 멤버 ----------
+app.get('/api/chats/:id/members', (req, res) => res.json(listMembers(req.params.id)));
+app.put('/api/chats/:id/members', (req, res) => {
+  try { res.json(setMembers(req.params.id, req.body?.members)); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/chats/:id/members/:cid/mute', (req, res) => res.json(setMuted(req.params.id, req.params.cid, !!req.body?.on)));
 
 // ---------- 익명 커뮤니티 ----------
 function communityCtx(chatId) {

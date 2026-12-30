@@ -737,3 +737,34 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .pl-rooms i { width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid #7A6352; display: inline-block; flex-shrink: 0; }
 .pl-rooms span { color: var(--muted); font-size: 12px; }
 .place-svg { min-width: 0; }
+
+/* 그룹 채팅 */
+.gm-av { width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft, #F6D9C8) center/cover no-repeat; color: var(--accent, #C8663E); font-weight: 800; font-size: 12px; border: 2px solid var(--panel, #fff); }
+.gm-av.sm { width: 22px; height: 22px; font-size: 11px; margin-right: -6px; }
+.gm-faces { display: inline-flex; margin-right: 12px; vertical-align: middle; }
+.gm-bar { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0 4px 8px; max-width: var(--story-w, 760px); margin: 0 auto; }
+.gm-chip { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 4px 12px 4px 4px; border-radius: 999px; border: 2px solid var(--line); background: var(--panel); font-size: 13px; font-weight: 700; color: var(--ink); }
+.gm-chip.muted { opacity: .55; }
+.gm-chip.edit { padding: 4px 8px; }
+.gm-chip.edit svg { width: 16px; height: 16px; }
+.turn.grp .spk { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; font-size: 13px; color: var(--accent); }
+.gm-sheet-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 8px; max-height: 70vh; overflow-y: auto; }
+.gm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.gm-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); }
+.gm-list li b { flex: 1; min-width: 0; font-size: 14px; }
+.gm-list .chip { font-size: 12px; padding: 4px 10px; }
+.gm-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.gm-pick button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 4px; border-radius: 999px; border: 2px dashed var(--line); background: var(--panel); font-size: 13px; font-weight: 700; color: var(--ink); }
+.gm-sheet-body .tog { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+
+/* 업데이트 */
+.upd-dot { position: relative; }
+.upd-dot::after { content: ''; position: absolute; top: 6px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #E0645A; box-shadow: 0 0 0 2px var(--panel, #fff); }
+.upd-hero { padding: 12px 14px; border-radius: 16px; background: #FBE3D6; color: #9A4B2A; font-weight: 800; font-size: 15px; }
+.upd-hero.ok { background: #E3F1DA; color: #4F7A36; }
+.upd-hero.gray { background: var(--bg); color: var(--muted); }
+.upd-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+.upd-list li { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; padding: 8px 10px; border-radius: 12px; background: var(--bg); font-size: 13px; }
+.upd-list small { color: var(--muted); flex-shrink: 0; font-size: 11px; }
+.upd-cmd, .upd-log pre { margin: 0; padding: 10px 12px; border-radius: 12px; background: #3A2C23; color: #FCEBDD; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+.upd-log summary { cursor: pointer; font-size: 13px; font-weight: 700; margin-bottom: 6px; }

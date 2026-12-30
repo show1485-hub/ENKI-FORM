@@ -86,6 +86,11 @@ const avatarStyle = (c) => (c.has_avatar ? `style="background-image:url('/api/ch
 const initial = (c) => (c.has_avatar ? '' : `<img class="thumb-px" src="${hashPick(ART.stickers, c.id || c.name)}" alt="">`);
 
 // ---------- 공통 틀 ----------
+// 새 버전 알림 (앱 켤 때 한 번 확인, 설정 메뉴에 점)
+let UPD = null; let updChecked = false;
+function markUpd() { for (const a of document.querySelectorAll('a[href="#/settings"]')) a.classList.toggle('upd-dot', !!UPD?.available); }
+function checkUpdateOnce() { if (updChecked) return; updChecked = true; api('/api/update').then((u) => { UPD = u; markUpd(); }).catch(() => {}); }
+
 function shell(active, inner) {
   const link = (href, key, icon, label) => `<a href="${href}" ${active === key ? 'aria-current="page"' : ''}>${icon}${label}</a>`;
   return `<div class="shell">
@@ -221,6 +226,48 @@ const roomHref = (k, id) => (k === 'chat' ? `#/chat/${id}` : k === 'receipts' ? 
 function roomTabs(chatId, active) {
   return `<nav class="room-tabs" aria-label="이 대화방 메뉴">${ROOM_TABS.map(([k, l, ic]) => `<a href="${roomHref(k, esc(chatId))}" ${k === active ? 'aria-current="page"' : ''}>${ICON[ic]}${l}</a>`).join('')}</nav>`;
 }
+// 그룹 멤버 얼굴 (사진 없으면 첫 글자)
+const faceOf = (m, cls = 'gm-av') => `<span class="${cls}" ${m.has_avatar ? `style="background-image:url('/api/characters/${esc(m.id)}/avatar')"` : ''}>${m.has_avatar ? '' : esc((m.name || '?').slice(0, 1))}</span>`;
+
+// 캐릭터 여럿 고르기 시트 (그룹 만들기·멤버 편집 공용). 고른 순서가 곧 순서.
+async function openMemberSheet({ title, members = [], withTitle = false, onSave }) {
+  const chars = await api('/api/characters');
+  let list = members.map((m) => ({ id: m.id, name: m.name, muted: !!m.muted, has_avatar: m.has_avatar }));
+  let name = ''; let greet = true;
+  const bg = document.createElement('div');
+  bg.className = 'sheet-bg';
+  const draw = () => {
+    const picked = new Set(list.map((m) => m.id));
+    bg.innerHTML = `<div class="model-sheet gm-sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="vhead"><b>${esc(title)}</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+      <div class="gm-sheet-body">
+        ${withTitle ? `<label class="mk-field"><span class="lbl">대화방 이름 <small>(비우면 멤버 이름)</small></span><input class="field" id="gmTitle" value="${esc(name)}" placeholder="예: 설산 마을 모험대"></label>` : ''}
+        <div class="lbl" style="font-weight:800;font-size:14px">멤버 <small class="muted">${list.length}명 · 위에서부터 순서</small></div>
+        <ul class="gm-list">${list.map((m, i) => `<li>${faceOf(m)}<b>${esc(m.name)}</b>
+          <button class="chip" data-mute="${i}" aria-pressed="${m.muted}" title="쉬는 캐릭터는 자동으로 말하지 않아요">${m.muted ? '💤 쉬는 중' : '말해요'}</button>
+          <button class="icon-btn" data-up="${i}" aria-label="${esc(m.name)} 위로" ${i ? '' : 'disabled'}>▲</button>
+          <button class="icon-btn" data-rm="${i}" aria-label="${esc(m.name)} 빼기">${ICON.close}</button></li>`).join('') || '<li class="muted">아래에서 캐릭터를 골라 주세요.</li>'}</ul>
+        <div class="lbl" style="font-weight:800;font-size:14px">캐릭터 추가</div>
+        <div class="gm-pick">${chars.filter((c) => !picked.has(c.id)).map((c) => `<button data-add="${esc(c.id)}">${faceOf(c)}<span>${esc(c.name)}</span></button>`).join('') || '<span class="muted">모두 들어 있어요.</span>'}</div>
+        ${withTitle ? `<label class="tog"><input type="checkbox" id="gmGreet" ${greet ? 'checked' : ''}> 멤버마다 첫 인사로 시작</label>` : ''}
+        <button class="btn primary" data-save ${list.length >= (withTitle ? 2 : 1) ? '' : 'disabled'}>${withTitle ? '그룹 대화 만들기' : '저장'}</button>
+        ${withTitle ? '<p class="muted" style="font-size:12px;margin:0">두 명 이상 골라 주세요. 대화할 때는 내 메시지와 흐름을 보고 어울리는 캐릭터가 대답하고, 필요하면 다른 캐릭터가 이어서 말해요.</p>' : ''}
+      </div></div>`;
+  };
+  bg.addEventListener('input', (e) => { if (e.target.id === 'gmTitle') name = e.target.value; if (e.target.id === 'gmGreet') greet = e.target.checked; });
+  bg.addEventListener('click', async (e) => {
+    if (e.target === bg || e.target.closest('.close')) { bg.remove(); return; }
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.add) { const c = chars.find((x) => x.id === d.add); list.push({ id: c.id, name: c.name, muted: false, has_avatar: c.has_avatar }); draw(); return; }
+    if (d.rm) { list.splice(Number(d.rm), 1); draw(); return; }
+    if (d.up) { const i = Number(d.up); [list[i - 1], list[i]] = [list[i], list[i - 1]]; draw(); return; }
+    if (d.mute) { const m = list[Number(d.mute)]; m.muted = !m.muted; draw(); return; }
+    if ('save' in d) { b.disabled = true; try { await onSave({ members: list, title: name, greetings: greet }); bg.remove(); } catch (err) { toast(err.message); b.disabled = false; } }
+  });
+  draw();
+  document.body.appendChild(bg);
+}
+
 function openRoomMenu(chatId, extra = []) {
   const bg = document.createElement('div');
   bg.className = 'sheet-bg';
@@ -248,7 +295,7 @@ function decorate() {
   const key = document.querySelector('.side nav a[aria-current="page"]')?.getAttribute('href')?.replace('#/', '') || '';
   if (head && HEAD_ART[key]) { head.dataset.art = '1'; head.insertAdjacentHTML('afterbegin', `<img class="h1-px" src="${hashPick(HEAD_ART[key], location.hash)}" alt="">`); }
 }
-new MutationObserver(() => decorate()).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
+new MutationObserver(() => { decorate(); if (UPD?.available) markUpd(); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
 
 
 // ---------- 숨숨집 도우미 (어느 화면에서나) ----------
@@ -777,17 +824,20 @@ async function viewComponentEdit(charId, compId) {
 // ---------- 대화 목록 ----------
 async function viewChats() {
   const chats = await api('/api/chats');
-  $app.innerHTML = shell('chats', `<div class="page"><div class="page-head"><h1>대화</h1></div>
+  $app.innerHTML = shell('chats', `<div class="page"><div class="page-head"><h1>대화</h1><button class="btn" id="newGroup" style="margin-left:auto">${ICON.paw} 그룹 대화 만들기</button></div>
     ${chats.length ? `<div class="room-list">${chats.map((ch) => `<div class="room-row"><a class="room-main" href="#/chat/${esc(ch.id)}">
-      <b>${esc(ch.character_name)}</b><span class="muted">${esc(ch.title)} · ${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a>
+      <b>${ch.members ? `<span class="gm-faces">${ch.members.slice(0, 4).map((m) => faceOf(m, 'gm-av sm')).join('')}</span>${esc(ch.members.map((m) => m.name).join(' · '))}` : esc(ch.character_name)}</b><span class="muted">${esc(ch.title)} · ${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a>
       <div class="room-links">${ROOM_TABS.filter(([k]) => k !== 'chat').map(([k, l, ic]) => `<a href="${roomHref(k, esc(ch.id))}" aria-label="${esc(ch.character_name)} ${esc(ch.title)} ${l}" title="${l}">${ICON[ic]}</a>`).join('')}</div></div>`).join('')}</div>`
       : '<div class="empty">아직 대화가 없어요.</div>'}</div>`);
+  document.getElementById('newGroup').onclick = () => openMemberSheet({ title: '그룹 대화 만들기', withTitle: true,
+    onSave: async ({ members, title, greetings }) => { const r = await api('/api/chats', { method: 'POST', body: { members: members.map((m) => m.id), title, greetings } }); if (members.some((m) => m.muted)) await api(`/api/chats/${r.id}/members`, { method: 'PUT', body: { members } }); location.hash = `#/chat/${r.id}`; } });
 }
 
 // ---------- 설정 ----------
 async function viewSettings() {
   let [s, me] = await Promise.all([api('/api/settings'), api('/api/me')]);
-  const TABS = [['conn', '연결'], ['gen', '생성'], ['prompt', '프롬프트'], ['style', '문체'], ['persona', '페르소나'], ['regex', '정규식'], ['data', '데이터']];
+  const TABS = [['conn', '연결'], ['gen', '생성'], ['prompt', '프롬프트'], ['style', '문체'], ['persona', '페르소나'], ['regex', '정규식'], ['data', '데이터'], ['update', '업데이트']];
+  let upd = UPD; let updBusy = false;
   let tab = (location.hash.split('?tab=')[1] || 'conn');
   if (!TABS.some(([k]) => k === tab)) tab = 'conn';
   let catalog = [];
@@ -1029,6 +1079,7 @@ async function viewSettings() {
       <div class="two">
         <label class="mk-field"><span class="lbl">기록 글자 한도</span><small>넘으면 오래된 기록을 묶음으로 잘라요</small><input class="field" type="number" min="4000" step="1000" data-numfield="context_chars" value="${esc(s.context_chars)}"></label>
         <label class="mk-field"><span class="lbl">한 번에 자를 메시지 수</span><small>클수록 캐시가 오래 유지돼요</small><input class="field" type="number" min="1" max="200" data-numfield="trim_chunk" value="${esc(s.trim_chunk)}"></label>
+        <label class="mk-field"><span class="lbl">그룹 대화: 한 번에 말하는 최대 인원</span><small>내가 여러 명을 부르거나 대답 속에서 다른 멤버를 부르면 이 수만큼 이어서 말해요. 1이면 한 명씩만.</small><input class="field" type="number" min="1" max="6" data-numfield="group_chain" value="${esc(s.group_chain ?? 2)}"></label>
       </div>
       <div class="two">
         <label class="mk-field"><span class="lbl">로어 키워드 검사 깊이</span><small>최근 몇 개 메시지에서 키워드를 찾을지</small><input class="field" type="number" min="1" max="50" data-numfield="lore_scan_depth" value="${esc(s.lore_scan_depth)}"></label>
@@ -1109,10 +1160,60 @@ async function viewSettings() {
         <label class="btn" style="display:inline-flex;align-items:center">백업으로 되살리기<input type="file" accept=".json,application/json" class="sr" id="restoreFile"></label></div></section>
     <section class="set-card"><h2>계정</h2><button class="btn" type="button" id="logout" style="align-self:flex-start">로그아웃</button></section>`;
 
+  // ---------- 탭: 업데이트 ----------
+  const day = (t) => (t ? new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : '');
+  const tabUpdate = () => {
+    const u = upd;
+    if (!u) return '<section class="set-card"><h2>숨숨집 업데이트</h2><p class="muted" style="margin:0">새 버전을 확인하는 중…</p></section>';
+    const st = u.state || {};
+    const cmd = 'cd ENKI-FORM && git pull && docker compose up -d --build';
+    const head = u.available
+      ? `<div class="upd-hero">🐾 새 버전이 있어요${u.behind ? ` · 바뀐 점 ${u.behind}개` : ''}${u.needs_rebuild && !u.behind ? ' · 받아 둔 새 버전을 아직 적용하지 않았어요' : ''}</div>`
+      : u.behind === null || u.error ? '<div class="upd-hero gray">최신인지 확인하지 못했어요</div>' : '<div class="upd-hero ok">최신 버전이에요 ✨</div>';
+    return `<section class="set-card"><h2>숨숨집 업데이트</h2>
+      ${head}
+      <p class="hint" style="margin:0">지금 버전: <b class="mono">${esc(u.app_sha ? u.app_sha.slice(0, 7) : (u.head || '').slice(0, 7) || '알 수 없음')}</b>${u.remote ? ` · 최신: <span class="mono">${esc(u.remote.slice(0, 7))}</span>` : ''} · 저장소 <span class="mono">${esc(u.repo)}</span></p>
+      ${u.commits?.length ? `<div class="lbl" style="font-weight:800;font-size:14px">${u.available ? '바뀐 점' : '최근 바뀐 점'}</div><ul class="upd-list">${u.commits.slice(0, 20).map((c) => `<li><span>${esc(c.subject)}</span><small>${day(c.time)}</small></li>`).join('')}</ul>` : ''}
+      ${u.updater
+        ? `${u.dirty ? '<div class="note">서버의 저장소 폴더에 직접 고친 파일이 있어요. 업데이트가 실패하면 서버에서 <code>git status</code>로 확인해 주세요.</div>' : ''}
+           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-updgo ${u.available && !st.running && !updBusy ? '' : 'disabled'}>${st.running || updBusy ? '업데이트하는 중…' : '지금 업데이트'}</button><button class="btn" data-updcheck ${st.running || updBusy ? 'disabled' : ''}>다시 확인</button></div>
+           <p class="muted" style="font-size:12px;margin:0">누르면 서버가 새 버전을 받아서 숨숨집을 다시 켜요. 1~3분쯤 걸리고, 그동안은 잠깐 연결이 끊겨요. 대화·설정은 그대로예요.</p>
+           ${st.log ? `<details class="upd-log" ${st.running || st.ok === false ? 'open' : ''}><summary>${st.running ? '진행 기록' : st.ok ? '지난 업데이트 기록 ✔' : '지난 업데이트 기록 ✘'}</summary><pre>${esc(st.log.slice(-4000))}</pre></details>` : ''}`
+        : `<div class="note">버튼으로 업데이트하려면 <b>업데이트 도우미</b>가 필요해요. 서버에서 아래 명령을 한 번 실행하면 도우미도 같이 켜지고, 그다음부터는 이 화면의 버튼으로 업데이트할 수 있어요.</div>
+           <pre class="upd-cmd mono">${cmd}</pre>
+           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-updcopy>명령 복사</button><button class="btn" data-updcheck>다시 확인</button></div>
+           ${u.updater_error ? `<p class="muted" style="font-size:12px;margin:0">도우미 상태: ${esc(u.updater_error)}</p>` : ''}`}
+    </section>`;
+  };
+  async function loadUpd(fresh) {
+    try { upd = await api(`/api/update${fresh ? '?fresh=1' : ''}`); UPD = upd; markUpd(); } catch (err) { upd = { error: err.message, commits: [], repo: '' }; }
+    if (tab === 'update') draw();
+  }
+  async function startUpdate() {
+    if (!confirm('지금 업데이트할까요? 1~3분쯤 숨숨집이 잠깐 꺼졌다 켜져요.')) return;
+    updBusy = true; draw();
+    const before = (await api('/api/me').catch(() => ({}))).version || '';
+    try { await api('/api/update/apply', { method: 'POST' }); } catch (err) { updBusy = false; toast(err.message); draw(); return; }
+    toast('업데이트를 시작했어요. 화면을 닫아도 괜찮아요.');
+    const t0 = Date.now();
+    while (Date.now() - t0 < 15 * 60_000) {
+      await new Promise((ok) => setTimeout(ok, 2500));
+      try {
+        const u = await api('/api/update?fresh=1');
+        upd = u; if (tab === 'update' && location.hash.startsWith('#/settings')) draw();
+        if (u.state && !u.state.running && u.state.ok === false) { updBusy = false; draw(); toast('업데이트가 실패했어요. 기록을 확인해 주세요.'); return; }
+        const me = await api('/api/me');
+        if (me.version && me.version !== before) { toast('업데이트 끝! 새 버전으로 다시 열어요.'); setTimeout(() => location.reload(), 900); return; }
+        if (u.state && !u.state.running && u.state.ok) { toast('업데이트 끝! 새 버전으로 다시 열어요.'); setTimeout(() => location.reload(), 900); return; }
+      } catch { /* 다시 켜지는 중 */ }
+    }
+    updBusy = false; draw();
+  }
+
   function draw() {
-    const body = { conn: tabConn, gen: tabGen, prompt: tabPrompt, style: tabStyle, persona: tabPersona, regex: tabRegex, data: tabData }[tab]();
+    const body = { conn: tabConn, gen: tabGen, prompt: tabPrompt, style: tabStyle, persona: tabPersona, regex: tabRegex, data: tabData, update: tabUpdate }[tab]();
     $app.innerHTML = shell('settings', `<div class="page" style="max-width:1100px"><div class="page-head"><h1>설정</h1></div>
-      <div class="set-layout"><nav class="set-tabs" aria-label="설정 분류">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('')}</nav>
+      <div class="set-layout"><nav class="set-tabs" aria-label="설정 분류">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''} ${k === 'update' && UPD?.available ? 'class="upd-dot"' : ''}>${l}</button>`).join('')}</nav>
       <div class="set-body">${body}</div></div></div>`);
     if (tab === 'conn') api('/api/fx').then((f) => { const el = document.getElementById('fxNow'); if (el) el.textContent = `지금: USD 1 = ₩${Number(f.rate).toLocaleString('ko-KR', { maximumFractionDigits: 2 })} · ${f.source}${f.date ? ` · ${f.date}` : ''}`; }).catch(() => {});
     if (tab === 'style') { const p = document.getElementById('stylePreview'); if (p) p.textContent = styleLocal(); }
@@ -1195,10 +1296,14 @@ async function viewSettings() {
       set(k, [...(s[k] || []), v]); draw(); document.querySelector(`[data-chipin="${k}"]`)?.focus();
     } else if (t.id === 'toneIn') { e.preventDefault(); const v = t.value.trim(); if (v) { set('style', { ...st(), tones: [...new Set([...st().tones, v])] }); draw(); } }
   };
+  if (tab === 'update' && !upd) loadUpd(false);
   $app.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
-    if (d.tab) { if (dirty.size && !confirm('저장하지 않은 변경이 있어요. 그냥 넘어갈까요?')) return; if (dirty.size) { s = await api('/api/settings'); dirty.clear(); } tab = d.tab; history.replaceState(null, '', `#/settings?tab=${tab}`); draw(); return; }
+    if (d.tab) { if (dirty.size && !confirm('저장하지 않은 변경이 있어요. 그냥 넘어갈까요?')) return; if (dirty.size) { s = await api('/api/settings'); dirty.clear(); } tab = d.tab; history.replaceState(null, '', `#/settings?tab=${tab}`); draw(); if (tab === 'update') loadUpd(false); return; }
+    if ('updgo' in d) { startUpdate(); return; }
+    if ('updcheck' in d) { upd = null; draw(); loadUpd(true); return; }
+    if ('updcopy' in d) { navigator.clipboard?.writeText('cd ENKI-FORM && git pull && docker compose up -d --build').then(() => toast('명령을 복사했어요.')).catch(() => toast('복사하지 못했어요.')); return; }
     if ('save' in d) { await save(); return; }
     if (d.reset) { set(d.reset, Number(d.def)); draw(); return; }
     if (d.sw) { set(d.sw, !s[d.sw]); b.setAttribute('aria-pressed', String(!!s[d.sw])); return; }
@@ -1587,6 +1692,9 @@ async function viewChat(chatId) {
   const [data, settings] = await Promise.all([api(`/api/chats/${chatId}`), api('/api/settings')]);
   const { chat, character } = data;
   let messages = data.messages;
+  let members = data.members || [];
+  const isGrp = () => members.length >= 2;
+  const memberOf = (id) => members.find((m) => m.id === id);
   const runner = createRunner({ chatId, character, chatTitle: chat.title, userName: settings.user_name, getMessages: () => messages });
   pageCleanup = () => runner.destroy();
   // 정규식 스크립트 중 「화면에만」은 보이는 글만 바꾼다
@@ -1603,15 +1711,15 @@ async function viewChat(chatId) {
   $app.innerHTML = `<div class="chat">
     <div class="chat-main">
       <header class="chat-head" id="chatHead">
-        <a class="icon-btn" href="#/char/${esc(character.id)}" aria-label="뒤로">${ICON.back}</a>
-        <div class="title"><b>${esc(character.name)}</b><span>${esc(chat.title)}</span></div>
+        <a class="icon-btn" href="${members.length >= 2 ? '#/chats' : `#/char/${esc(character.id)}`}" aria-label="뒤로">${ICON.back}</a>
+        <div class="title"><b id="chatName">${esc(members.length >= 2 ? members.map((m) => m.name).join(' · ') : character.name)}</b><span>${esc(chat.title)}</span></div>
         <button class="model-chip" id="modelBtn" type="button" aria-label="이 대화의 연결 바꾸기"></button>
         <span class="cache" id="cache" title="최근 답변들의 입력 토큰 중 캐시로 읽은 비율"></span>
         <button class="icon-btn" id="roomBtn" aria-label="이 대화방 메뉴 (기억·펫·커뮤니티·영수증)">${ICON.menu}</button>
         <button class="icon-btn aa" id="aa" aria-label="보기 설정">Aa</button>
       </header>
       <div class="story" id="story"><div class="story-inner" id="storyInner"></div></div>
-      <div class="composer"><div class="composer-inner">
+      <div class="composer"><div class="gm-bar" id="gmBar" hidden></div><div class="composer-inner">
         <label style="flex:1;display:flex"><span class="sr">이어 쓸 내용</span><textarea id="input" rows="2" placeholder="이야기를 이어 쓰세요…"></textarea></label>
         <button class="icon-btn send" id="send" aria-label="보내기">${ICON.send}</button>
       </div></div>
@@ -1624,7 +1732,14 @@ async function viewChat(chatId) {
   const $input = document.getElementById('input');
   const $send = document.getElementById('send');
   const $modelBtn = document.getElementById('modelBtn');
+  const editMembers = () => openMemberSheet({ title: isGrp() ? '그룹 멤버' : '캐릭터 불러와서 그룹으로', members: members.length ? members : [{ id: character.id, name: character.name, has_avatar: character.has_avatar }],
+    onSave: async ({ members: list }) => {
+      members = await api(`/api/chats/${chatId}/members`, { method: 'PUT', body: { members: list } });
+      document.getElementById('chatName').textContent = isGrp() ? members.map((m) => m.name).join(' · ') : members[0]?.name || character.name;
+      drawGm(); drawMessages(); toast(isGrp() ? '멤버를 바꿨어요.' : '1:1 대화가 됐어요.');
+    } });
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
+    { key: 'members', label: isGrp() ? '그룹 멤버' : '그룹으로', icon: ICON.paw, run: editMembers },
     { key: 'ham', label: '햄도쿠', icon: ICON.ham, run: () => { location.hash = `#/tower/hamdoku/${chatId}`; } },
     { key: 'conn', label: '연결·페르소나', icon: ICON.gear, run: () => $modelBtn.click() },
     { key: 'view', label: '보기 설정', icon: '<b style="font-size:15px">Aa</b>', run: () => document.getElementById('aa').click() }
@@ -1659,6 +1774,22 @@ async function viewChat(chatId) {
   const $viewer = document.getElementById('viewer');
   const $head = document.getElementById('chatHead');
 
+  // 그룹: 입력창 위 멤버 줄. 누르면 그 캐릭터가 지금 말해요.
+  const $gm = document.getElementById('gmBar');
+  function drawGm() {
+    $gm.hidden = !isGrp();
+    if (!isGrp()) { $gm.innerHTML = ''; return; }
+    $gm.innerHTML = members.map((m) => `<button class="gm-chip${m.muted ? ' muted' : ''}" data-speak="${esc(m.id)}" aria-label="${esc(m.name)}가 지금 말하게">${faceOf(m)}<span>${esc(m.name)}${m.muted ? ' 💤' : ''}</span></button>`).join('')
+      + `<button class="gm-chip edit" data-gmedit aria-label="멤버 바꾸기">${ICON.edit}</button>`;
+  }
+  $gm.addEventListener('click', (e) => {
+    if (e.target.closest('[data-gmedit]')) { editMembers(); return; }
+    const b = e.target.closest('[data-speak]'); if (!b) return;
+    if (busy) { toast('지금 답을 쓰는 중이에요.'); return; }
+    run(`/api/chats/${chatId}/speak`, { speaker_id: b.dataset.speak });
+  });
+  drawGm();
+
   const atBottom = () => $story.scrollHeight - $story.scrollTop - $story.clientHeight < 80;
   let programmatic = false;
   const toBottom = () => { programmatic = true; $story.scrollTop = $story.scrollHeight; requestAnimationFrame(() => { programmatic = false; }); };
@@ -1682,7 +1813,9 @@ async function viewChat(chatId) {
       // 생각 과정(추론 모델)은 접힌 상자로, 영수증 아이콘은 답변마다 늘 보이게
       const think = m.role === 'assistant' && m.thinking ? `<details class="think" ${settings.reasoning_collapsed === false ? 'open' : ''}><summary>💭 생각 과정 <small>${n0(m.thinking.length)}자</small></summary><div class="think-body">${esc(m.thinking)}</div></details>` : '';
       const foot = m.role === 'assistant' ? `<div class="turn-foot"><button class="rc-btn" data-act="receipt" data-id="${m.id}" aria-label="이 답변의 영수증">${ICON.receipt}</button></div>` : '';
-      return `<div class="turn ${cls}${isLast ? ' last' : ''}" id="m-${m.id}">${think}<div class="turn-body"></div>${foot}${tools}</div>`;
+      const spk = isGrp() && m.role === 'assistant' ? memberOf(m.speaker_id || character.id) || { id: m.speaker_id, name: '(나간 캐릭터)' } : null;
+      const tag = spk ? `<div class="spk">${faceOf(spk)}<b>${esc(spk.name)}</b></div>` : '';
+      return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}" id="m-${m.id}">${tag}${think}<div class="turn-body"></div>${foot}${tools}</div>`;
     }).join('');
     for (const m of messages) {
       const body = document.querySelector(`#m-${CSS.escape(m.id)} .turn-body`);
@@ -2383,6 +2516,7 @@ async function route() {
     if (e.message !== '로그인이 필요해요.') { $app.innerHTML = shell('', `<div class="page"><div class="err" role="alert">${esc(e.message)}</div><a href="#/">처음으로</a></div>`); }
   }
   helperDraw();
+  if (!$app.querySelector('.login')) checkUpdateOnce();
 }
 window.addEventListener('hashchange', route);
 route();
