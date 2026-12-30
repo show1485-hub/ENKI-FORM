@@ -1212,3 +1212,23 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .pl-who em { color: #b4785a; font-style: normal; }
 
 .st-miss { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 9px 14px; color: #a8907a; font-size: 13px; }
+
+/* 도구 줄: 좁은 화면에서 넘치지 않게 */
+.story, .story-inner { overflow-x: hidden; }
+.tools { flex-wrap: wrap; row-gap: 0; max-width: 100%; }
+.tools .sw { display: inline-flex; align-items: center; white-space: nowrap; margin-right: 2px; }
+.tools .sw span { min-width: 30px; text-align: center; font-variant-numeric: tabular-nums; }
+.tools .icon-btn[disabled] { opacity: .3; }
+@media (max-width: 760px) { .tools { margin-left: -6px; } .tools .icon-btn { width: 34px; height: 34px; } }
+/* 내 메시지 도구: 늘 작게 보이게 */
+.turn.u .u-tools { display: flex; justify-content: flex-end; margin: 2px -6px 0 0; opacity: .55; }
+.turn.u .u-tools:hover, .turn.u.open .u-tools { opacity: 1; }
+.turn.u .u-tools .icon-btn { width: 30px; height: 30px; }
+.story.capturing .turn.u .u-tools { display: none; }
+/* 북마크 */
+.turn { position: relative; }
+.bm-ribbon { position: absolute; top: -4px; right: 2px; width: 14px; height: 22px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%); opacity: .85; }
+.tools .icon-btn.on { color: var(--accent); }
+.bm-item span { white-space: normal; }
+
+.tr-note { margin: 8px 0 2px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

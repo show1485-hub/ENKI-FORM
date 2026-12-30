@@ -15,6 +15,8 @@ const ICON = {
   redo: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
   edit: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   copy: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+  bmark: '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg>',
+  bmarkOn: '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg>',
   trash: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
   send: '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   stop: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
@@ -2116,8 +2118,10 @@ async function viewChat(chatId, focusId = null) {
   let branchPts = data.branch_points || {};
   let scenes = data.scenes || [];
   // 번역·병기
-  let transMap = Object.fromEntries((data.translations || []).map((x) => [x.message_id, x]));
-  const transShow = new Set(); const transBusy = new Set();
+  // 번역은 답변(다시 쓰기 포함)마다 따로: 키 = 「메시지id|해시」
+  let transMap = Object.fromEntries((data.translations || []).map((x) => [`${x.message_id}|${x.hash}`, x]));
+  const tKey = (m) => `${m.id}|${linesHash(textLines(m.content))}`;
+  const transShow = new Set(); const transBusy = new Set(); const transErr = new Map();
   const transMode = () => chat.trans_mode || 'off';
   function displayText(m) {
     if (m.role === 'user') {
@@ -2128,17 +2132,17 @@ async function viewChat(chatId, focusId = null) {
     if (m.role !== 'assistant') return m.content;
     const on = transMode() !== 'off' || transShow.has(m.id);
     if (!on) return m.content;
-    const t = transMap[m.id]; const lines = textLines(m.content);
-    if (!t || t.hash !== linesHash(lines)) return m.content;
+    const t = transMap[tKey(m)];
+    if (!t) return m.content;
     return withTranslation(m.content, t.lines, transMode() === 'only' ? 'only' : 'both');
   }
   async function translateMsg(m, quiet = false) {
     const lines = textLines(m.content); if (!lines.length || transBusy.has(m.id)) return;
     const hash = linesHash(lines);
-    if (transMap[m.id]?.hash === hash) return;
-    transBusy.add(m.id); drawMessages();
-    try { transMap[m.id] = await api(`/api/messages/${m.id}/translate`, { method: 'POST', body: { lines, hash } }); }
-    catch (err) { if (!quiet) toast(err.message); }
+    if (transMap[`${m.id}|${hash}`]) return;
+    transBusy.add(m.id); transErr.delete(m.id); drawMessages();
+    try { transMap[`${m.id}|${hash}`] = await api(`/api/messages/${m.id}/translate`, { method: 'POST', body: { lines, hash } }); }
+    catch (err) { transErr.set(m.id, err.message); if (!quiet) toast(err.message); }
     transBusy.delete(m.id); if (document.body.contains($story)) drawMessages();
   }
   function autoTrans() {
@@ -2261,6 +2265,50 @@ async function viewChat(chatId, focusId = null) {
     bg.addEventListener('click', async (e) => {
       if (e.target === bg || e.target.closest('.close')) return close();
       if (e.target.closest('[data-share]')) { try { await navigator.share({ files: [file], title: name }); } catch { /* 취소 */ } }
+    });
+    document.body.appendChild(bg);
+  }
+  // 다시 쓰기: 지시를 적어서 / 그냥
+  function openRegen() {
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="다시 쓰기"><div class="vhead"><b>다시 쓰기</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+      <label class="mk-field"><span class="lbl">이번만 이렇게 써 줘 <small>(비워도 돼요)</small></span><textarea class="field" id="rgNote" rows="3" placeholder="예: 더 다정하게, 대사를 늘려서, 시우가 먼저 우산을 건네게"></textarea></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-rg="note">지시대로 다시 쓰기</button><button class="btn" data-rg="plain">그냥 다시 쓰기</button></div>
+      <p class="note">지시는 이번 답변에만 쓰이고 기록에는 남지 않아요. 앞 답변은 ‹ › 로 넘겨 다시 볼 수 있어요.</p></div>`;
+    bg.addEventListener('click', (e) => {
+      if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      const b = e.target.closest('[data-rg]'); if (!b) return;
+      const note = b.dataset.rg === 'note' ? bg.querySelector('#rgNote').value.trim() : '';
+      if (b.dataset.rg === 'note' && !note) { toast('지시를 적어 주세요. 그냥 다시 쓰려면 옆 버튼을 눌러요.'); return; }
+      bg.remove(); run(`/api/chats/${chatId}/regenerate`, note ? { note } : undefined);
+    });
+    document.body.appendChild(bg); setTimeout(() => bg.querySelector('#rgNote')?.focus(), 50);
+  }
+  function openDelete(m) {
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    const later = messages.length - 1 - messages.findIndex((x) => x.id === m.id);
+    bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="지우기"><div class="vhead"><b>지우기</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+      <button class="model-opt" data-dl="only"><b>이 메시지만 지우기</b><span>앞뒤 이야기는 그대로 둬요.</span></button>
+      ${later ? `<button class="model-opt" data-dl="all"><b>여기서부터 전부 지우기</b><span>이 메시지와 뒤의 ${later}개를 지워요.</span></button>` : ''}</div>`;
+    bg.addEventListener('click', async (e) => {
+      if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      const b = e.target.closest('[data-dl]'); if (!b) return;
+      bg.remove();
+      await api(`/api/messages/${m.id}${b.dataset.dl === 'only' ? '?only=1' : ''}`, { method: 'DELETE' });
+      messages = (await api(`/api/chats/${chatId}`)).messages; drawMessages();
+    });
+    document.body.appendChild(bg);
+  }
+  function openBookmarks() {
+    const list = messages.filter((x) => x.bookmark);
+    const who = (x) => (x.role === 'user' ? (settings.user_name || '나') : isGrp() ? (memberOf(x.speaker_id || character.id)?.name || '') : character.name);
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="북마크"><div class="vhead"><b>북마크 ${list.length}개</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+      ${list.length ? list.map((x) => `<button class="model-opt bm-item" data-bmgo="${x.id}"><b>${esc(who(x))} · ${messages.indexOf(x) + 1}번째</b><span>${esc(x.content.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').slice(0, 90))}…</span></button>`).join('') : '<p class="muted" style="margin:6px 0">아직 북마크가 없어요. 메시지 아래 🔖 버튼으로 표시해 두세요.</p>'}</div>`;
+    bg.addEventListener('click', (e) => {
+      if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      const b = e.target.closest('[data-bmgo]'); if (!b) return;
+      bg.remove(); focusTurn(b.dataset.bmgo);
     });
     document.body.appendChild(bg);
   }
@@ -2387,6 +2435,7 @@ async function viewChat(chatId, focusId = null) {
   };
   $imp.onclick = toggleImp; drawImp();
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
+    { key: 'bookmarks', label: '북마크', icon: ICON.bmark, run: openBookmarks },
     { key: 'trans', label: '번역·병기', icon: ICON.globe2, run: openTransMenu },
     { key: 'status', label: chat.status_on ? '상태창 ON → 끄기' : '상태창 OFF → 켜기', icon: '<b style="font-size:16px">📋</b>', run: async () => {
       const on = !chat.status_on;
@@ -2473,8 +2522,14 @@ async function viewChat(chatId, focusId = null) {
           <div style="display:flex;gap:8px;margin-top:8px"><button class="btn primary" data-act="saveEdit" data-id="${m.id}">저장</button><button class="btn" data-act="cancelEdit">취소</button></div></div>`;
       }
       const isLast = lastAsst && m.id === lastAsst.id;
-      const tools = `<div class="tools">
-          ${isLast && m.swipe_count > 1 ? `<button class="icon-btn" data-act="swipe" data-d="-1" data-id="${m.id}" aria-label="이전 답변">${ICON.prev}</button><span>${m.swipe_idx + 1} / ${m.swipe_count}</span><button class="icon-btn" data-act="swipe" data-d="1" data-id="${m.id}" aria-label="다음 답변">${ICON.next}</button>` : ''}
+      const bm = `<button class="icon-btn${m.bookmark ? ' on' : ''}" data-act="bmark" data-id="${m.id}" aria-label="${m.bookmark ? '북마크 빼기' : '북마크'}" aria-pressed="${!!m.bookmark}">${m.bookmark ? ICON.bmarkOn : ICON.bmark}</button>`;
+      const tools = m.role === 'user' ? `<div class="tools u-tools">
+          <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
+          <button class="icon-btn" data-act="edit" data-id="${m.id}" aria-label="수정">${ICON.edit}</button>
+          ${bm}
+          <button class="icon-btn" data-act="del" data-id="${m.id}" aria-label="지우기">${ICON.trash}</button>
+        </div>` : `<div class="tools">
+          ${isLast && m.swipe_count > 1 ? `<span class="sw"><button class="icon-btn" data-act="swipe" data-d="-1" data-id="${m.id}" aria-label="이전 답변" ${m.swipe_idx === 0 ? 'disabled' : ''}>${ICON.prev}</button><span>${m.swipe_idx + 1}/${m.swipe_count}</span><button class="icon-btn" data-act="swipe" data-d="1" data-id="${m.id}" aria-label="다음 답변" ${m.swipe_idx >= m.swipe_count - 1 ? 'disabled' : ''}>${ICON.next}</button></span>` : ''}
           ${isLast && messages.length > 1 ? `<button class="icon-btn" data-act="regen" aria-label="다시 쓰기">${ICON.redo}</button>` : ''}
           <button class="icon-btn" data-act="edit" data-id="${m.id}" aria-label="수정">${ICON.edit}</button>
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
@@ -2482,7 +2537,8 @@ async function viewChat(chatId, focusId = null) {
           <button class="icon-btn" data-act="scene" data-id="${m.id}" aria-label="이 장면 그리기">${ICON.art}</button>
           ${m.role === 'assistant' ? `<button class="icon-btn${transShow.has(m.id) || transMode() !== 'off' ? ' on' : ''}" data-act="trans" data-id="${m.id}" aria-label="${transBusy.has(m.id) ? '번역하는 중' : '번역 병기'}">${transBusy.has(m.id) ? '…' : ICON.globe2}</button>` : ''}
           <button class="icon-btn" data-act="capture" data-id="${m.id}" aria-label="여기서부터 캡처">${ICON.camera}</button>
-          <button class="icon-btn" data-act="rewind" data-id="${m.id}" aria-label="여기서부터 지우기">${ICON.trash}</button>
+          ${bm}
+          <button class="icon-btn" data-act="del" data-id="${m.id}" aria-label="지우기">${ICON.trash}</button>
         </div>`;
       // 생각 과정(추론 모델)은 접힌 상자로, 영수증 아이콘은 답변마다 늘 보이게
       const think = m.role === 'assistant' && m.thinking ? `<details class="think" ${settings.reasoning_collapsed === false ? 'open' : ''}><summary>💭 생각 과정 <small>${n0(m.thinking.length)}자</small></summary><div class="think-body">${esc(m.thinking)}</div></details>` : '';
@@ -2493,9 +2549,12 @@ async function viewChat(chatId, focusId = null) {
       const brMark = bp ? `<button class="br-mark" data-act="brlist" data-id="${m.id}">${ICON.branch} 여기서 갈라진 이야기 ${bp.length}개</button>` : '';
       const pics = scenes.filter((x) => x.message_id === m.id);
       const scn = pics.length ? `<div class="scn-row">${pics.map((x) => `<button class="scn" data-act="scnview" data-sid="${esc(x.id)}" aria-label="${esc(x.caption || '장면 그림')} 크게 보기"><img src="/api/scenes/${esc(x.id)}/image" loading="lazy" alt=""></button>`).join('')}</div>` : '';
+      const wantTr = m.role === 'assistant' && m.content.trim() && (transMode() !== 'off' || transShow.has(m.id)) && !transMap[tKey(m)];
+      const trNote = !wantTr ? '' : transBusy.has(m.id) ? '<div class="tr-note">🌐 번역하는 중…</div>'
+        : `<div class="tr-note">🌐 ${transErr.has(m.id) ? `번역을 못 했어요 — ${esc(transErr.get(m.id))}` : '아직 번역 전이에요'} <button type="button" class="txt-btn" data-act="trnow" data-id="${m.id}">${transErr.has(m.id) ? '다시 번역' : '번역하기'}</button></div>`;
       const stc = m.role !== 'assistant' ? '' : statusMap[m.id] ? statusCard(statusMap[m.id], isLast) : isLast && statusBusy ? '<div class="st-card st-wait">📋 상태창 적는 중…</div>'
         : isLast && chat.status_on && m.content.trim() ? `<div class="st-card st-miss"><span>📋 ${statusErr ? `상태창을 못 적었어요 — ${esc(statusErr)}` : '이 답변엔 아직 상태창이 없어요'}</span><button type="button" class="txt-btn" data-act="stredo" data-id="${m.id}">${statusErr ? '다시 적기' : '지금 적기'}</button></div>` : '';
-      return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}" id="m-${m.id}">${tag}${think}<div class="turn-body"></div>${scn}${stc}${foot}${brMark}${tools}</div>`;
+      return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}${m.bookmark ? ' bm' : ''}" id="m-${m.id}">${m.bookmark ? '<span class="bm-ribbon" aria-hidden="true"></span>' : ''}${tag}${think}<div class="turn-body"></div>${trNote}${scn}${stc}${foot}${brMark}${tools}</div>`;
     }).join('');
     if (cap) setTimeout(drawCapBar, 0);
     for (const m of messages) {
@@ -2658,15 +2717,22 @@ async function viewChat(chatId, focusId = null) {
     switch (b.dataset.act) {
       case 'swipe': {
         const r = await api(`/api/messages/${id}`, { method: 'PATCH', body: { swipe_idx: m.swipe_idx + Number(b.dataset.d) } });
-        Object.assign(m, r); drawMessages(); break;
+        Object.assign(m, r); drawMessages(); if (transMode() !== 'off' && !transMap[tKey(m)]) translateMsg(m, true); break;
       }
-      case 'regen': await run(`/api/chats/${chatId}/regenerate`); break;
+      case 'regen': openRegen(); break;
+      case 'bmark': {
+        const r = await api(`/api/messages/${id}`, { method: 'PATCH', body: { bookmark: !m.bookmark } });
+        m.bookmark = r.bookmark; drawMessages(); toast(m.bookmark ? '북마크했어요. 방 메뉴 → 북마크에서 모아 봐요.' : '북마크를 뺐어요.');
+        break;
+      }
+      case 'del': openDelete(m); break;
+      case 'trnow': translateMsg(m); break;
       case 'brlist': openBranches(chatId); break;
       case 'stedit': openStatusEdit(id); break;
       case 'trans': {
-        if (transMode() !== 'off') { if (transMap[id]?.hash !== linesHash(textLines(m.content))) translateMsg(m); else openTransMenu(); break; }
+        if (transMode() !== 'off') { if (!transMap[tKey(m)]) translateMsg(m); else openTransMenu(); break; }
         if (transShow.has(id)) { transShow.delete(id); drawMessages(); break; }
-        transShow.add(id); if (transMap[id]?.hash === linesHash(textLines(m.content))) drawMessages(); else translateMsg(m);
+        transShow.add(id); if (transMap[tKey(m)]) drawMessages(); else translateMsg(m);
         break;
       }
       case 'capture': startCapture(id); break;

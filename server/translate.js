@@ -20,17 +20,31 @@ if (!db.prepare('PRAGMA table_info(messages)').all().some((x) => x.name === 'ori
 if (!db.prepare('PRAGMA table_info(chats)').all().some((x) => x.name === 'trans_mode')) db.exec("ALTER TABLE chats ADD COLUMN trans_mode TEXT NOT NULL DEFAULT 'off'");
 
 export const TRANS_MODES = ['off', 'both', 'only'];
+// 한글이 있고 한자·가나가 없으며 로마자가 적은 줄 = 이미 한국어
+const HANGUL_LINE = (l) => /[\uac00-\ud7a3]/.test(l) && !/[\u3040-\u30ff\u3400-\u9fff]/.test(l) && (l.match(/[A-Za-z]/g) || []).length < (l.match(/[\uac00-\ud7a3]/g) || []).length;
 
 export function getTranslations(chatId, lang) {
-  return db.prepare('SELECT t.message_id, t.hash, t.lines FROM translations t JOIN messages m ON m.id = t.message_id WHERE m.chat_id = ? AND t.lang = ?').all(chatId, lang)
-    .map((r) => ({ message_id: r.message_id, hash: r.hash, lines: JSON.parse(r.lines) }));
+  // 키는 「메시지id|해시」: 다시 쓰기로 생긴 답변마다 번역을 따로 둔다 (옛 키는 메시지id만)
+  return db.prepare("SELECT t.message_id, t.hash, t.lines FROM translations t JOIN messages m ON m.id = (CASE WHEN instr(t.message_id, '|') > 0 THEN substr(t.message_id, 1, instr(t.message_id, '|') - 1) ELSE t.message_id END) WHERE m.chat_id = ? AND t.lang = ?").all(chatId, lang)
+    .map((r) => ({ message_id: r.message_id.split('|')[0], hash: r.hash, lines: JSON.parse(r.lines) }));
 }
 
 export async function translateLines({ conn, chatId, messageId, lines, hash, lang, names = [] }) {
   const src = (Array.isArray(lines) ? lines : []).map((l) => String(l ?? '').slice(0, 2000)).slice(0, 300);
   if (!src.length) return { message_id: messageId, hash, lines: [] };
-  const cached = messageId ? db.prepare('SELECT hash, lines FROM translations WHERE message_id = ? AND lang = ?').get(messageId, lang) : null;
+  const key = messageId ? `${messageId}|${hash}` : null;
+  const cached = key ? db.prepare('SELECT hash, lines FROM translations WHERE message_id = ? AND lang = ?').get(key, lang) : null;
   if (cached && cached.hash === hash) return { message_id: messageId, hash, lines: JSON.parse(cached.lines) };
+  // 한국어로 옮길 때 이미 한국어인 줄(한자·가나가 없는 줄)은 모델에 안 보낸다: 대사만 외국어인 답변이면 훨씬 짧아진다
+  if (/한국어|korean/i.test(lang)) {
+    const need = src.map((l, i) => (HANGUL_LINE(l) ? -1 : i)).filter((i) => i >= 0);
+    if (need.length < src.length) {
+      const sub = need.length ? (await translateLines({ conn, chatId, messageId: null, lines: need.map((i) => src[i]), hash: '', lang: `${lang} `, names })).lines : [];
+      const out = src.slice(); need.forEach((i, k) => { out[i] = sub[k] || src[i]; });
+      if (key) db.prepare('INSERT INTO translations(message_id, lang, hash, lines, created_at) VALUES(?,?,?,?,?) ON CONFLICT(message_id, lang) DO UPDATE SET hash = excluded.hash, lines = excluded.lines, created_at = excluded.created_at').run(key, lang, hash, JSON.stringify(out), now());
+      return { message_id: messageId, hash, lines: out };
+    }
+  }
   const sys = `너는 롤플레이 소설 번역가다. 주어진 줄들을 ${lang}로 자연스럽게 번역한다.
 - 줄 수와 순서를 정확히 지킨다. 줄 하나에 번역 하나. 합치거나 나누지 않는다.
 - 소설 문체·말투·감정·존댓말/반말을 살린다. 대사의 따옴표, *행동* 같은 기호는 그대로 둔다.
@@ -52,7 +66,7 @@ JSON만 출력: {"t":["1번째 줄 번역","2번째 줄 번역", ...]}`;
   if (out.length > src.length) out = [...out.slice(0, src.length - 1), out.slice(src.length - 1).join(' ')];
   while (out.length < src.length) out.push('');
   if (messageId) db.prepare('INSERT INTO translations(message_id, lang, hash, lines, created_at) VALUES(?,?,?,?,?) ON CONFLICT(message_id, lang) DO UPDATE SET hash = excluded.hash, lines = excluded.lines, created_at = excluded.created_at')
-    .run(messageId, lang, hash, JSON.stringify(out), now());
+    .run(key, lang, hash, JSON.stringify(out), now());
   return { message_id: messageId, hash, lines: out };
 }
 

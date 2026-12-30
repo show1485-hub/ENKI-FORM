@@ -58,7 +58,7 @@ import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripN
 const msgRow = (r) => {
   const swipes = parse(r.swipes, ['']);
   const th = parse(r.thinking, []);
-  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', orig: r.role === 'user' && r.orig ? r.orig : undefined, thinking: th[r.swipe_idx] || '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at, speaker_id: r.speaker_id || null, proactive: !!r.proactive };
+  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', orig: r.role === 'user' && r.orig ? r.orig : undefined, thinking: th[r.swipe_idx] || '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at, speaker_id: r.speaker_id || null, proactive: !!r.proactive, bookmark: !!r.bookmark };
 };
 const listMessages = (chatId) => db.prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY seq').all(chatId).map(msgRow);
 // 모델에 보낼 대화 기록. 그룹이면 답변 앞에 【이름】을 붙여 누가 말했는지 알려 준다.
@@ -430,6 +430,7 @@ app.patch('/api/messages/:id', (req, res) => {
   let idx = r.swipe_idx;
   if (Number.isInteger(req.body?.swipe_idx)) idx = Math.max(0, Math.min(swipes.length - 1, req.body.swipe_idx));
   if (typeof req.body?.content === 'string') swipes[idx] = req.body.content;
+  if (typeof req.body?.bookmark === 'boolean') { db.prepare('UPDATE messages SET bookmark = ? WHERE id = ?').run(req.body.bookmark ? 1 : 0, r.id); r.bookmark = req.body.bookmark ? 1 : 0; }
   const orig = typeof req.body?.content === 'string' && r.role === 'user' ? null : r.orig; // 직접 고치면 원문 짝은 버린다
   db.prepare('UPDATE messages SET swipes = ?, swipe_idx = ?, orig = ? WHERE id = ?').run(JSON.stringify(swipes), idx, orig, r.id);
   res.json(msgRow({ ...r, swipes: JSON.stringify(swipes), swipe_idx: idx, orig }));
@@ -439,7 +440,8 @@ app.patch('/api/messages/:id', (req, res) => {
 app.delete('/api/messages/:id', (req, res) => {
   const r = db.prepare('SELECT chat_id, seq FROM messages WHERE id = ?').get(req.params.id);
   if (!r) return res.status(404).json({ error: '메시지가 없어요.' });
-  db.prepare('DELETE FROM messages WHERE chat_id = ? AND seq >= ?').run(r.chat_id, r.seq);
+  if (req.query.only) db.prepare('DELETE FROM messages WHERE id = ?').run(req.params.id); // 이 메시지만
+  else db.prepare('DELETE FROM messages WHERE chat_id = ? AND seq >= ?').run(r.chat_id, r.seq);
   pruneMemories(r.chat_id); // 없어진 턴의 기억도 정리
   res.json({ ok: true });
 });
@@ -697,7 +699,7 @@ app.post('/api/chats/:id/stop', (req, res) => {
 });
 
 // 한 번의 요청에 보낼 메시지를 조립한다 (실제 생성과 미리보기가 같이 쓴다)
-function assemble(chatId, history, sem = null, speakerId = null) {
+function assemble(chatId, history, sem = null, speakerId = null, note = '') {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
   const c = getChar(chat.character_id);
   const s = settingsFor(chatId);
@@ -732,7 +734,7 @@ function assemble(chatId, history, sem = null, speakerId = null) {
       ...(lengthRule(s) ? [lengthRule(s)] : [])
     ],
     // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
-    finalText: (() => { const u = [...history].reverse().find((h) => h.role === 'user'); return (u && directiveFor(u.content, c.card)) || ''; })()
+    finalText: (() => { const u = [...history].reverse().find((h) => h.role === 'user'); const d = (u && directiveFor(u.content, c.card)) || ''; return [d, note ? `(이번 답변은 이렇게 다시 써 줘: ${note})` : ''].filter(Boolean).join('\n\n'); })()
   });
   return { chat, c, s, conn, model, lore, messages, dropped, speaker };
 }
@@ -758,9 +760,9 @@ async function semanticFor(chatId, history) {
 }
 
 // 답변 하나를 써서 저장한다. 그룹이면 speakerId 캐릭터로.
-async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live, kind = 'chat' }) {
+async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live, kind = 'chat', note = '' }) {
   const sem = await semanticFor(chatId, history);
-  const { chat, s, conn, model, lore, messages, dropped, speaker } = assemble(chatId, history, sem, speakerId);
+  const { chat, s, conn, model, lore, messages, dropped, speaker } = assemble(chatId, history, sem, speakerId, note);
   // 연결마다 정한 추론 세기·공급자 순서가 있으면 그걸 쓴다
   const sp = { ...s, ...(conn.reasoning ? { reasoning_effort: conn.reasoning } : {}), ...(conn.providerOrder?.length ? { provider_order: conn.providerOrder } : {}) };
   const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(targetId);
@@ -809,13 +811,13 @@ async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live
 }
 
 // 한 번의 요청: 보통은 답 하나, 그룹이면 어울리는 캐릭터가 차례로 이어서 (최대 group_chain 명)
-async function generate(req, res, { chatId, targetId, history, speakerId = null, userText = '', chain = false }) {
+async function generate(req, res, { chatId, targetId, history, speakerId = null, userText = '', chain = false, note = '' }) {
   const send = sse(res);
   const ctrl = new AbortController(); // 멈추기 버튼(/stop)으로만 끊는다
   const live = { ctrl, id: targetId, text: '', think: '' };
   LIVE.set(chatId, live);
   try {
-    let reply = await writeOne({ chatId, targetId, history, speakerId, send, ctrl, live });
+    let reply = await writeOne({ chatId, targetId, history, speakerId, send, ctrl, live, note });
     const mem = listMembers(chatId);
     if (chain && mem.length >= 2) {
       const spoken = [speakerId];
@@ -845,6 +847,7 @@ async function generate(req, res, { chatId, targetId, history, speakerId = null,
 }
 
 // ---------- 상태창 ----------
+if (!db.prepare('PRAGMA table_info(messages)').all().some((x) => x.name === 'bookmark')) db.exec('ALTER TABLE messages ADD COLUMN bookmark INTEGER NOT NULL DEFAULT 0');
 const STATUS_BUSY = new Set();
 const STATUS_ERR = new Map(); // chatId → { message_id, error }
 function lastAssistantId(chatId) { return [...listMessages(chatId)].reverse().find((m) => m.role === 'assistant' && m.content.trim())?.id || null; }
@@ -955,7 +958,8 @@ app.post('/api/chats/:id/regenerate', async (req, res) => {
   const last = msgs[msgs.length - 1];
   if (!last || last.role !== 'assistant' || msgs.length < 2) return res.status(400).json({ error: '다시 쓸 답변이 없어요.' });
   const history = historyFor(req.params.id, msgs.slice(0, -1));
-  await generate(req, res, { chatId: req.params.id, targetId: last.id, history, speakerId: last.speaker_id || null });
+  const note = String(req.body?.note || '').trim().slice(0, 1000);
+  await generate(req, res, { chatId: req.params.id, targetId: last.id, history, speakerId: last.speaker_id || null, note });
 });
 
 // ---------- 모드 변수 ({{#if .이름 == 값}}) ----------
