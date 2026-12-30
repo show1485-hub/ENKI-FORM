@@ -48,6 +48,7 @@ import { searchMessages, exportChat } from './export.js';
 import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
 import { getConfig as proConfig, saveConfig as proSave, dueChats, markTry, agoText, localNow } from './proactive.js';
 import { NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, scenePrompt, naiGenerate, saveScene, listScenes, sceneImage, deleteScene } from './scene.js';
+import * as Ph from './phone.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
 import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
@@ -698,7 +699,8 @@ function assemble(chatId, history, sem = null, speakerId = null) {
       ...memoryTail({ chatId, characterId: c.id, droppedTurns: turnsInPrefix(history, dropped), settings: s, pickIds: sem?.memIds || null }),
       ...petTail(chatId, { char: c.name, user: s.user_name || '나' }),
       ...hamdokuTail(chatId, c.name),
-      ...placeTail(chatId)
+      ...placeTail(chatId),
+      ...Ph.phoneTail(chatId, s.user_name || '나')
     ],
     // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
     finalText: (() => { const u = [...history].reverse().find((h) => h.role === 'user'); return (u && directiveFor(u.content, c.card)) || ''; })()
@@ -857,6 +859,98 @@ app.post('/api/chats/:id/regenerate', async (req, res) => {
   const history = historyFor(req.params.id, msgs.slice(0, -1));
   await generate(req, res, { chatId: req.params.id, targetId: last.id, history, speakerId: last.speaker_id || null });
 });
+
+// ---------- 숨숨폰 ----------
+function phoneCtx(chatId) {
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
+  if (!chat) throw new Error('채팅이 없어요.');
+  const s = settingsFor(chatId);
+  const userName = s.user_name || '나';
+  const mem = listMembers(chatId);
+  const castChars = (mem.length >= 2 ? mem.map((m) => getChar(m.id)) : [getChar(chat.character_id)]).filter(Boolean);
+  const fill = (t, name) => fillMacros(t || '', { char: name, user: userName });
+  const history = historyFor(chatId);
+  const lore = selectLore({ characterId: chat.character_id, history, settings: s });
+  const mems = db.prepare("SELECT kind, no, text FROM memories WHERE chat_id = ? AND (kind = 'long' OR merged_into IS NULL) ORDER BY start_turn").all(chatId);
+  const one = castChars.length === 1 ? castChars[0].name : null;
+  const recent = history.slice(-10).map((h) => `${h.role === 'user' ? userName : one || ''}${h.role === 'user' || one ? ': ' : ''}${h.content.trim().slice(0, 1200)}`).join('\n\n');
+  return {
+    chat, s,
+    conn: resolveAux(s.phone_model, chat),
+    cast: castChars.map((c) => ({ id: c.id, name: c.name })),
+    ctx: {
+      userName, persona: fill(s.user_persona, castChars[0]?.name).slice(0, 1200),
+      cast: castChars.map((c) => ({ name: c.name, brief: [fill(c.card.description, c.name), c.card.personality ? `성격: ${fill(c.card.personality, c.name)}` : ''].filter(Boolean).join('\n').slice(0, 1800) })),
+      lore: [lore.front, ...lore.tail].filter(Boolean).join('\n\n').slice(0, 3000),
+      memories: mems.map((m) => m.text).join('\n').slice(0, 2500),
+      recent: recent || '(아직 이야기가 시작되지 않았어요)'
+    }
+  };
+}
+const phoneTry = (fn) => async (req, res) => { try { res.json(await fn(req)); } catch (e) { res.status(400).json({ error: e.message }); } };
+const pc = (req) => { const x = phoneCtx(req.params.id); Ph.ensureCast(req.params.id, x.cast); return x; };
+app.get('/api/chats/:id/phone', phoneTry((req) => {
+  const x = pc(req); const owner = String(req.query.owner || 'me');
+  return { config: Ph.phoneConfig(req.params.id), user_name: x.ctx.userName, contacts: Ph.listContacts(req.params.id), threads: Ph.listThreads(req.params.id, owner),
+    unread: { me: Ph.listThreads(req.params.id, 'me').reduce((a, t) => a + t.unread, 0) }, weather: Ph.getWeather(req.params.id), events: Ph.listEvents(req.params.id).filter((e) => !e.done).length };
+}));
+app.put('/api/chats/:id/phone/config', phoneTry((req) => Ph.savePhoneConfig(req.params.id, req.body || {})));
+// 연락처
+app.post('/api/chats/:id/phone/contacts', phoneTry((req) => Ph.addContact(req.params.id, req.body || {})));
+app.post('/api/chats/:id/phone/contacts/discover', phoneTry(async (req) => { const x = pc(req); return Ph.discoverContacts({ conn: x.conn, chatId: req.params.id, ctx: x.ctx }); }));
+app.put('/api/phone/contacts/:cid', phoneTry((req) => Ph.updateContact(req.params.cid, req.body || {})));
+app.delete('/api/phone/contacts/:cid', phoneTry((req) => (Ph.deleteContact(req.params.cid), { ok: true })));
+// 메시지
+app.post('/api/chats/:id/phone/threads', phoneTry((req) => Ph.openThread(req.params.id, 'me', ['me', ...(req.body?.members || [])], req.body?.title)));
+app.get('/api/phone/threads/:tid', phoneTry((req) => { const t = Ph.getThread(req.params.tid); if (!t) throw new Error('대화방이 없어요.'); if (req.query.read === '1') Ph.readThread(t.id); return { thread: t, messages: Ph.threadMsgs(t.id) }; }));
+app.delete('/api/phone/threads/:tid', phoneTry((req) => (Ph.deleteThread(req.params.tid), { ok: true })));
+app.delete('/api/phone/msgs/:mid', phoneTry((req) => (Ph.deleteMsg(req.params.mid), { ok: true })));
+app.post('/api/phone/threads/:tid/send', phoneTry((req) => {
+  const t = Ph.getThread(req.params.tid); if (!t || t.owner !== 'me') throw new Error('내 폰 대화방에서만 보낼 수 있어요.');
+  const text = String(req.body?.text || '').trim(); if (!text) throw new Error('보낼 내용이 없어요.');
+  return Ph.addMsg(t.id, 'me', text, req.body?.kind || 'text');
+}));
+app.post('/api/phone/threads/:tid/reply', phoneTry(async (req) => {
+  const t = Ph.getThread(req.params.tid); if (!t || t.owner !== 'me') throw new Error('내 폰 대화방에서만 답장을 받을 수 있어요.');
+  const x = phoneCtx(t.chat_id); const made = await Ph.replyThread({ conn: x.conn, chatId: t.chat_id, ctx: x.ctx, threadId: t.id }); Ph.readThread(t.id); return made;
+}));
+app.post('/api/chats/:id/phone/peek', phoneTry(async (req) => { const x = pc(req); return Ph.peekPhone({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, ownerId: req.body?.owner }); }));
+// 메모
+app.get('/api/chats/:id/phone/notes', phoneTry((req) => Ph.listNotes(req.params.id, String(req.query.owner || 'me'))));
+app.post('/api/chats/:id/phone/notes', phoneTry((req) => Ph.saveNote(req.params.id, null, { ...req.body, owner: 'me' })));
+app.put('/api/phone/notes/:nid', phoneTry((req) => Ph.saveNote(null, req.params.nid, req.body || {})));
+app.delete('/api/phone/notes/:nid', phoneTry((req) => (Ph.deleteNote(req.params.nid), { ok: true })));
+app.post('/api/chats/:id/phone/diary', phoneTry(async (req) => { const x = pc(req); return Ph.writeDiary({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, ownerId: req.body?.owner }); }));
+// SNS
+app.get('/api/chats/:id/phone/sns/:app', phoneTry((req) => Ph.listPosts(req.params.id, req.params.app)));
+app.post('/api/chats/:id/phone/sns/:app/refresh', phoneTry(async (req) => { const x = pc(req); await Ph.refreshSns({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, app: req.params.app }); return Ph.listPosts(req.params.id, req.params.app); }));
+app.post('/api/chats/:id/phone/sns/:app/post', phoneTry(async (req) => {
+  const text = String(req.body?.text || '').trim(); if (!text) throw new Error('올릴 글을 적어 주세요.');
+  const x = pc(req); const pid = Ph.addPost(req.params.id, req.params.app, { author: x.ctx.userName, handle: '@me', text, mine: true });
+  await Ph.snsReact({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, postId: pid }).catch((e) => console.warn('SNS 반응 실패:', e.message));
+  return Ph.listPosts(req.params.id, req.params.app);
+}));
+app.post('/api/phone/posts/:pid/comment', phoneTry(async (req) => {
+  const p = db.prepare('SELECT * FROM phone_posts WHERE id = ?').get(req.params.pid); if (!p) throw new Error('게시물이 없어요.');
+  const x = phoneCtx(p.chat_id); const text = String(req.body?.text || '').trim(); if (!text) throw new Error('댓글을 적어 주세요.');
+  Ph.addComment(p.id, { author: x.ctx.userName, text, mine: true });
+  await Ph.snsReact({ conn: x.conn, chatId: p.chat_id, ctx: x.ctx, postId: p.id }).catch((e) => console.warn('SNS 반응 실패:', e.message));
+  return Ph.listPosts(p.chat_id, p.app).find((q) => q.id === p.id);
+}));
+app.post('/api/phone/posts/:pid/like', phoneTry((req) => (Ph.likePost(req.params.pid), { ok: true })));
+app.delete('/api/phone/posts/:pid', phoneTry((req) => (Ph.deletePost(req.params.pid), { ok: true })));
+// 일정 · 날씨
+app.get('/api/chats/:id/phone/events', phoneTry((req) => Ph.listEvents(req.params.id)));
+app.post('/api/chats/:id/phone/events', phoneTry((req) => (Ph.saveEvent(req.params.id, null, req.body || {}), Ph.listEvents(req.params.id))));
+app.put('/api/phone/events/:eid', phoneTry((req) => { const e = db.prepare('SELECT chat_id FROM phone_events WHERE id = ?').get(req.params.eid); Ph.saveEvent(e.chat_id, req.params.eid, req.body || {}); return Ph.listEvents(e.chat_id); }));
+app.delete('/api/phone/events/:eid', phoneTry((req) => (Ph.deleteEvent(req.params.eid), { ok: true })));
+app.post('/api/chats/:id/phone/events/discover', phoneTry(async (req) => { const x = pc(req); await Ph.discoverEvents({ conn: x.conn, chatId: req.params.id, ctx: x.ctx }); return Ph.listEvents(req.params.id); }));
+app.post('/api/chats/:id/phone/weather', phoneTry(async (req) => { const x = pc(req); return Ph.makeWeather({ conn: x.conn, chatId: req.params.id, ctx: x.ctx }); }));
+// 갤러리: 장면 그림 + 메시지로 주고받은 사진(설명)
+app.get('/api/chats/:id/phone/gallery', phoneTry((req) => ({
+  scenes: listScenes(req.params.id).map((x) => ({ id: x.id, caption: x.prompt.caption || '', created_at: x.created_at })),
+  photos: db.prepare(`SELECT m.id, m.sender, m.text, m.created_at FROM phone_msgs m JOIN phone_threads t ON t.id = m.thread_id WHERE t.chat_id = ? AND m.kind = 'photo' ORDER BY m.created_at DESC LIMIT 100`).all(req.params.id)
+})));
 
 // ---------- 장면 이미지 (NAI) ----------
 app.get('/api/nai', (req, res) => res.json({ token: naiTokenInfo(), models: NAI_MODELS }));

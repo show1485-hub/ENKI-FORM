@@ -169,6 +169,7 @@ const DEFAULT_SETTINGS = {
   community_model: '',
   helper_model: '',
   group_chain: 2, // 그룹에서 한 번에 이어 말하는 최대 캐릭터 수
+  phone_model: '', // 숨숨폰 (문자·SNS·일기) 보조 모델
   scene_model: '', // 장면 → NAI 태그로 바꿀 보조 모델 (비우면 대화 연결)
   nai_model: 'nai-diffusion-5-full', nai_size: 'portrait', nai_steps: 28, nai_scale: 5, nai_sampler: 'k_euler_ancestral',
   nai_quality: true, nai_quality_tags: 'very aesthetic, masterpiece, no text',

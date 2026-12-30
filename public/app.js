@@ -33,6 +33,7 @@ const ICON = {
   branch: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg>',
   bell: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
   art: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5L20 17"/></svg>',
+  phone: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>',
   tower: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="9" height="3" rx="1.2"/><rect x="10" y="10" width="10" height="3" rx="1.2"/><path d="M8.5 6v15M15 13v8M4 21h16"/><path d="M8.5 9h-.01M8.5 12h-.01M8.5 15h-.01"/></svg>',
   ham: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 8.5 5 4.5l4 2M17.5 8.5 19 4.5l-4 2"/><path d="M4 15c0-4.4 3.6-8 8-8s8 3.6 8 8c0 2.8-3.6 4.5-8 4.5S4 17.8 4 15z"/><circle cx="9.3" cy="13" r=".9" fill="currentColor" stroke="none"/><circle cx="14.7" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>',
   talk: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M17 9h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-3"/></svg>',
@@ -226,7 +227,7 @@ function openModelPicker({ settings, current, onPick, personas, personaId, onPer
 }
 
 // 대화방 안의 소메뉴 (기억·펫·커뮤니티·영수증)
-const ROOM_TABS = [['chat', '대화', 'book'], ['memory', '기억', 'star'], ['place', '장소', 'place'], ['pet', '펫', 'paw'], ['community', '커뮤니티', 'talk'], ['receipts', '영수증', 'receipt']];
+const ROOM_TABS = [['chat', '대화', 'book'], ['phone', '폰', 'phone'], ['memory', '기억', 'star'], ['place', '장소', 'place'], ['pet', '펫', 'paw'], ['community', '커뮤니티', 'talk'], ['receipts', '영수증', 'receipt']];
 const roomHref = (k, id) => (k === 'chat' ? `#/chat/${id}` : k === 'receipts' ? `#/receipts?chat=${id}` : `#/${k}/${id}`);
 function roomTabs(chatId, active) {
   return `<nav class="room-tabs" aria-label="이 대화방 메뉴">${ROOM_TABS.map(([k, l, ic]) => `<a href="${roomHref(k, esc(chatId))}" ${k === active ? 'aria-current="page"' : ''}>${ICON[ic]}${l}</a>`).join('')}</nav>`;
@@ -1199,7 +1200,7 @@ async function viewSettings() {
       ${editing ? '' : '<button class="btn" type="button" data-cnew style="align-self:flex-start">+ 새 연결</button>'}
     </section>
     <section class="set-card"><h2>보조 작업 연결</h2><p class="hint">비워 두면 그 대화에서 쓰는 연결을 그대로 따라요. 싼 모델을 골라 두면 비용을 아낄 수 있어요.</p>
-      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}${auxSel('scene_model', '장면 → 그림 태그')}</div></section>
+      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}${auxSel('scene_model', '장면 → 그림 태그')}${auxSel('phone_model', '숨숨폰')}</div></section>
     <section class="set-card"><h2>장면 이미지 <small>NovelAI</small></h2><p class="hint">채팅에서 메시지의 🎨 버튼을 누르면 그 장면을 NAI로 그려요. 먼저 보조 모델이 장면을 영어 태그로 바꾸고(영수증에 「장면 태그」), 그 태그로 NAI가 그림을 그려요. NAI 비용은 NAI 구독·Anlas에서 나가요.</p>
       <div class="mk-field"><span class="lbl">NAI 토큰</span><small>NovelAI 웹 → 설정 → 계정 → 「Get Persistent API Token」. 암호화해서 저장하고 화면에는 끝 4자리만 보여요.</small>
         ${nai.token?.has ? `<div class="row" style="gap:8px"><span class="mono">••••${esc(nai.token.last4)}</span>${nai.token.from_env ? '<small class="muted">서버 .env의 NAI_TOKEN</small>' : '<button type="button" class="btn" data-naitok-del>지우기</button>'}</div>` : ''}
@@ -1655,6 +1656,7 @@ async function viewSettings() {
 // ---------- 캣타워 (영수증·햄도쿠 같은 놀거리 모음) ----------
 const TOWER = [
   { key: 'hamdoku', title: '햄도쿠', desc: '캐릭터와 함께 햄스터 찾기 퍼즐 · 협동·대결·구경', art: '/art/ham-happy.png', needChat: true, href: (id) => `#/tower/hamdoku/${id}` },
+  { key: 'phone', title: '숨숨폰', desc: '이야기 속 휴대폰 · 문자·SNS·일정, 캐릭터 폰 훔쳐보기', art: '/art/st-cat-box.webp', needChat: true, href: (id) => `#/phone/${id}` },
   { key: 'place', title: '장소 도안', desc: '캐릭터가 있는 곳을 도면으로 · 누가 어디서 뭘 하는지', art: '/art/st-house-8.webp', needChat: true, href: (id) => `#/place/${id}` },
   { key: 'receipts', title: '영수증', desc: '답변마다 모델·토큰·캐시·비용 · 이번 달 합계', art: '/art/st-pair-eat.webp', href: () => '#/receipts' },
   { key: 'community', title: '익명 커뮤니티', desc: '이야기를 본 그 세계 사람들의 게시판', art: '/art/st-heads.webp', needChat: true, href: (id) => `#/community/${id}` },
@@ -1699,6 +1701,14 @@ async function viewHamdoku(chatId) {
   pageCleanup = () => { try { unmount(); } catch { /* 무시 */ } };
 }
 
+
+// ---------- 숨숨폰 ----------
+async function viewPhone(chatId) {
+  const { mountPhone } = await import('/phone.js');
+  $app.innerHTML = '<div class="ph-page"></div>';
+  const stop = mountPhone($app.querySelector('.ph-page'), { chatId, api, esc, toast, backHref: `#/chat/${chatId}` });
+  pageCleanup = stop;
+}
 
 // ---------- 장소 도안 ----------
 const FLOOR_COLOR = { wood: '#E9CDA4', stone: '#D3CBC1', tile: '#DCE7EC', carpet: '#EBC1BC', grass: '#C6E0AE', water: '#AFD3EC', dirt: '#DDC39E', snow: '#F1F5F8', sand: '#F1E1B8', concrete: '#D9D9D6' };
@@ -2205,6 +2215,7 @@ async function viewChat(chatId, focusId = null) {
     if (busy) { api(`/api/chats/${chatId}/stop`, { method: 'POST' }).catch(() => {}); detach = null; busy.abort(); return; }
     const text = $input.value.trim();
     if (text === '!펫') { $input.value = ''; location.hash = `#/pet/${chatId}`; return; } // 펫 화면 열기
+    if (text === '!폰' || text === '!휴대폰') { $input.value = ''; location.hash = `#/phone/${chatId}`; return; } // 숨숨폰 열기
     if (text === '!장소' || text === '!도안') { $input.value = ''; location.hash = `#/place/${chatId}`; return; } // 장소 도안 열기
     if (text === '!햄도쿠' || text === '!햄스터') { $input.value = ''; location.hash = `#/tower/hamdoku/${chatId}`; return; } // 햄도쿠 열기
     const last = messages[messages.length - 1];
@@ -2794,6 +2805,7 @@ async function route() {
     else if (h.split('?')[0] === '/receipts') await viewReceipts(new URLSearchParams(h.split('?')[1] || '').get('chat') || '');
     else if (h.startsWith('/community/')) await viewCommunity(decodeURIComponent(h.slice(11)));
     else if (h.startsWith('/place/')) await viewPlace(decodeURIComponent(h.slice(7)));
+    else if (h.startsWith('/phone/')) await viewPhone(decodeURIComponent(h.slice(7)));
     else if (h === '/tower' || h.startsWith('/tower/')) await viewTower(h.slice(7).replace(/^\//, ''));
     else await viewList();
   } catch (e) {
