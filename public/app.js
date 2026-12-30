@@ -2081,6 +2081,7 @@ async function viewChat(chatId, focusId = null) {
         <a class="icon-btn" href="${members.length >= 2 ? '#/chats' : `#/char/${esc(character.id)}`}" aria-label="뒤로">${ICON.back}</a>
         ${data.branched ? `<button class="icon-btn br-head" id="brBtn" aria-label="갈림길 보기">${ICON.branch}</button>` : ''}
         <div class="title"><b id="chatName">${esc(members.length >= 2 ? members.map((m) => m.name).join(' · ') : character.name)}</b><span>${esc(chat.title)}</span></div>
+        <button class="imp-chip" id="impBtn" type="button"></button>
         <button class="model-chip" id="modelBtn" type="button" aria-label="이 대화의 연결 바꾸기"></button>
         <span class="cache" id="cache" title="최근 답변들의 입력 토큰 중 캐시로 읽은 비율"></span>
         <button class="icon-btn" id="roomBtn" aria-label="이 대화방 메뉴 (기억·펫·커뮤니티·영수증)">${ICON.menu}</button>
@@ -2107,7 +2108,24 @@ async function viewChat(chatId, focusId = null) {
       document.getElementById('chatName').textContent = isGrp() ? members.map((m) => m.name).join(' · ') : members[0]?.name || character.name;
       drawGm(); drawMessages(); toast(isGrp() ? '멤버를 바꿨어요.' : '1:1 대화가 됐어요.');
     } });
+  // 사칭 토글: OFF(기본) = 캐릭터가 내 말·행동을 쓰지 않음, ON = 함께 써도 됨
+  const $imp = document.getElementById('impBtn');
+  const drawImp = () => {
+    const on = !!chat.impersonate;
+    $imp.textContent = on ? '사칭 ON' : '사칭 OFF';
+    $imp.classList.toggle('on', on);
+    $imp.setAttribute('aria-pressed', String(on));
+    $imp.setAttribute('aria-label', on ? '사칭 켜짐: 캐릭터가 내 대사·행동도 써요. 눌러서 끄기' : '사칭 꺼짐: 캐릭터가 내 대사·행동을 쓰지 않아요. 눌러서 켜기');
+  };
+  const toggleImp = async () => {
+    const on = !chat.impersonate;
+    await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { impersonate: on } });
+    chat.impersonate = on ? 1 : 0; drawImp();
+    toast(on ? '사칭 ON — 캐릭터가 내 대사·행동도 함께 써요.' : '사칭 OFF — 캐릭터가 내 대사·행동을 쓰지 않고, 쓰면 그 줄부터 잘라요.');
+  };
+  $imp.onclick = toggleImp; drawImp();
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
+    { key: 'imp', label: chat.impersonate ? '사칭 ON → 끄기' : '사칭 OFF → 켜기', icon: ICON.paw, run: toggleImp },
     { key: 'members', label: isGrp() ? '그룹 멤버' : '그룹으로', icon: ICON.paw, run: editMembers },
     { key: 'pvars', label: '문체 모드', icon: ICON.gear, run: () => openPromptVars(chatId) },
     { key: 'proactive', label: '먼저 말 걸기', icon: ICON.bell, run: () => openProactive(chatId, async () => { messages = (await api(`/api/chats/${chatId}`)).messages; drawMessages(); toBottom(); }) },

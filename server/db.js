@@ -223,6 +223,7 @@ export function syncDefaultPersona() {
   if (p) saveSettings({ default_persona: p.id, user_name: p.name, user_persona: p.description });
 }
 // 대화마다 쓸 설정: 그 대화의 페르소나가 있으면 내 이름·페르소나를 바꿔 끼운다
+if (!db.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'impersonate')) db.exec('ALTER TABLE chats ADD COLUMN impersonate INTEGER NOT NULL DEFAULT 0'); // 사칭: 0 금지(OFF), 1 허용(ON)
 if (!db.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'prompt_vars')) db.exec("ALTER TABLE chats ADD COLUMN prompt_vars TEXT NOT NULL DEFAULT '{}'");
 export function settingsFor(chatId) {
   const s = getSettings();

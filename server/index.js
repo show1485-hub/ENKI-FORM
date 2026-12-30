@@ -51,6 +51,7 @@ import { hasNaiToken, NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, sce
 import * as Ph from './phone.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
+import { impersonateRule, cutImpersonation } from './imperson.js';
 import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
 const msgRow = (r) => {
   const swipes = parse(r.swipes, ['']);
@@ -405,6 +406,7 @@ app.patch('/api/chats/:id', (req, res) => {
   if ('persona_id' in (req.body || {})) db.prepare('UPDATE chats SET persona_id = ? WHERE id = ?').run(req.body.persona_id || null, req.params.id);
   if ('connection_id' in (req.body || {})) db.prepare('UPDATE chats SET connection_id = ?, model = NULL WHERE id = ?').run(req.body.connection_id && getConnection(req.body.connection_id) ? req.body.connection_id : null, req.params.id);
   if ('model' in (req.body || {})) db.prepare('UPDATE chats SET model = ? WHERE id = ?').run(String(req.body.model || '').trim().slice(0, 120) || null, req.params.id);
+  if ('impersonate' in (req.body || {})) db.prepare('UPDATE chats SET impersonate = ? WHERE id = ?').run(req.body.impersonate ? 1 : 0, req.params.id);
   if (typeof req.body?.title === 'string') db.prepare('UPDATE chats SET title = ? WHERE id = ?').run(req.body.title.slice(0, 100), req.params.id);
   res.json({ ok: true });
 });
@@ -714,7 +716,8 @@ function assemble(chatId, history, sem = null, speakerId = null) {
       ...petTail(chatId, { char: c.name, user: s.user_name || '나' }),
       ...hamdokuTail(chatId, c.name),
       ...placeTail(chatId),
-      ...Ph.phoneTail(chatId, s.user_name || '나')
+      ...Ph.phoneTail(chatId, s.user_name || '나'),
+      impersonateRule(chat.impersonate, s.user_name || '나')
     ],
     // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
     finalText: (() => { const u = [...history].reverse().find((h) => h.role === 'user'); return (u && directiveFor(u.content, c.card)) || ''; })()
@@ -745,7 +748,7 @@ async function semanticFor(chatId, history) {
 // 답변 하나를 써서 저장한다. 그룹이면 speakerId 캐릭터로.
 async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live, kind = 'chat' }) {
   const sem = await semanticFor(chatId, history);
-  const { s, conn, model, lore, messages, dropped, speaker } = assemble(chatId, history, sem, speakerId);
+  const { chat, s, conn, model, lore, messages, dropped, speaker } = assemble(chatId, history, sem, speakerId);
   // 연결마다 정한 추론 세기·공급자 순서가 있으면 그걸 쓴다
   const sp = { ...s, ...(conn.reasoning ? { reasoning_effort: conn.reasoning } : {}), ...(conn.providerOrder?.length ? { provider_order: conn.providerOrder } : {}) };
   const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(targetId);
@@ -782,6 +785,7 @@ async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live
     });
     text = applyRegex(out.text || text, s.regex_scripts, 'output');
     if (speaker) text = stripName(text, speaker.name);
+    if (!chat.impersonate) text = cutImpersonation(text, s.user_name || '나');
     save(out.usage);
     send('done', { id: targetId, content: text, usage: out.usage, cache_ratio: cacheRatio(out.usage), receipt: out.receipt });
     return text;
