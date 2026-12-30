@@ -64,6 +64,11 @@ export function publicConn(r) {
     key_set: !!k, key_hint: k ? `••••${k.slice(-4)}` : '', sort: r.sort, created_at: r.created_at, provider_order: porder(r) };
 }
 const porder = (r) => { try { const a = JSON.parse(r?.provider_order || '[]'); return Array.isArray(a) ? a.map(String).filter(Boolean).slice(0, 10) : []; } catch { return []; } };
+// ▲▼ 순서 바꾸기: 화면에 보이는 순서대로 id를 받는다
+export function orderConnections(ids) {
+  const set = db.prepare('UPDATE connections SET sort = ? WHERE id = ?');
+  db.transaction(() => (ids || []).forEach((id, i) => set.run(i, String(id))))();
+}
 export const listConnections = () => db.prepare('SELECT * FROM connections ORDER BY folder, sort, created_at').all();
 export const getConnection = (id) => (id ? db.prepare('SELECT * FROM connections WHERE id = ?').get(id) : null);
 
@@ -81,7 +86,7 @@ export function saveConnection(id, body) {
     api_key: b.clear_key ? '' : b.api_key ? sealKey(String(b.api_key).trim()) : prev?.api_key || '',
     model: String(b.model ?? prev?.model ?? '').trim().slice(0, 160),
     reasoning_effort: ['', 'minimal', 'low', 'medium', 'high'].includes(b.reasoning_effort) ? b.reasoning_effort : prev?.reasoning_effort || '',
-    sort: Number(b.sort ?? prev?.sort ?? 0) || 0,
+    sort: Number(b.sort ?? prev?.sort ?? ((db.prepare('SELECT MAX(sort) AS m FROM connections').get().m ?? -1) + 1)) || 0, // 새 연결은 맨 아래
     provider_order: JSON.stringify(Array.isArray(b.provider_order) ? b.provider_order.map((x) => String(x).trim()).filter(Boolean).slice(0, 10) : porder(prev)),
     created_at: prev?.created_at || now(),
     updated_at: now()

@@ -1070,3 +1070,6 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .wb-price { font-size: 20px; font-weight: 800; color: #E0645A; } .wb-info { font-size: 12px; color: var(--ph-mut); background: var(--ph-bg); padding: 8px 10px; border-radius: 10px; }
 .wb-cmt { font-size: 13.5px; padding: 8px 0; border-top: 1px solid var(--ph-line); }
 .ph-feed .ig .ph-write button, .ph-feed .xp .ph-write button { background: none !important; color: #0095F6 !important; font-weight: 800; }
+.conn-move { display: inline-flex; flex-direction: column; gap: 0; margin-right: 2px; }
+.conn-move .icon-btn { width: 26px; height: 18px; min-height: 0; padding: 0; font-size: 10px; line-height: 1; color: var(--muted); }
+.conn-move .icon-btn:disabled { opacity: .25; }

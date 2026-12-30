@@ -1136,6 +1136,7 @@ async function viewSettings() {
     return Object.entries(groups).map(([f, list]) => `<div class="conn-group"><div class="conn-folder">${esc(f)}</div>${list.map((c) => editing === c.id ? connEditor() : `<div class="conn-row">
         <button type="button" class="radio" data-cdef="${c.id}" aria-pressed="${c.id === conns.default}" aria-label="${esc(c.name)}을 기본 연결로"></button>
         <div class="conn-info"><b>${esc(c.name)}</b><span>${esc(conns.providers[c.provider] || c.provider)} · ${esc(c.model || '모델 없음')}</span><span>${c.key_set ? `키 ${esc(c.key_hint)}` : c.provider === 'openrouter' ? (conns.env_key ? '서버 키 사용' : '키 없음') : '키 없음'}${c.reasoning_effort ? ` · 추론 ${esc(c.reasoning_effort)}` : ''}</span></div>
+        <span class="conn-move"><button type="button" class="icon-btn" data-cup="${c.id}" aria-label="${esc(c.name)} 위로" ${list[0] === c ? 'disabled' : ''}>▲</button><button type="button" class="icon-btn" data-cdown="${c.id}" aria-label="${esc(c.name)} 아래로" ${list[list.length - 1] === c ? 'disabled' : ''}>▼</button></span>
         <button type="button" class="txt-btn" data-cedit="${c.id}">편집</button><button type="button" class="txt-btn gray" data-cdup="${c.id}">복제</button><button type="button" class="icon-btn" data-cdel2="${c.id}" aria-label="${esc(c.name)} 지우기" ${conns.list.length < 2 ? 'disabled' : ''}>${ICON.trash}</button></div>`).join('')}</div>`).join('');
   }
   const auxSel = (key, label) => {
@@ -1370,15 +1371,27 @@ async function viewSettings() {
   };
 
   // ---------- 탭: 페르소나 ----------
-  const tabPersona = () => `
-    <section class="set-card"><h2>페르소나</h2><p class="hint">이야기 속 「나」예요. {{user}} 자리에 이름이 들어가고, 설명은 모델에게 보내져요. ◉ 가 기본 페르소나이고, 대화마다 다른 페르소나를 고를 수 있어요 (대화 화면 위쪽 모델 버튼).</p>
-      ${personas.list.map((p) => `<div class="persona" data-pid="${p.id}">
-        <div class="row"><button type="button" class="radio" data-pdef="${p.id}" aria-pressed="${p.id === personas.default}" aria-label="${esc(p.name)}을 기본 페르소나로"></button>
-          <input class="field" data-pname="${p.id}" value="${esc(p.name)}" aria-label="이름" style="flex:1" maxlength="40">
-          <button type="button" class="icon-btn" data-pdel="${p.id}" aria-label="${esc(p.name)} 지우기" ${personas.list.length < 2 ? 'disabled' : ''}>${ICON.trash}</button></div>
-        <textarea class="field" rows="4" data-pdesc="${p.id}" placeholder="외모, 성격, 말투, 이야기 속 위치…">${esc(p.description)}</textarea>
-        <div style="display:flex;justify-content:flex-end"><button type="button" class="btn" data-psave="${p.id}">저장</button></div></div>`).join('')}
+  // 페르소나: 폴더로 묶은 목록 + ▲▼ 순서 + 펼쳐서 편집
+  let pedit = null;
+  const pFolders = () => [...new Set(personas.list.map((p) => p.folder).filter(Boolean))];
+  const pEditor = (p) => `<div class="conn-edit persona-edit">
+      <div class="two"><label class="mk-field"><span class="lbl">이름</span><input class="field" data-pname="${p.id}" value="${esc(p.name)}" maxlength="40"></label>
+        <label class="mk-field"><span class="lbl">폴더 <small>(비우면 미분류)</small></span><input class="field" data-pfolder="${p.id}" value="${esc(p.folder || '')}" list="pFolderList" maxlength="40" placeholder="예: 판타지, 현대"></label></div>
+      <datalist id="pFolderList">${pFolders().map((f) => `<option value="${esc(f)}">`).join('')}</datalist>
+      <label class="mk-field"><span class="lbl">설명</span><textarea class="field" rows="6" data-pdesc="${p.id}" placeholder="외모, 성격, 말투, 이야기 속 위치…">${esc(p.description)}</textarea></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-pcancel>닫기</button><button type="button" class="btn primary" data-psave="${p.id}">저장</button></div></div>`;
+  const tabPersona = () => {
+    const groups = {};
+    for (const p of personas.list) (groups[p.folder || '미분류'] ||= []).push(p);
+    return `<section class="set-card"><h2>페르소나</h2><p class="hint">이야기 속 「나」예요. {{user}} 자리에 이름이 들어가고, 설명은 모델에게 보내져요. ◉ 가 기본 페르소나이고, 대화마다 다른 페르소나를 고를 수 있어요 (대화 화면 위쪽 모델 버튼). ▲▼ 로 순서를, 편집에서 폴더를 정해요.</p>
+      ${Object.entries(groups).map(([f, list]) => `<div class="conn-group"><div class="conn-folder">${esc(f)}</div>${list.map((p) => (pedit === p.id ? pEditor(p) : `<div class="conn-row">
+        <button type="button" class="radio" data-pdef="${p.id}" aria-pressed="${p.id === personas.default}" aria-label="${esc(p.name)}을 기본 페르소나로"></button>
+        <div class="conn-info"><b>${esc(p.name)}</b><span>${esc((p.description || '설명 없음').replace(/\s+/g, ' ').slice(0, 70))}</span></div>
+        <span class="conn-move"><button type="button" class="icon-btn" data-pup="${p.id}" aria-label="${esc(p.name)} 위로" ${list[0] === p ? 'disabled' : ''}>▲</button><button type="button" class="icon-btn" data-pdown="${p.id}" aria-label="${esc(p.name)} 아래로" ${list[list.length - 1] === p ? 'disabled' : ''}>▼</button></span>
+        <button type="button" class="txt-btn" data-pedit="${p.id}">편집</button><button type="button" class="txt-btn gray" data-pdup="${p.id}">복제</button>
+        <button type="button" class="icon-btn" data-pdel="${p.id}" aria-label="${esc(p.name)} 지우기" ${personas.list.length < 2 ? 'disabled' : ''}>${ICON.trash}</button></div>`)).join('')}</div>`).join('')}
       <button class="btn" type="button" data-padd style="align-self:flex-start">+ 새 페르소나</button></section>`;
+  };
 
   // ---------- 탭: 정규식 ----------
   const TGT = [['input', '내 입력'], ['output', '답변 (저장 전)'], ['display', '화면에만']];
@@ -1586,6 +1599,20 @@ async function viewSettings() {
       return;
     }
     if (d.cdef) { await api(`/api/connections/${d.cdef}`, { method: 'PUT', body: { make_default: true } }); conns = await api('/api/connections'); toast('기본 연결로 정했어요.'); draw(); return; }
+    if (d.cup || d.cdown) {
+      // 같은 폴더 안에서 한 칸 옮기고, 보이는 순서 그대로 저장
+      const id = d.cup || d.cdown; const c = conns.list.find((x) => x.id === id);
+      const same = conns.list.filter((x) => (x.folder || '미분류') === (c.folder || '미분류'));
+      const i = same.indexOf(c); const j = d.cup ? i - 1 : i + 1;
+      if (j < 0 || j >= same.length) return;
+      [same[i], same[j]] = [same[j], same[i]];
+      const groups = {}; for (const x of conns.list) (groups[x.folder || '미분류'] ||= []).push(x);
+      groups[c.folder || '미분류'] = same;
+      conns.list = Object.values(groups).flat();
+      draw();
+      await api('/api/connections/order', { method: 'POST', body: { ids: conns.list.map((x) => x.id) } });
+      return;
+    }
     if (d.cdup) { await api(`/api/connections/${d.cdup}/duplicate`, { method: 'POST' }); conns = await api('/api/connections'); draw(); return; }
     if (d.cdel2) { const c = conns.list.find((x) => x.id === d.cdel2); if (!confirm(`「${c.name}」 연결을 지울까요?`)) return; try { await api(`/api/connections/${c.id}`, { method: 'DELETE' }); conns = await api('/api/connections'); draw(); } catch (err) { toast(err.message); } return; }
     // 프리셋
@@ -1623,12 +1650,29 @@ async function viewSettings() {
     if (d.st) { set('style', { ...st(), [d.st]: d.v }); draw(); return; }
     if (d.tone) { const tones = st().tones.includes(d.tone) ? st().tones.filter((x) => x !== d.tone) : [...st().tones, d.tone]; set('style', { ...st(), tones }); draw(); return; }
     // 페르소나
-    if (d.psave || d.pdef) {
-      const id = d.psave || d.pdef;
-      await api(`/api/personas/${id}`, { method: 'PUT', body: { name: document.querySelector(`[data-pname="${id}"]`).value, description: document.querySelector(`[data-pdesc="${id}"]`).value, make_default: !!d.pdef } });
-      await reload(); s = await api('/api/settings'); toast(d.pdef ? '기본 페르소나로 정했어요.' : '저장했어요.'); draw(); return;
+    if (d.pdef) { await api(`/api/personas/${d.pdef}`, { method: 'PUT', body: { make_default: true } }); await reload(); s = await api('/api/settings'); toast('기본 페르소나로 정했어요.'); draw(); return; }
+    if (d.psave) {
+      const id = d.psave;
+      await api(`/api/personas/${id}`, { method: 'PUT', body: { name: document.querySelector(`[data-pname="${id}"]`).value, description: document.querySelector(`[data-pdesc="${id}"]`).value, folder: document.querySelector(`[data-pfolder="${id}"]`).value } });
+      pedit = null; await reload(); s = await api('/api/settings'); toast('저장했어요.'); draw(); return;
     }
-    if ('padd' in d) { await api('/api/personas', { method: 'POST', body: { name: '새 페르소나' } }); await reload(); draw(); return; }
+    if (d.pedit) { pedit = d.pedit; draw(); document.querySelector(`[data-pname="${d.pedit}"]`)?.focus(); return; }
+    if ('pcancel' in d) { pedit = null; draw(); return; }
+    if (d.pdup) { await api(`/api/personas/${d.pdup}/duplicate`, { method: 'POST' }); await reload(); draw(); return; }
+    if (d.pup || d.pdown) {
+      const id = d.pup || d.pdown; const p = personas.list.find((x) => x.id === id);
+      const same = personas.list.filter((x) => (x.folder || '미분류') === (p.folder || '미분류'));
+      const i = same.indexOf(p); const j = d.pup ? i - 1 : i + 1;
+      if (j < 0 || j >= same.length) return;
+      [same[i], same[j]] = [same[j], same[i]];
+      const groups = {}; for (const x of personas.list) (groups[x.folder || '미분류'] ||= []).push(x);
+      groups[p.folder || '미분류'] = same;
+      personas.list = Object.values(groups).flat();
+      draw();
+      await api('/api/personas/order', { method: 'POST', body: { ids: personas.list.map((x) => x.id) } });
+      return;
+    }
+    if ('padd' in d) { const r = await api('/api/personas', { method: 'POST', body: { name: '새 페르소나' } }); await reload(); pedit = r.id; draw(); return; }
     if (d.pdel) { if (!confirm('이 페르소나를 지울까요? 이 페르소나를 쓰던 대화는 기본 페르소나로 돌아가요.')) return; try { await api(`/api/personas/${d.pdel}`, { method: 'DELETE' }); await reload(); draw(); } catch (err) { toast(err.message); } return; }
     // 정규식
     if ('radd' in d) { const id = Math.random().toString(36).slice(2, 9); set('regex_scripts', [...(s.regex_scripts || []), { id, name: '', find: '', flags: 'g', replace: '', on: true, targets: ['output'] }]); draw(); return; }

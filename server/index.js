@@ -6,7 +6,7 @@ import { parseCardFile, normalizeCard, writeCardPng, toCardV2, isPng } from './c
 import { buildMessages, fillMacros, applyRegex, samplerBody } from './prompt.js';
 import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
 import { STYLES as COMMUNITY_STYLES, getMeta as communityMeta, saveMeta as saveCommunityMeta, listPosts, getPost, refreshFeed, moreComments, addMyPost, toggleLike } from './community.js';
-import { migrateConnections, listConnections, publicConn, getConnection, saveConnection, resolve as resolveConn, resolveChat, resolveAux, fetchModels, openKey, PROVIDERS, providerList, modelEndpoints } from './connections.js';
+import { orderConnections, migrateConnections, listConnections, publicConn, getConnection, saveConnection, resolve as resolveConn, resolveChat, resolveAux, fetchModels, openKey, PROVIDERS, providerList, modelEndpoints } from './connections.js';
 import { loadStats as hamStats, record as hamRecord, resetStats as hamReset, setInject as hamInject, hamdokuTail, makeLine as hamLine } from './hamdoku.js';
 import { drawPlace, listPlaces, getPlace, pinPlace, updatePeople, placeTail } from './places.js';
 import { askHelper, HELPER_SETTING_KEYS, HELPER_CARD_KEYS } from './helper.js';
@@ -89,6 +89,7 @@ app.put('/api/connections/:id', (req, res) => {
     res.json(publicConn(getConnection(req.params.id)));
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
+app.post('/api/connections/order', (req, res) => { orderConnections(req.body?.ids); res.json({ ok: true }); });
 app.post('/api/connections/:id/duplicate', (req, res) => {
   const c = getConnection(req.params.id); if (!c) return res.status(404).json({ error: '연결이 없어요.' });
   const id = saveConnection(null, { ...c, api_key: openKey(c.api_key), name: `${c.name} 복사본`.slice(0, 40) });
@@ -123,11 +124,24 @@ ensurePersona();
 app.get('/api/personas', (req, res) => res.json({ list: listPersonas(), default: getSettings().default_persona }));
 app.post('/api/personas', (req, res) => {
   const id = newId();
-  db.prepare('INSERT INTO personas(id, name, description, created_at) VALUES(?,?,?,?)').run(id, String(req.body?.name || '새 페르소나').slice(0, 40), String(req.body?.description || '').slice(0, 8000), now());
+  const sort = (db.prepare('SELECT MAX(sort) AS m FROM personas').get().m ?? -1) + 1; // 새 페르소나는 맨 아래
+  db.prepare('INSERT INTO personas(id, name, description, folder, sort, created_at) VALUES(?,?,?,?,?,?)').run(id, String(req.body?.name || '새 페르소나').slice(0, 40), String(req.body?.description || '').slice(0, 8000), String(req.body?.folder || '').trim().slice(0, 40), sort, now());
+  res.json({ id });
+});
+app.post('/api/personas/order', (req, res) => {
+  const set = db.prepare('UPDATE personas SET sort = ? WHERE id = ?');
+  db.transaction(() => (req.body?.ids || []).forEach((id, i) => set.run(i, String(id))))();
+  res.json({ ok: true });
+});
+app.post('/api/personas/:id/duplicate', (req, res) => {
+  const p = db.prepare('SELECT * FROM personas WHERE id = ?').get(req.params.id); if (!p) return res.status(404).json({ error: '페르소나가 없어요.' });
+  const id = newId();
+  db.prepare('INSERT INTO personas(id, name, description, folder, sort, created_at) VALUES(?,?,?,?,?,?)').run(id, `${p.name} 복사본`.slice(0, 40), p.description, p.folder, p.sort, now());
   res.json({ id });
 });
 app.put('/api/personas/:id', (req, res) => {
-  db.prepare('UPDATE personas SET name = ?, description = ? WHERE id = ?').run(String(req.body?.name || '나').slice(0, 40), String(req.body?.description || '').slice(0, 8000), req.params.id);
+  const prev = db.prepare('SELECT * FROM personas WHERE id = ?').get(req.params.id); if (!prev) return res.status(404).json({ error: '페르소나가 없어요.' });
+  db.prepare('UPDATE personas SET name = ?, description = ?, folder = ? WHERE id = ?').run(String(req.body?.name ?? prev.name).slice(0, 40) || '나', String(req.body?.description ?? prev.description).slice(0, 8000), String(req.body?.folder ?? prev.folder).trim().slice(0, 40), req.params.id);
   if (req.body?.make_default) saveSettings({ default_persona: req.params.id });
   syncDefaultPersona();
   res.json({ ok: true });

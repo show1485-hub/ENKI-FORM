@@ -202,7 +202,11 @@ export function saveSettings(patch) {
 
 
 // ---------- 페르소나 ----------
-export const listPersonas = () => db.prepare('SELECT * FROM personas ORDER BY created_at').all();
+// 페르소나 폴더·순서
+for (const [c, def] of [['folder', "TEXT NOT NULL DEFAULT ''"], ['sort', 'INTEGER NOT NULL DEFAULT 0']]) {
+  if (!db.prepare('PRAGMA table_info(personas)').all().some((x) => x.name === c)) db.exec(`ALTER TABLE personas ADD COLUMN ${c} ${def}`);
+}
+export const listPersonas = () => db.prepare('SELECT * FROM personas ORDER BY folder, sort, created_at').all();
 // 처음 켜질 때 기존 내 이름·페르소나로 기본 페르소나를 하나 만든다
 export function ensurePersona() {
   if (listPersonas().length) return;
