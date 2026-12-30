@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS translations (
   PRIMARY KEY (message_id, lang)
 );
 `);
+if (!db.prepare('PRAGMA table_info(chats)').all().some((x) => x.name === 'char_lang')) db.exec("ALTER TABLE chats ADD COLUMN char_lang TEXT NOT NULL DEFAULT ''"); // 캐릭터가 쓰는 언어 (내 메시지를 이 언어로 바꿔 보냄)
+if (!db.prepare('PRAGMA table_info(messages)').all().some((x) => x.name === 'orig')) db.exec('ALTER TABLE messages ADD COLUMN orig TEXT'); // 번역해서 보낸 내 메시지의 원문
 if (!db.prepare('PRAGMA table_info(chats)').all().some((x) => x.name === 'trans_mode')) db.exec("ALTER TABLE chats ADD COLUMN trans_mode TEXT NOT NULL DEFAULT 'off'");
 
 export const TRANS_MODES = ['off', 'both', 'only'];
@@ -26,7 +28,7 @@ export function getTranslations(chatId, lang) {
 export async function translateLines({ conn, chatId, messageId, lines, hash, lang, names = [] }) {
   const src = (Array.isArray(lines) ? lines : []).map((l) => String(l ?? '').slice(0, 2000)).slice(0, 300);
   if (!src.length) return { message_id: messageId, hash, lines: [] };
-  const cached = db.prepare('SELECT hash, lines FROM translations WHERE message_id = ? AND lang = ?').get(messageId, lang);
+  const cached = messageId ? db.prepare('SELECT hash, lines FROM translations WHERE message_id = ? AND lang = ?').get(messageId, lang) : null;
   if (cached && cached.hash === hash) return { message_id: messageId, hash, lines: JSON.parse(cached.lines) };
   const sys = `너는 롤플레이 소설 번역가다. 주어진 줄들을 ${lang}로 자연스럽게 번역한다.
 - 줄 수와 순서를 정확히 지킨다. 줄 하나에 번역 하나. 합치거나 나누지 않는다.
@@ -48,7 +50,20 @@ JSON만 출력: {"t":["1번째 줄 번역","2번째 줄 번역", ...]}`;
   // 줄 수가 어긋나면 모자란 건 빈칸, 남는 건 마지막 줄에 붙인다
   if (out.length > src.length) out = [...out.slice(0, src.length - 1), out.slice(src.length - 1).join(' ')];
   while (out.length < src.length) out.push('');
-  db.prepare('INSERT INTO translations(message_id, lang, hash, lines, created_at) VALUES(?,?,?,?,?) ON CONFLICT(message_id, lang) DO UPDATE SET hash = excluded.hash, lines = excluded.lines, created_at = excluded.created_at')
+  if (messageId) db.prepare('INSERT INTO translations(message_id, lang, hash, lines, created_at) VALUES(?,?,?,?,?) ON CONFLICT(message_id, lang) DO UPDATE SET hash = excluded.hash, lines = excluded.lines, created_at = excluded.created_at')
     .run(messageId, lang, hash, JSON.stringify(out), now());
   return { message_id: messageId, hash, lines: out };
+}
+
+// 내 메시지를 캐릭터 언어로: 줄 구조는 그대로, 맨 앞 「!명령」은 번역하지 않는다
+const HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
+export async function translateOutgoing({ conn, chatId, text, lang, names }) {
+  const m = String(text).match(/^(\s*![^\s]+\s*)?([\s\S]*)$/);
+  const head = m[1] || ''; const body = m[2] || '';
+  if (!HANGUL.test(body)) return null; // 이미 다른 언어로 썼으면 그대로 보낸다
+  const rows = body.split('\n'); const idx = []; const lines = [];
+  rows.forEach((l, i) => { if (l.trim()) { idx.push(i); lines.push(l.trim()); } });
+  const r = await translateLines({ conn, chatId, messageId: null, lines, hash: '', lang, names });
+  idx.forEach((i, k) => { rows[i] = r.lines[k] || rows[i]; });
+  return head + rows.join('\n');
 }

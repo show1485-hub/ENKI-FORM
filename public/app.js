@@ -2120,6 +2120,11 @@ async function viewChat(chatId, focusId = null) {
   const transShow = new Set(); const transBusy = new Set();
   const transMode = () => chat.trans_mode || 'off';
   function displayText(m) {
+    if (m.role === 'user') {
+      if (!m.orig) return m.content;
+      if (transMode() === 'only') return m.orig;
+      return withTranslation(m.content, textLines(m.orig), 'both');
+    }
     if (m.role !== 'assistant') return m.content;
     const on = transMode() !== 'off' || transShow.has(m.id);
     if (!on) return m.content;
@@ -2146,9 +2151,20 @@ async function viewChat(chatId, focusId = null) {
     const opts = [['off', '끄기', '원문만 보여요. 답변의 🌐 버튼으로 그 답변만 병기할 수 있어요.'], ['both', '병기', '원문 줄 아래에 번역 줄을 함께 보여요.'], ['only', '번역만', '번역문만 보여요.']];
     bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="번역·병기"><div class="vhead"><b>번역·병기</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
       ${opts.map(([k, l, d]) => `<button class="model-opt" data-tm="${k}" aria-pressed="${transMode() === k}"><b>${l}</b><span>${d}</span></button>`).join('')}
+      <div class="vhead" style="margin-top:6px"><b>캐릭터 언어</b></div>
+      <p class="note" style="margin:0">정하면 내가 한국어로 쓴 메시지를 이 언어로 바꿔서 캐릭터에게 보내요. 기록에는 그 언어로 남고, 화면에는 내 원문이 아래에 함께 보여요.</p>
+      <div class="tone-chips">${[['', '안 바꿈'], ['English', 'English'], ['日本語', '日本語'], ['中文', '中文']].map(([v, l]) => `<button class="chip" data-cl="${v}" aria-pressed="${(chat.char_lang || '') === v}">${l}</button>`).join('')}</div>
+      <div style="display:flex;gap:6px"><input class="field" id="clCustom" placeholder="직접 적기 (예: Español)" value="${esc(['', 'English', '日本語', '中文'].includes(chat.char_lang || '') ? '' : chat.char_lang)}"><button class="btn" data-clset style="white-space:nowrap">정하기</button></div>
       <p class="note">「${esc(settings.translate_lang || '한국어')}」로 번역해요. 켜 두면 새 답변이 올 때마다 자동으로 번역해요. 언어와 번역 모델은 「설정 → 연결」에서 바꿔요. JSX·HTML 코드는 번역하지 않아요.</p></div>`;
     bg.addEventListener('click', async (e) => {
       if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      const cl = e.target.closest('[data-cl], [data-clset]');
+      if (cl) {
+        const v = cl.dataset.clset != null ? bg.querySelector('#clCustom').value.trim() : cl.dataset.cl;
+        await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { char_lang: v } }); chat.char_lang = v; bg.remove(); setPlaceholder();
+        toast(v ? `이제 내 메시지를 ${v}로 바꿔서 보내요.` : '내 메시지를 그대로 보내요.');
+        return;
+      }
       const b = e.target.closest('[data-tm]'); if (!b) return;
       await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { trans_mode: b.dataset.tm } }); chat.trans_mode = b.dataset.tm; bg.remove(); drawMessages();
       if (b.dataset.tm !== 'off') autoTrans();
@@ -2335,6 +2351,8 @@ async function viewChat(chatId, focusId = null) {
   const $story = document.getElementById('story');
   const $inner = document.getElementById('storyInner');
   const $input = document.getElementById('input');
+  const setPlaceholder = () => { $input.placeholder = chat.char_lang ? `한국어로 쓰면 ${chat.char_lang}로 바꿔서 보내요…` : '이야기를 이어 쓰세요…'; };
+  setPlaceholder();
   const $send = document.getElementById('send');
   const $modelBtn = document.getElementById('modelBtn');
   document.getElementById('brBtn')?.addEventListener('click', () => openBranches(chatId));

@@ -52,13 +52,13 @@ import * as Ph from './phone.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
 import { impersonateRule, cutImpersonation, lengthRule } from './imperson.js';
-import { translateLines, getTranslations, TRANS_MODES } from './translate.js';
+import { translateLines, translateOutgoing, getTranslations, TRANS_MODES } from './translate.js';
 import { makeStatus, listStatus, saveStatus, deleteStatus, latestStatus, statusTail, cleanStatus, getStatus } from './status.js';
 import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
 const msgRow = (r) => {
   const swipes = parse(r.swipes, ['']);
   const th = parse(r.thinking, []);
-  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', thinking: th[r.swipe_idx] || '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at, speaker_id: r.speaker_id || null, proactive: !!r.proactive };
+  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', orig: r.role === 'user' && r.orig ? r.orig : undefined, thinking: th[r.swipe_idx] || '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at, speaker_id: r.speaker_id || null, proactive: !!r.proactive };
 };
 const listMessages = (chatId) => db.prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY seq').all(chatId).map(msgRow);
 // 모델에 보낼 대화 기록. 그룹이면 답변 앞에 【이름】을 붙여 누가 말했는지 알려 준다.
@@ -408,6 +408,7 @@ app.patch('/api/chats/:id', (req, res) => {
   if ('persona_id' in (req.body || {})) db.prepare('UPDATE chats SET persona_id = ? WHERE id = ?').run(req.body.persona_id || null, req.params.id);
   if ('connection_id' in (req.body || {})) db.prepare('UPDATE chats SET connection_id = ?, model = NULL WHERE id = ?').run(req.body.connection_id && getConnection(req.body.connection_id) ? req.body.connection_id : null, req.params.id);
   if ('model' in (req.body || {})) db.prepare('UPDATE chats SET model = ? WHERE id = ?').run(String(req.body.model || '').trim().slice(0, 120) || null, req.params.id);
+  if (typeof req.body?.char_lang === 'string') db.prepare('UPDATE chats SET char_lang = ? WHERE id = ?').run(req.body.char_lang.trim().slice(0, 30), req.params.id);
   if (TRANS_MODES.includes(req.body?.trans_mode)) db.prepare('UPDATE chats SET trans_mode = ? WHERE id = ?').run(req.body.trans_mode, req.params.id);
   if ('status_on' in (req.body || {})) db.prepare('UPDATE chats SET status_on = ? WHERE id = ?').run(req.body.status_on ? 1 : 0, req.params.id);
   if ('impersonate' in (req.body || {})) db.prepare('UPDATE chats SET impersonate = ? WHERE id = ?').run(req.body.impersonate ? 1 : 0, req.params.id);
@@ -428,8 +429,9 @@ app.patch('/api/messages/:id', (req, res) => {
   let idx = r.swipe_idx;
   if (Number.isInteger(req.body?.swipe_idx)) idx = Math.max(0, Math.min(swipes.length - 1, req.body.swipe_idx));
   if (typeof req.body?.content === 'string') swipes[idx] = req.body.content;
-  db.prepare('UPDATE messages SET swipes = ?, swipe_idx = ? WHERE id = ?').run(JSON.stringify(swipes), idx, r.id);
-  res.json(msgRow({ ...r, swipes: JSON.stringify(swipes), swipe_idx: idx }));
+  const orig = typeof req.body?.content === 'string' && r.role === 'user' ? null : r.orig; // 직접 고치면 원문 짝은 버린다
+  db.prepare('UPDATE messages SET swipes = ?, swipe_idx = ?, orig = ? WHERE id = ?').run(JSON.stringify(swipes), idx, orig, r.id);
+  res.json(msgRow({ ...r, swipes: JSON.stringify(swipes), swipe_idx: idx, orig }));
 });
 
 // 이 메시지와 그 뒤를 모두 지운다 (되감기)
@@ -722,6 +724,7 @@ function assemble(chatId, history, sem = null, speakerId = null) {
       ...placeTail(chatId),
       ...Ph.phoneTail(chatId, s.user_name || '나'),
       impersonateRule(chat.impersonate, s.user_name || '나'),
+      ...(chat.char_lang ? [`[언어] 이 이야기의 대사와 서술은 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 말도 ${chat.char_lang}로 오간 것이다.`] : []),
       ...(chat.status_on ? [statusTail(latestStatus(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)), s.user_name || '나')].filter(Boolean) : []),
       ...(lengthRule(s) ? [lengthRule(s)] : [])
     ],
@@ -905,10 +908,20 @@ app.post('/api/chats/:id/send', async (req, res) => {
   if (LIVE.has(req.params.id)) return res.status(409).json({ error: '아직 답을 쓰는 중이에요.' });
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
-  const userText = applyRegex(String(req.body?.text || '').trim(), settingsFor(req.params.id).regex_scripts, 'input').trim();
+  let userText = applyRegex(String(req.body?.text || '').trim(), settingsFor(req.params.id).regex_scripts, 'input').trim();
+  let orig = null;
+  // 캐릭터 언어가 정해진 방: 내 한국어를 그 언어로 바꿔 보내고, 원문은 따로 남긴다
+  if (userText && chat.char_lang) {
+    try {
+      const s = settingsFor(chat.id); const mem = listMembers(chat.id);
+      const names = [...(mem.length >= 2 ? mem.map((x) => x.name) : [getChar(chat.character_id)?.name]), s.user_name].filter(Boolean);
+      const t = await translateOutgoing({ conn: resolveAux(s.translate_model, chat), chatId: chat.id, text: userText, lang: chat.char_lang, names });
+      if (t) { orig = userText; userText = t; }
+    } catch (e) { return res.status(400).json({ error: `내 메시지를 ${chat.char_lang}로 못 바꿨어요: ${e.message}` }); }
+  }
   if (userText) {
-    db.prepare('INSERT INTO messages(id, chat_id, seq, role, swipes, swipe_idx, created_at) VALUES(?,?,?,?,?,?,?)')
-      .run(newId(), chat.id, nextSeq(chat.id), 'user', JSON.stringify([userText]), 0, now());
+    db.prepare('INSERT INTO messages(id, chat_id, seq, role, swipes, swipe_idx, created_at, orig) VALUES(?,?,?,?,?,?,?,?)')
+      .run(newId(), chat.id, nextSeq(chat.id), 'user', JSON.stringify([userText]), 0, now(), orig);
   }
   const history = historyFor(chat.id);
   if (!history.length || history[history.length - 1].role !== 'user') return res.status(400).json({ error: '보낼 내용이 없어요.' });
