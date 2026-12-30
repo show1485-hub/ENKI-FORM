@@ -89,6 +89,23 @@ function toast(msg) {
 
 const avatarStyle = (c) => (c.has_avatar ? `style="background-image:url('/api/characters/${esc(c.id)}/avatar')"` : '');
 // 그림이 없는 캐릭터는 자기만의 픽셀 스티커를 보여 준다
+// 카드 틀 귀: 틀(644×982) 위에 덮는 부품. 위치는 틀 크기에 대한 %
+const EAR_SETS = {
+  '': { label: '기본 고양이' },
+  black: { label: '검은 고양이', l: 'ear-black-l', r: 'ear-black-r', kind: 'cat' },
+  calico: { label: '삼색이', l: 'ear-calico-l', r: 'ear-calico-r', kind: 'cat' },
+  white: { label: '하얀 고양이', l: 'ear-white-l', r: 'ear-white-r', kind: 'cat' },
+  fluffy: { label: '복슬 고양이', l: 'ear-cat-l', r: 'ear-cat-r', kind: 'cat' },
+  dog: { label: '갈색 강아지', l: 'ear-dog-l', r: 'ear-dog-r', kind: 'dog' },
+  cream: { label: '크림 강아지', l: 'ear-cream-l', r: 'ear-cream-r', kind: 'dog' },
+  bunny: { label: '토끼 머리띠', band: 'band-bunny' },
+  bear: { label: '곰 머리띠', band: 'band-bear' }
+};
+function frameEars(key) {
+  const e = EAR_SETS[key]; if (!e || !key) return '';
+  if (e.band) return `<img class="cf-band ${key}" src="/art/frame-${e.band}.webp" alt="">`;
+  return `<img class="cf-ear l ${e.kind}" src="/art/frame-${e.l}.webp" alt=""><img class="cf-ear r ${e.kind}" src="/art/frame-${e.r}.webp" alt="">`;
+}
 const initial = (c) => (c.has_avatar ? '' : `<img class="thumb-px" src="${hashPick(ART.stickers, c.id || c.name)}" alt="">`);
 
 // ---------- 공통 틀 ----------
@@ -666,7 +683,7 @@ async function viewList() {
         <button class="chip" data-f="recent" aria-pressed="${filter === 'recent'}">최근 대화</button>
       </div>
       ${shown.length ? `<div class="grid">${shown.map((c) => `<a class="card" href="#/char/${esc(c.id)}">
-          <div class="cframe"><div class="thumb" ${avatarStyle(c)}>${initial(c)}</div><img class="cframe-img" src="/art/frame-cat.webp" alt=""></div><div class="name">${esc(c.name)}</div>
+          <div class="cframe"><div class="thumb" ${avatarStyle(c)}>${initial(c)}</div><img class="cframe-img" src="/art/frame-cat.webp" alt="">${frameEars(c.frame_ears)}</div><div class="name">${esc(c.name)}</div>
           ${c.tagline ? `<div class="tags" style="color:var(--ui)">${esc(c.tagline)}</div>` : ''}
           <div class="tags">${c.tags.length ? esc(c.tags.slice(0, 4).map((t) => '#' + t).join(' ')) : c.tagline ? '' : esc(c.intro)}</div></a>`).join('')}</div>`
         : `<div class="empty">아직 캐릭터가 없어요.<br>「캐릭터 만들기」로 새로 만들거나, 실리태번·루미버스에서 쓰던 PNG·JSON 카드를 「카드 가져오기」로 넣어 주세요.</div>`}
@@ -734,7 +751,7 @@ const MAKER_STEPS = [
   ['examples', '대화 예시'],
   ['extra', '고급']
 ];
-const EMPTY_CARD = { name: '', tagline: '', tags: [], creator_notes: '', description: '', personality: '', scenario: '', user_role: '', first_mes: '', alternate_greetings: [], mes_example: '', system_prompt: '', post_history_instructions: '', creator: '' };
+const EMPTY_CARD = { name: '', tagline: '', frame_ears: '', tags: [], creator_notes: '', description: '', personality: '', scenario: '', user_role: '', first_mes: '', alternate_greetings: [], mes_example: '', system_prompt: '', post_history_instructions: '', creator: '' };
 const estTok = (t) => Math.ceil(String(t || '').length / 1.6);
 
 // 고른 이미지를 최대 1024px PNG로 바꾼다 (카드로 내보낼 때 PNG가 필요해서)
@@ -786,6 +803,8 @@ async function viewMaker(charId) {
         <div style="display:flex;flex-direction:column;gap:8px"><span class="muted" style="font-size:12px;line-height:1.5">세로 3:4 이미지가 가장 잘 어울려요.<br>PNG로 바뀌어 저장돼요 (카드 내보내기용).</span>
           <div style="display:flex;gap:6px"><button class="btn" type="button" id="mkPick">이미지 고르기</button>${avatarUrl() ? '<button class="btn" type="button" id="mkNoPhoto">빼기</button>' : ''}</div></div>
         <input type="file" id="mkFile" accept="image/*" class="sr"></div>
+      <div class="mk-field"><span class="lbl">카드 틀 귀</span><small>캐릭터 목록의 창틀에 붙는 귀예요</small>
+        <div class="ear-pick">${Object.entries(EAR_SETS).map(([k, e]) => `<button type="button" data-ears="${k}" aria-pressed="${(card.frame_ears || '') === k}" aria-label="${e.label}"><span class="cframe mini"><img class="cframe-img" src="/art/frame-cat.webp" alt="">${frameEars(k)}</span><small>${e.label}</small></button>`).join('')}</div></div>
       ${field('name', '이름', { req: true, ph: '예: 제르델', max: 60 })}
       ${field('tagline', '한 줄 소개', { req: true, ph: '예: 동굴에 사는 츤데레 드래곤', max: 120 })}
       <div class="mk-field"><span class="lbl">태그</span><small>Enter나 쉼표로 추가해요</small><div class="mk-tags" id="mkTags">${card.tags.map((t, i) => `<span>#${esc(t)}<button type="button" data-untag="${i}" aria-label="${esc(t)} 태그 빼기">×</button></span>`).join('')}<input id="mkTagIn" placeholder="${card.tags.length ? '' : '드래곤, 츤데레'}" aria-label="태그 입력"></div></div>
@@ -910,6 +929,7 @@ async function viewMaker(charId) {
     if (b.id === 'mkPhoto' || b.id === 'mkPick') { document.getElementById('mkFile').click(); return; }
     if (b.id === 'mkNoPhoto') { avatar = null; if (hasAvatar) { hasAvatar = false; card.__removeAvatar = true; } dirty = true; draw(); return; }
     if (b.dataset.untag) { card.tags.splice(Number(b.dataset.untag), 1); dirty = true; saveDraft(); drawTags(); return; }
+    if (b.dataset.ears != null) { card.frame_ears = b.dataset.ears; dirty = true; saveDraft(); for (const x of document.querySelectorAll('[data-ears]')) x.setAttribute('aria-pressed', String(x.dataset.ears === card.frame_ears)); return; }
     if (b.id === 'mkAddGreet') { const gs = greetings(); gs.push(''); setGreetings(gs); greetIdx = gs.length - 1; draw(); document.querySelector(`[data-greet="${gs.length - 1}"]`)?.focus(); return; }
     if (b.dataset.gview) { greetIdx = Number(b.dataset.gview); refreshPreview(); return; }
     if (b.dataset.gmain) { const gs = greetings(); const i = Number(b.dataset.gmain); const [g] = gs.splice(i, 1); gs.unshift(g); setGreetings(gs); greetIdx = 0; dirty = true; saveDraft(); draw(); return; }

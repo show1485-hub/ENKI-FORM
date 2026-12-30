@@ -1108,3 +1108,20 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .card .cframe-img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .card { padding-top: 0; }
 @media (hover: hover) { .card:hover .cframe { transform: translateY(-4px); } }
+
+/* 카드 틀 귀 부품 (틀 크기에 대한 %) */
+.cframe .cf-ear, .cframe .cf-band { position: absolute; pointer-events: none; height: auto; }
+.cframe .cf-ear.cat.l { left: 6.83%; width: 33.85%; bottom: 80.45%; }
+.cframe .cf-ear.cat.r { left: 59.94%; width: 33.85%; bottom: 80.45%; }
+.cframe .cf-ear.dog.l { left: 0.62%; width: 46.58%; top: -4.89%; }
+.cframe .cf-ear.dog.r { left: 52.80%; width: 46.58%; top: -4.89%; }
+.cframe .cf-band.bunny { left: 23.29%; width: 53.42%; bottom: 86.97%; }
+.cframe .cf-band.bear { left: 18.32%; width: 63.35%; bottom: 87.98%; }
+.ear-pick { display: flex; gap: 10px; flex-wrap: wrap; }
+.ear-pick button { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 2px solid transparent; background: var(--field); border-radius: 14px; padding: 14px 8px 6px; width: 84px; }
+.ear-pick button[aria-pressed='true'] { border-color: var(--accent); background: var(--panel); }
+.ear-pick small { font-size: 11px; color: var(--muted); }
+.cframe.mini { position: relative; display: block; width: 52px; aspect-ratio: 644 / 982; }
+.cframe.mini .cframe-img { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.grid .card { padding-top: 30px; }

@@ -234,7 +234,7 @@ app.get('/api/characters', (req, res) => {
     FROM characters c ORDER BY COALESCE(last_chat_at, c.updated_at) DESC`).all();
   res.json(rows.map((r) => {
     const card = parse(r.card, {});
-    return { id: r.id, name: r.name, tags: card.tags || [], intro: (card.tagline || card.creator_notes || card.description || '').slice(0, 80), tagline: card.tagline || '', has_avatar: !!r.avatar_type, last_chat_id: r.last_chat_id, last_chat_at: r.last_chat_at };
+    return { id: r.id, name: r.name, tags: card.tags || [], intro: (card.tagline || card.creator_notes || card.description || '').slice(0, 80), tagline: card.tagline || '', frame_ears: card.frame_ears || '', has_avatar: !!r.avatar_type, last_chat_id: r.last_chat_id, last_chat_at: r.last_chat_at };
   }));
 });
 

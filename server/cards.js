@@ -80,6 +80,7 @@ export function normalizeCard(raw) {
     character_version: str(d.character_version),
     tagline: str(d.tagline || d.extensions?.enki?.tagline).slice(0, 120), // 한 줄 소개 (숨숨집 확장)
     user_role: str(d.user_role || d.extensions?.enki?.user_role),         // 유저 역할 (숨숨집 확장)
+    frame_ears: str(d.frame_ears || d.extensions?.enki?.frame_ears).slice(0, 20), // 카드 틀 귀 (숨숨집 확장)
     alternate_greetings: Array.isArray(d.alternate_greetings) ? d.alternate_greetings.map(str).filter(Boolean) : [],
     tags: Array.isArray(d.tags) ? d.tags.map(str).filter(Boolean).slice(0, 30) : [],
     // 확장 데이터는 그대로 보관한다 (JSX 러너 컴포넌트 jsx_runner_lv 등). 너무 크면 버린다.
@@ -145,7 +146,7 @@ export function writeCardPng(png, cardJson) {
 // 실리태번·루미버스와 호환되는 V2 카드
 export function toCardV2(card, { book = null, creatorNotesFallback = '' } = {}) {
   const ext = { ...(card.extensions || {}) };
-  ext.enki = { ...(ext.enki || {}), tagline: card.tagline || '', user_role: card.user_role || '' };
+  ext.enki = { ...(ext.enki || {}), tagline: card.tagline || '', user_role: card.user_role || '', frame_ears: card.frame_ears || '' };
   const data = {
     name: card.name, description: card.description || '', personality: card.personality || '', scenario: card.scenario || '',
     first_mes: card.first_mes || '', mes_example: card.mes_example || '', creator_notes: card.creator_notes || creatorNotesFallback,
