@@ -408,6 +408,7 @@ app.patch('/api/chats/:id', (req, res) => {
   if ('persona_id' in (req.body || {})) db.prepare('UPDATE chats SET persona_id = ? WHERE id = ?').run(req.body.persona_id || null, req.params.id);
   if ('connection_id' in (req.body || {})) db.prepare('UPDATE chats SET connection_id = ?, model = NULL WHERE id = ?').run(req.body.connection_id && getConnection(req.body.connection_id) ? req.body.connection_id : null, req.params.id);
   if ('model' in (req.body || {})) db.prepare('UPDATE chats SET model = ? WHERE id = ?').run(String(req.body.model || '').trim().slice(0, 120) || null, req.params.id);
+  if (['all', 'speech'].includes(req.body?.lang_scope)) db.prepare('UPDATE chats SET lang_scope = ? WHERE id = ?').run(req.body.lang_scope, req.params.id);
   if (typeof req.body?.char_lang === 'string') db.prepare('UPDATE chats SET char_lang = ? WHERE id = ?').run(req.body.char_lang.trim().slice(0, 30), req.params.id);
   if (TRANS_MODES.includes(req.body?.trans_mode)) db.prepare('UPDATE chats SET trans_mode = ? WHERE id = ?').run(req.body.trans_mode, req.params.id);
   if ('status_on' in (req.body || {})) db.prepare('UPDATE chats SET status_on = ? WHERE id = ?').run(req.body.status_on ? 1 : 0, req.params.id);
@@ -724,7 +725,9 @@ function assemble(chatId, history, sem = null, speakerId = null) {
       ...placeTail(chatId),
       ...Ph.phoneTail(chatId, s.user_name || '나'),
       impersonateRule(chat.impersonate, s.user_name || '나'),
-      ...(chat.char_lang ? [`[언어] 이 이야기의 대사와 서술은 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 말도 ${chat.char_lang}로 오간 것이다.`] : []),
+      ...(chat.char_lang ? [chat.lang_scope === 'speech'
+        ? `[언어] 서술은 한국어로 쓴다. 큰따옴표 안의 대사만 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 대사도 ${chat.char_lang}로 오간 것이다.`
+        : `[언어] 이 이야기의 대사와 서술은 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 말도 ${chat.char_lang}로 오간 것이다.`] : []),
       ...(chat.status_on ? [statusTail(latestStatus(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)), s.user_name || '나')].filter(Boolean) : []),
       ...(lengthRule(s) ? [lengthRule(s)] : [])
     ],
@@ -915,7 +918,7 @@ app.post('/api/chats/:id/send', async (req, res) => {
     try {
       const s = settingsFor(chat.id); const mem = listMembers(chat.id);
       const names = [...(mem.length >= 2 ? mem.map((x) => x.name) : [getChar(chat.character_id)?.name]), s.user_name].filter(Boolean);
-      const t = await translateOutgoing({ conn: resolveAux(s.translate_model, chat), chatId: chat.id, text: userText, lang: chat.char_lang, names });
+      const t = await translateOutgoing({ conn: resolveAux(s.translate_model, chat), chatId: chat.id, text: userText, lang: chat.char_lang, names, scope: chat.lang_scope });
       if (t) { orig = userText; userText = t; }
     } catch (e) { return res.status(400).json({ error: `내 메시지를 ${chat.char_lang}로 못 바꿨어요: ${e.message}` }); }
   }

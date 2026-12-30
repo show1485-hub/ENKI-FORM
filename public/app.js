@@ -2154,10 +2154,18 @@ async function viewChat(chatId, focusId = null) {
       <div class="vhead" style="margin-top:6px"><b>캐릭터 언어</b></div>
       <p class="note" style="margin:0">정하면 내가 한국어로 쓴 메시지를 이 언어로 바꿔서 캐릭터에게 보내요. 기록에는 그 언어로 남고, 화면에는 내 원문이 아래에 함께 보여요.</p>
       <div class="tone-chips">${[['', '안 바꿈'], ['English', 'English'], ['日本語', '日本語'], ['中文', '中文']].map(([v, l]) => `<button class="chip" data-cl="${v}" aria-pressed="${(chat.char_lang || '') === v}">${l}</button>`).join('')}</div>
+      <div class="tone-chips">${[['all', '전부 그 언어로'], ['speech', '대사만 그 언어로']].map(([v, l]) => `<button class="chip" data-ls="${v}" aria-pressed="${(chat.lang_scope || 'all') === v}">${l}</button>`).join('')}</div>
       <div style="display:flex;gap:6px"><input class="field" id="clCustom" placeholder="직접 적기 (예: Español)" value="${esc(['', 'English', '日本語', '中文'].includes(chat.char_lang || '') ? '' : chat.char_lang)}"><button class="btn" data-clset style="white-space:nowrap">정하기</button></div>
       <p class="note">「${esc(settings.translate_lang || '한국어')}」로 번역해요. 켜 두면 새 답변이 올 때마다 자동으로 번역해요. 언어와 번역 모델은 「설정 → 연결」에서 바꿔요. JSX·HTML 코드는 번역하지 않아요.</p></div>`;
     bg.addEventListener('click', async (e) => {
       if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      const ls = e.target.closest('[data-ls]');
+      if (ls) {
+        await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { lang_scope: ls.dataset.ls } }); chat.lang_scope = ls.dataset.ls; setPlaceholder();
+        for (const x of bg.querySelectorAll('[data-ls]')) x.setAttribute('aria-pressed', String(x.dataset.ls === chat.lang_scope));
+        toast(chat.lang_scope === 'speech' ? '서술은 한국어, 대사만 바꿔요. 내 메시지도 따옴표 안만 바꿔 보내요.' : '서술과 대사 모두 그 언어로 써요.');
+        return;
+      }
       const cl = e.target.closest('[data-cl], [data-clset]');
       if (cl) {
         const v = cl.dataset.clset != null ? bg.querySelector('#clCustom').value.trim() : cl.dataset.cl;
@@ -2351,7 +2359,7 @@ async function viewChat(chatId, focusId = null) {
   const $story = document.getElementById('story');
   const $inner = document.getElementById('storyInner');
   const $input = document.getElementById('input');
-  const setPlaceholder = () => { $input.placeholder = chat.char_lang ? `한국어로 쓰면 ${chat.char_lang}로 바꿔서 보내요…` : '이야기를 이어 쓰세요…'; };
+  const setPlaceholder = () => { $input.placeholder = !chat.char_lang ? '이야기를 이어 쓰세요…' : chat.lang_scope === 'speech' ? `"따옴표 안 대사"만 ${chat.char_lang}로 바꿔서 보내요…` : `한국어로 쓰면 ${chat.char_lang}로 바꿔서 보내요…`; };
   setPlaceholder();
   const $send = document.getElementById('send');
   const $modelBtn = document.getElementById('modelBtn');

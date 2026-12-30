@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS translations (
 );
 `);
 if (!db.prepare('PRAGMA table_info(chats)').all().some((x) => x.name === 'char_lang')) db.exec("ALTER TABLE chats ADD COLUMN char_lang TEXT NOT NULL DEFAULT ''"); // 캐릭터가 쓰는 언어 (내 메시지를 이 언어로 바꿔 보냄)
+if (!db.prepare('PRAGMA table_info(chats)').all().some((x) => x.name === 'lang_scope')) db.exec("ALTER TABLE chats ADD COLUMN lang_scope TEXT NOT NULL DEFAULT 'all'"); // all = 전부, speech = 대사만
 if (!db.prepare('PRAGMA table_info(messages)').all().some((x) => x.name === 'orig')) db.exec('ALTER TABLE messages ADD COLUMN orig TEXT'); // 번역해서 보낸 내 메시지의 원문
 if (!db.prepare('PRAGMA table_info(chats)').all().some((x) => x.name === 'trans_mode')) db.exec("ALTER TABLE chats ADD COLUMN trans_mode TEXT NOT NULL DEFAULT 'off'");
 
@@ -57,7 +58,16 @@ JSON만 출력: {"t":["1번째 줄 번역","2번째 줄 번역", ...]}`;
 
 // 내 메시지를 캐릭터 언어로: 줄 구조는 그대로, 맨 앞 「!명령」은 번역하지 않는다
 const HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
-export async function translateOutgoing({ conn, chatId, text, lang, names }) {
+// 큰따옴표·「」 안의 대사만 바꾼다
+const QUOTE = /(["\u201c\u300c\u300e])([^"\u201d\u300d\u300f\n]+)(["\u201d\u300d\u300f])/g;
+export async function translateOutgoing({ conn, chatId, text, lang, names, scope = 'all' }) {
+  if (scope === 'speech') {
+    const parts = [...String(text).matchAll(QUOTE)].filter((m) => HANGUL.test(m[2]));
+    if (!parts.length) return null;
+    const r = await translateLines({ conn, chatId, messageId: null, lines: parts.map((m) => m[2].trim()), hash: '', lang, names });
+    let k = 0;
+    return String(text).replace(QUOTE, (all, a, body, b) => (HANGUL.test(body) ? `${a}${r.lines[k++] || body}${b}` : all));
+  }
   const m = String(text).match(/^(\s*![^\s]+\s*)?([\s\S]*)$/);
   const head = m[1] || ''; const body = m[2] || '';
   if (!HANGUL.test(body)) return null; // 이미 다른 언어로 썼으면 그대로 보낸다
