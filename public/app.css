@@ -991,3 +991,82 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .ph-wps .wp-cream { background: #FCF4EA; color: #3A2C23 !important; } .ph-wps .wp-pink { background: #FDEEF2; color: #3A2C23 !important; } .ph-wps .wp-mint { background: #EAF6F0; color: #3A2C23 !important; } .ph-wps .wp-night { background: #232032; color: #F1EAF7 !important; }
 
 .ph-dev.wp-night .ph-feed.chirp .ph-write button { background: #F1EAF7; color: #232032 !important; }
+/* 숨숨폰 SNS: 인스타그램 · X 느낌 */
+.sn-title.nyang { font-family: 'Pretendard', system-ui; font-weight: 800; font-style: italic; letter-spacing: -.3px; }
+.sn-title.chirp { font-weight: 900; font-size: 20px; }
+.ph-feed.nyang, .ph-feed.chirp { padding: 0 0 16px; gap: 0; }
+.ph-feed > .sn-write, .ph-feed > .sn-chips, .ph-feed > .ph-hint, .ph-feed > .ph-empty { margin: 8px 12px 0; }
+.sn-write { display: flex; flex-direction: column; gap: 6px; background: var(--ph-card); border-radius: 14px; padding: 10px; }
+.sn-write textarea { border: 0; background: none; resize: none; outline: none; font-size: 14px; }
+.sn-write > div { display: flex; gap: 6px; }
+.sn-write input { flex: 1; min-width: 0; border: 1.5px solid var(--ph-line); background: var(--ph-bg); border-radius: 999px; padding: 7px 12px; outline: none; font-size: 12.5px; }
+.sn-write button { border: 0; border-radius: 999px; padding: 0 14px; font-weight: 800; color: #fff !important; background: #0095F6; }
+.ph-feed.chirp .sn-write button { background: #1D9BF0; }
+.sn-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.sn-chips button { border: 1.5px solid var(--ph-line); background: var(--ph-card); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 700; }
+.sn-ko { font-size: 12.5px; color: var(--ph-mut); line-height: 1.5; margin-top: 2px; }
+.sn-wait, .sn-desc { aspect-ratio: 4/5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: linear-gradient(135deg, #F3E6DA, #EBD8E2); color: #6B5545; font-size: 13px; }
+.sn-desc { font-size: 30px; } .sn-desc span { font-size: 13px; line-height: 1.5; } .sn-desc small, .sn-wait small { font-size: 11px; opacity: .75; line-height: 1.5; }
+.sn-wait { background: linear-gradient(100deg, #EFE3D8 30%, #F8EEE6 50%, #EFE3D8 70%); background-size: 300% 100%; animation: snShimmer 1.6s linear infinite; }
+@keyframes snShimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* 인스타그램 */
+.ig { background: var(--ph-card); margin: 10px 0 0; padding: 0 0 12px; border-top: 1px solid var(--ph-line); border-bottom: 1px solid var(--ph-line); }
+.ig-top { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.ig-top > div { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.ig-top b { font-size: 14px; display: flex; align-items: center; gap: 4px; } .ig-top small { font-size: 12px; color: var(--ph-mut); }
+.ig-dots { color: var(--ph-mut); font-weight: 800; }
+.ig-av { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 15px; background-size: cover; background-position: center; box-shadow: 0 0 0 2px var(--ph-card), 0 0 0 4px #E9739B; margin: 4px; }
+.ig-img img { display: block; width: 100%; height: auto; }
+.ig-acts { display: flex; align-items: center; gap: 14px; padding: 10px 12px 4px; }
+.ig-acts button, .ig-acts span { border: 0; background: none; padding: 0; display: inline-flex; color: var(--ph-ink); }
+.ig-acts .ig-mark { margin-left: auto; }
+.ig-likes { display: block; padding: 2px 12px; font-size: 14px; }
+.ig-cap { padding: 2px 12px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.ig > .sn-ko { padding: 0 12px; }
+.ig-cc { border: 0; background: none; padding: 6px 12px 2px; font-size: 13px; color: var(--ph-mut); }
+.ig-cmts { display: flex; flex-direction: column; gap: 12px; padding: 8px 12px 4px; }
+.ig-c { display: flex; gap: 10px; align-items: flex-start; }
+.ig-c > div { flex: 1; min-width: 0; font-size: 13.5px; } .ig-c b { font-size: 13.5px; } .ig-c small { color: var(--ph-mut); font-size: 11.5px; }
+.ig-c p { margin: 2px 0 0; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.ig-cav { width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 13px; background-size: cover; background-position: center; }
+.ig-cl { display: flex; flex-direction: column; align-items: center; color: var(--ph-mut); font-size: 14px; } .ig-cl small { font-size: 10.5px; }
+.ig-time { display: block; padding: 8px 12px 0; font-size: 11.5px; color: var(--ph-mut); }
+.ig .ph-write { padding-top: 4px; }
+.ig .ph-write button { background: none; color: #0095F6 !important; padding: 0 4px; }
+/* X */
+.xp { display: flex; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--ph-line); background: var(--ph-card); }
+.xp-av { width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 15px; background-size: cover; background-position: center; }
+.xp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.xp-top { display: flex; align-items: center; gap: 4px; font-size: 14px; min-width: 0; }
+.xp-top b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .xp-top span { color: var(--ph-mut); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xp-text { font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.xp-img { border-radius: 16px; overflow: hidden; border: 1px solid var(--ph-line); margin-top: 4px; }
+.xp-img img { display: block; width: 100%; height: auto; } .xp-img .sn-wait, .xp-img .sn-desc { aspect-ratio: 16/9; }
+.xp-acts { display: flex; justify-content: space-between; color: var(--ph-mut); font-size: 12.5px; margin-top: 4px; padding-right: 6px; }
+.xp-acts button, .xp-acts span { border: 0; background: none; padding: 0; display: inline-flex; align-items: center; gap: 4px; color: var(--ph-mut); font-size: 12.5px; }
+.xp-acts button.on { color: #F91880; }
+.xp-replies { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ph-line); }
+.xp-r { display: flex; gap: 8px; } .xp-r > div { flex: 1; min-width: 0; } .xp-r p { margin: 2px 0; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; } .xp-r small { color: var(--ph-mut); font-size: 11.5px; }
+.xp-rav { width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 12px; background-size: cover; background-position: center; }
+.ph-feed .ph-tag { color: #00376B; } .ph-feed.chirp .ph-tag { color: #1D9BF0; }
+.ph-dev.wp-night .ph-feed .ph-tag { color: #8EC5FF; }
+/* 냥폰 브라우저 */
+.wb { gap: 8px; }
+.wb-bar { display: flex; align-items: center; gap: 6px; background: var(--ph-card); border: 1.5px solid var(--ph-line); border-radius: 999px; padding: 0 14px; }
+.wb-bar input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 10px 0; }
+.wb-hist { list-style: none; margin: 0; padding: 0; }
+.wb-hist button { width: 100%; border: 0; background: none; display: flex; gap: 10px; align-items: center; padding: 9px 2px; border-bottom: 1px solid var(--ph-line); text-align: left; }
+.wb-hist div { flex: 1; min-width: 0; display: flex; flex-direction: column; } .wb-hist b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .wb-hist small, .wb-hist em { font-size: 11.5px; color: var(--ph-mut); font-style: normal; }
+.wb-res { width: 100%; border: 0; background: var(--ph-card); border-radius: 14px; padding: 11px 13px; text-align: left; display: flex; flex-direction: column; gap: 3px; box-shadow: 0 1px 3px #0000000d; }
+.wb-res small { font-size: 11.5px; color: var(--ph-mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .wb-res b { font-size: 15px; color: #2A5DB0; line-height: 1.4; } .wb-res span { font-size: 13px; line-height: 1.5; color: var(--ph-ink); } .wb-res em { font-size: 11px; color: var(--ph-mut); font-style: normal; }
+.ph-dev.wp-night .wb-res b { color: #9CC3FF; }
+.wb-page { background: var(--ph-card); }
+.wb-url { font-size: 11.5px; color: var(--ph-mut); background: var(--ph-bg); border-radius: 999px; padding: 5px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-page h2 { margin: 6px 0 0; font-size: 20px; line-height: 1.35; } .wb-by { font-size: 12px; color: var(--ph-mut); }
+.wb-doc { display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; line-height: 1.7; }
+.wb-doc p, .wb-doc h3 { margin: 0; } .wb-doc h3 { font-size: 16px; margin-top: 6px; } .wb-doc li { margin-left: 18px; }
+.wb-doc blockquote { margin: 0; padding: 6px 12px; border-left: 3px solid var(--ph-acc); color: var(--ph-mut); }
+.wb-img { aspect-ratio: 16/9; border-radius: 12px; background: linear-gradient(135deg, #E9E1D8, #F3ECE5); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 24px; color: #6B5545; text-align: center; padding: 12px; } .wb-img span { font-size: 12px; }
+.wb-price { font-size: 20px; font-weight: 800; color: #E0645A; } .wb-info { font-size: 12px; color: var(--ph-mut); background: var(--ph-bg); padding: 8px 10px; border-radius: 10px; }
+.wb-cmt { font-size: 13.5px; padding: 8px 0; border-top: 1px solid var(--ph-line); }
+.ph-feed .ig .ph-write button, .ph-feed .xp .ph-write button { background: none !important; color: #0095F6 !important; font-weight: 800; }

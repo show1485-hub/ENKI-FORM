@@ -47,7 +47,7 @@ const getChar = (id) => {
 import { searchMessages, exportChat } from './export.js';
 import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
 import { getConfig as proConfig, saveConfig as proSave, dueChats, markTry, agoText, localNow } from './proactive.js';
-import { NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, scenePrompt, naiGenerate, saveScene, listScenes, sceneImage, deleteScene } from './scene.js';
+import { hasNaiToken, NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, scenePrompt, naiGenerate, saveScene, listScenes, sceneImage, deleteScene } from './scene.js';
 import * as Ph from './phone.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
@@ -891,7 +891,7 @@ const phoneTry = (fn) => async (req, res) => { try { res.json(await fn(req)); } 
 const pc = (req) => { const x = phoneCtx(req.params.id); Ph.ensureCast(req.params.id, x.cast); return x; };
 app.get('/api/chats/:id/phone', phoneTry((req) => {
   const x = pc(req); const owner = String(req.query.owner || 'me');
-  return { config: Ph.phoneConfig(req.params.id), user_name: x.ctx.userName, contacts: Ph.listContacts(req.params.id), threads: Ph.listThreads(req.params.id, owner),
+  return { config: Ph.phoneConfig(req.params.id), nai: hasNaiToken(), user_name: x.ctx.userName, contacts: Ph.listContacts(req.params.id), threads: Ph.listThreads(req.params.id, owner),
     unread: { me: Ph.listThreads(req.params.id, 'me').reduce((a, t) => a + t.unread, 0) }, weather: Ph.getWeather(req.params.id), events: Ph.listEvents(req.params.id).filter((e) => !e.done).length };
 }));
 app.put('/api/chats/:id/phone/config', phoneTry((req) => Ph.savePhoneConfig(req.params.id, req.body || {})));
@@ -923,10 +923,15 @@ app.delete('/api/phone/notes/:nid', phoneTry((req) => (Ph.deleteNote(req.params.
 app.post('/api/chats/:id/phone/diary', phoneTry(async (req) => { const x = pc(req); return Ph.writeDiary({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, ownerId: req.body?.owner }); }));
 // SNS
 app.get('/api/chats/:id/phone/sns/:app', phoneTry((req) => Ph.listPosts(req.params.id, req.params.app)));
-app.post('/api/chats/:id/phone/sns/:app/refresh', phoneTry(async (req) => { const x = pc(req); await Ph.refreshSns({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, app: req.params.app }); return Ph.listPosts(req.params.id, req.params.app); }));
+app.post('/api/chats/:id/phone/sns/:app/refresh', phoneTry(async (req) => { const x = pc(req); await Ph.refreshSns({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, app: req.params.app }); kickSnsImages(); return Ph.listPosts(req.params.id, req.params.app); }));
+app.post('/api/chats/:id/phone/sns/:app/charpost', phoneTry(async (req) => { const x = pc(req); await Ph.charPost({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, app: req.params.app, ownerId: req.body?.owner }); kickSnsImages(); return Ph.listPosts(req.params.id, req.params.app); }));
 app.post('/api/chats/:id/phone/sns/:app/post', phoneTry(async (req) => {
   const text = String(req.body?.text || '').trim(); if (!text) throw new Error('올릴 글을 적어 주세요.');
-  const x = pc(req); const pid = Ph.addPost(req.params.id, req.params.app, { author: x.ctx.userName, handle: '@me', text, mine: true });
+  const x = pc(req); const desc = String(req.body?.photo || '').trim().slice(0, 300);
+  const cfg = Ph.phoneConfig(req.params.id);
+  const prompt = desc && cfg.sns_photo && hasNaiToken() ? await Ph.photoTags({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, desc }).catch(() => null) : null;
+  const pid = Ph.addPost(req.params.id, req.params.app, { author: x.ctx.userName, handle: 'me', location: req.body?.location || '', text, mine: true, image_desc: desc, image_prompt: prompt, photo: !!prompt });
+  kickSnsImages();
   await Ph.snsReact({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, postId: pid }).catch((e) => console.warn('SNS 반응 실패:', e.message));
   return Ph.listPosts(req.params.id, req.params.app);
 }));
@@ -938,6 +943,36 @@ app.post('/api/phone/posts/:pid/comment', phoneTry(async (req) => {
   return Ph.listPosts(p.chat_id, p.app).find((q) => q.id === p.id);
 }));
 app.post('/api/phone/posts/:pid/like', phoneTry((req) => (Ph.likePost(req.params.pid), { ok: true })));
+app.post('/api/phone/posts/:pid/save', phoneTry((req) => (Ph.savePost(req.params.pid), { ok: true })));
+app.post('/api/phone/posts/:pid/image/retry', phoneTry((req) => (Ph.retryPostImage(req.params.pid), kickSnsImages(), { ok: true })));
+app.get('/api/phone/posts/:pid/image', (req, res) => {
+  const img = Ph.postImage(req.params.pid); if (!img) return res.status(404).end();
+  res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'private, max-age=31536000, immutable'); res.send(img);
+});
+// SNS 사진: 한 장씩 차례로 NAI에 그린다 (NAI는 동시 생성 제한이 있어서)
+let snsImgBusy = false;
+async function kickSnsImages() {
+  if (snsImgBusy) return; snsImgBusy = true;
+  try {
+    for (let k = 0; k < 30; k++) {
+      const p = Ph.nextPendingImage(); if (!p) break;
+      try {
+        if (!hasNaiToken()) throw new Error('NAI 토큰이 없어요');
+        const s = settingsFor(p.chat_id); const pr = JSON.parse(p.image_prompt || '{}');
+        const contacts = Ph.listContacts(p.chat_id);
+        const chars = (pr.chars || []).map((c, i, arr) => {
+          const ct = contacts.find((x) => x.name === c.name);
+          const art = ct?.character_id ? getArt(ct.character_id) : null;
+          const look = art?.tags || (c.name === (s.user_name || '나') ? s.nai_user_tags : '');
+          return { name: c.name, prompt: [look, c.tags].filter(Boolean).join(', '), uc: art?.negative || '', x: arr.length > 1 ? 0.2 + (0.6 * i) / (arr.length - 1) : 0.5, y: 0.5 };
+        });
+        const { png } = await naiGenerate({ s, base: pr.scene || '', chars, size: p.app === 'chirp' ? 'landscape' : 'portrait' });
+        Ph.setPostImage(p.id, png);
+      } catch (e) { Ph.failPostImage(p.id, e.message); console.warn('SNS 사진 실패:', e.message); }
+    }
+  } finally { snsImgBusy = false; }
+}
+setTimeout(kickSnsImages, 5000).unref();
 app.delete('/api/phone/posts/:pid', phoneTry((req) => (Ph.deletePost(req.params.pid), { ok: true })));
 // 일정 · 날씨
 app.get('/api/chats/:id/phone/events', phoneTry((req) => Ph.listEvents(req.params.id)));
@@ -946,6 +981,16 @@ app.put('/api/phone/events/:eid', phoneTry((req) => { const e = db.prepare('SELE
 app.delete('/api/phone/events/:eid', phoneTry((req) => (Ph.deleteEvent(req.params.eid), { ok: true })));
 app.post('/api/chats/:id/phone/events/discover', phoneTry(async (req) => { const x = pc(req); await Ph.discoverEvents({ conn: x.conn, chatId: req.params.id, ctx: x.ctx }); return Ph.listEvents(req.params.id); }));
 app.post('/api/chats/:id/phone/weather', phoneTry(async (req) => { const x = pc(req); return Ph.makeWeather({ conn: x.conn, chatId: req.params.id, ctx: x.ctx }); }));
+// 브라우저
+app.get('/api/chats/:id/phone/browser', phoneTry((req) => Ph.listBrowse(req.params.id, String(req.query.owner || 'me'))));
+app.post('/api/chats/:id/phone/browser/search', phoneTry(async (req) => { const q = String(req.body?.q || '').trim(); if (!q) throw new Error('검색어를 적어 주세요.'); const x = pc(req); return Ph.webSearch({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, owner: String(req.body?.owner || 'me'), q }); }));
+app.post('/api/chats/:id/phone/browser/open', phoneTry(async (req) => { const x = pc(req); return Ph.webOpen({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, owner: String(req.body?.owner || 'me'), link: req.body?.link || {} }); }));
+app.post('/api/chats/:id/phone/browser/peek', phoneTry(async (req) => { const x = pc(req); return Ph.peekBrowser({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, owner: req.body?.owner }); }));
+app.get('/api/phone/browse/:bid', phoneTry((req) => Ph.getBrowse(req.params.bid)));
+app.post('/api/phone/browse/:bid/fill', phoneTry(async (req) => { const b = Ph.getBrowse(req.params.bid); const x = phoneCtx(b.chat_id); return Ph.fillSearch({ conn: x.conn, chatId: b.chat_id, ctx: x.ctx, id: b.id }); }));
+app.delete('/api/phone/browse/:bid', phoneTry((req) => (Ph.deleteBrowse(req.params.bid), { ok: true })));
+app.delete('/api/chats/:id/phone/browser', phoneTry((req) => (Ph.clearBrowse(req.params.id, String(req.query.owner || 'me')), { ok: true })));
+
 // 갤러리: 장면 그림 + 메시지로 주고받은 사진(설명)
 app.get('/api/chats/:id/phone/gallery', phoneTry((req) => ({
   scenes: listScenes(req.params.id).map((x) => ({ id: x.id, caption: x.prompt.caption || '', created_at: x.created_at })),

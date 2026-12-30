@@ -86,11 +86,12 @@ function firstFileFromZip(buf) {
   return method === 8 ? zlib.inflateRawSync(data) : Buffer.from(data);
 }
 
-export async function naiGenerate({ s, base, chars, negative }) {
+export const hasNaiToken = () => !!naiToken();
+export async function naiGenerate({ s, base, chars, negative, size }) {
   const token = naiToken();
   if (!token) throw new Error('NAI 토큰이 없어요. 「설정 → 연결 → 장면 이미지(NAI)」에 넣어 주세요.');
   const model = s.nai_model || 'nai-diffusion-5-full';
-  const [width, height] = NAI_SIZES[s.nai_size] || NAI_SIZES.portrait;
+  const [width, height] = NAI_SIZES[size || s.nai_size] || NAI_SIZES.portrait;
   const seed = Math.floor(Math.random() * 4294967295);
   const prompt = [s.nai_style, base, s.nai_quality !== false ? (s.nai_quality_tags || 'very aesthetic, masterpiece, no text') : ''].map(clean).filter(Boolean).join(', ');
   const neg = [s.nai_negative, negative].map(clean).filter(Boolean).join(', ');

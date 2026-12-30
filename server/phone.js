@@ -18,7 +18,29 @@ CREATE TABLE IF NOT EXISTS phone_events (id TEXT PRIMARY KEY, chat_id TEXT NOT N
 
 const P = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
 const COLORS = ['#E0825A', '#5B8BD6', '#C9A227', '#7FA86B', '#B57AC7', '#D86A8C', '#4FA3A5', '#8E7A66'];
-export const PHONE_DEFAULT = { reflect: false, wallpaper: 'cream' };
+export const PHONE_DEFAULT = { reflect: false, wallpaper: 'cream', sns_lang: 'world', sns_photo: true };
+
+// SNS 게시물: 위치·번역·인증·사진(NAI) 칸 추가
+{
+  const add = (t, c, def) => { if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`); };
+  add('phone_posts', 'location', "TEXT NOT NULL DEFAULT ''");
+  add('phone_posts', 'text_ko', "TEXT NOT NULL DEFAULT ''");
+  add('phone_posts', 'verified', 'INTEGER NOT NULL DEFAULT 0');
+  add('phone_posts', 'author_cid', 'TEXT');
+  add('phone_posts', 'comments_total', 'INTEGER NOT NULL DEFAULT 0');
+  add('phone_posts', 'shares', 'INTEGER NOT NULL DEFAULT 0');
+  add('phone_posts', 'views', 'INTEGER NOT NULL DEFAULT 0');
+  add('phone_posts', 'saved', 'INTEGER NOT NULL DEFAULT 0');
+  add('phone_posts', 'image_desc', "TEXT NOT NULL DEFAULT ''");
+  add('phone_posts', 'image_prompt', "TEXT NOT NULL DEFAULT ''");
+  add('phone_posts', 'image_status', "TEXT NOT NULL DEFAULT ''"); // '' 없음 · pending · done · error
+  add('phone_posts', 'image_err', "TEXT NOT NULL DEFAULT ''");
+  add('phone_posts', 'image', 'BLOB');
+  add('phone_comments', 'text_ko', "TEXT NOT NULL DEFAULT ''");
+  add('phone_comments', 'likes', 'INTEGER NOT NULL DEFAULT 0');
+  add('phone_comments', 'handle', "TEXT NOT NULL DEFAULT ''");
+  add('phone_comments', 'author_cid', 'TEXT');
+}
 
 // ---------- 설정 ----------
 export function phoneConfig(chatId) {
@@ -26,13 +48,13 @@ export function phoneConfig(chatId) {
   return { ...PHONE_DEFAULT, ...P(r?.config, {}) };
 }
 export function savePhoneConfig(chatId, c) {
-  const v = { ...phoneConfig(chatId), reflect: !!c.reflect, wallpaper: String(c.wallpaper || 'cream').slice(0, 20) };
+  const v = { ...phoneConfig(chatId), reflect: !!c.reflect, wallpaper: String(c.wallpaper || 'cream').slice(0, 20), sns_lang: c.sns_lang === 'ko' ? 'ko' : 'world', sns_photo: c.sns_photo !== false };
   db.prepare('INSERT INTO phone(chat_id, config) VALUES(?,?) ON CONFLICT(chat_id) DO UPDATE SET config = excluded.config').run(chatId, JSON.stringify(v));
   return v;
 }
 
 // ---------- 연락처 ----------
-const contactRow = (r) => r && ({ id: r.id, name: r.name, kind: r.kind, character_id: r.character_id, relation: r.relation, bio: r.bio, color: r.color });
+const contactRow = (r) => r && ({ id: r.id, name: r.name, kind: r.kind, character_id: r.character_id, relation: r.relation, bio: r.bio, color: r.color, has_avatar: r.character_id ? !!db.prepare('SELECT avatar_type FROM characters WHERE id = ?').get(r.character_id)?.avatar_type : false });
 export function listContacts(chatId) { return db.prepare('SELECT * FROM phone_contacts WHERE chat_id = ? ORDER BY kind, name').all(chatId).map(contactRow); }
 export const getContact = (id) => contactRow(db.prepare('SELECT * FROM phone_contacts WHERE id = ?').get(id));
 // 대화방의 캐릭터(그룹이면 멤버 전원)는 늘 연락처에 있다
@@ -106,19 +128,30 @@ export const deleteNote = (id) => db.prepare('DELETE FROM phone_notes WHERE id =
 
 // ---------- SNS ----------
 export function listPosts(chatId, app) {
-  return db.prepare('SELECT * FROM phone_posts WHERE chat_id = ? AND app = ? ORDER BY created_at DESC LIMIT 100').all(chatId, app)
-    .map((p) => ({ ...p, liked: !!p.liked, mine: !!p.mine, comments: db.prepare('SELECT * FROM phone_comments WHERE post_id = ? ORDER BY created_at').all(p.id).map((c) => ({ ...c, mine: !!c.mine })) }));
+  const cols = 'id, chat_id, app, author, handle, text, text_ko, location, verified, author_cid, likes, liked, mine, saved, shares, views, comments_total, image_desc, image_status, image_err, created_at';
+  return db.prepare(`SELECT ${cols} FROM phone_posts WHERE chat_id = ? AND app = ? ORDER BY created_at DESC LIMIT 100`).all(chatId, app)
+    .map((p) => ({ ...p, liked: !!p.liked, mine: !!p.mine, saved: !!p.saved, verified: !!p.verified, comments: db.prepare('SELECT * FROM phone_comments WHERE post_id = ? ORDER BY created_at').all(p.id).map((c) => ({ ...c, mine: !!c.mine })) }));
 }
-export function addPost(chatId, app, { author, handle = '', text, likes = 0, mine = false, at = now() }) {
+const num = (v, max = 1e9) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
+export function addPost(chatId, app, { author, handle = '', text, text_ko = '', location = '', verified = false, author_cid = null, likes = 0, shares = 0, views = 0, comments_total = 0, image_desc = '', image_prompt = null, photo = false, mine = false, at = now() }) {
   const id = newId();
-  db.prepare('INSERT INTO phone_posts(id, chat_id, app, author, handle, text, likes, liked, mine, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id, chatId, app, String(author).slice(0, 40), String(handle).slice(0, 40), String(text).slice(0, 1500), Math.max(0, Number(likes) || 0), 0, mine ? 1 : 0, at);
+  db.prepare(`INSERT INTO phone_posts(id, chat_id, app, author, handle, text, text_ko, location, verified, author_cid, likes, shares, views, comments_total, image_desc, image_prompt, image_status, liked, mine, created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, chatId, app, String(author).slice(0, 40), String(handle).slice(0, 40), String(text).slice(0, 1500), String(text_ko || '').slice(0, 1500), String(location || '').slice(0, 60),
+    verified ? 1 : 0, author_cid, num(likes), num(shares), num(views), num(comments_total), String(image_desc || '').slice(0, 300), image_prompt ? JSON.stringify(image_prompt) : '', photo && image_prompt ? 'pending' : '', 0, mine ? 1 : 0, at);
   return id;
 }
-export function addComment(postId, { author, text, mine = false, at = now() }) {
+export function addComment(postId, { author, handle = '', text, text_ko = '', likes = 0, author_cid = null, mine = false, at = now() }) {
   const id = newId();
-  db.prepare('INSERT INTO phone_comments(id, post_id, author, text, mine, created_at) VALUES(?,?,?,?,?,?)').run(id, postId, String(author).slice(0, 40), String(text).slice(0, 800), mine ? 1 : 0, at);
+  db.prepare('INSERT INTO phone_comments(id, post_id, author, handle, text, text_ko, likes, author_cid, mine, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id, postId, String(author).slice(0, 40), String(handle).slice(0, 40), String(text).slice(0, 800), String(text_ko || '').slice(0, 800), num(likes, 1e7), author_cid, mine ? 1 : 0, at);
+  db.prepare('UPDATE phone_posts SET comments_total = MAX(comments_total, (SELECT COUNT(*) FROM phone_comments WHERE post_id = ?)) WHERE id = ?').run(postId, postId);
   return id;
 }
+export const savePost = (id) => db.prepare('UPDATE phone_posts SET saved = 1 - saved WHERE id = ?').run(id);
+export const postImage = (id) => db.prepare('SELECT image FROM phone_posts WHERE id = ?').get(id)?.image;
+export const nextPendingImage = () => db.prepare("SELECT id, chat_id, app, author_cid, image_prompt FROM phone_posts WHERE image_status = 'pending' ORDER BY created_at DESC LIMIT 1").get();
+export const setPostImage = (id, png) => db.prepare("UPDATE phone_posts SET image = ?, image_status = 'done', image_err = '' WHERE id = ?").run(png, id);
+export const failPostImage = (id, err) => db.prepare("UPDATE phone_posts SET image_status = 'error', image_err = ? WHERE id = ?").run(String(err).slice(0, 200), id);
+export const retryPostImage = (id) => db.prepare("UPDATE phone_posts SET image_status = 'pending', image_err = '' WHERE id = ? AND image_prompt != ''").run(id);
 export function likePost(id) { const p = db.prepare('SELECT liked, likes FROM phone_posts WHERE id = ?').get(id); if (!p) return; db.prepare('UPDATE phone_posts SET liked = ?, likes = ? WHERE id = ?').run(p.liked ? 0 : 1, Math.max(0, p.likes + (p.liked ? -1 : 1)), id); }
 export const deletePost = (id) => db.prepare('DELETE FROM phone_posts WHERE id = ?').run(id);
 
@@ -229,35 +262,82 @@ export async function writeDiary({ conn, chatId, ctx, ownerId }) {
   return saveNote(chatId, null, { owner: ownerId, title: out.title || '오늘', body: out.body || '' });
 }
 
-// SNS 새로 고침: 등장인물과 바깥 사람들의 게시물
-export const SNS_APPS = { chirp: { name: 'X', style: 'X(옛 트위터)처럼 짧은 글(140자 안팎), 해시태그·밈·혼잣말, 답글은 짧게' }, nyang: { name: '인스타그램', style: '인스타그램처럼 사진 한 장(사진 설명을 글 앞에 [사진: ...]로) + 감성 글 + 해시태그' } };
-export async function refreshSns({ conn, chatId, ctx, app }) {
-  const A = SNS_APPS[app]; if (!A) throw new Error('모르는 앱이에요.');
-  const contacts = listContacts(chatId);
-  const recent = listPosts(chatId, app).slice(0, 6).map((p) => `- ${p.author}: ${p.text.slice(0, 60)}`).join('\n');
-  const sys = `${PHONE_RULE(ctx)}\n세계관 속 SNS 「${A.name}」의 피드를 새로 채운다. ${A.style}. 등장인물 계정과 이야기를 아는 바깥 사람(동네 주민·팬·지나가던 사람 등) 계정을 섞어 게시물 4~6개. 최근 이야기 사건이 은근히 퍼지거나 반응이 오면 좋다. 각 게시물에 댓글 0~4개, likes 는 그럴듯한 숫자, handle 은 @아이디.\nJSON만: {"posts":[{"author":"표시 이름","handle":"@id","text":"...","likes":12,"ago_min":30,"comments":[{"author":"","text":""}]}]}`;
-  const out = await ask(conn, chatId, sys, `${worldText(ctx, contacts)}${recent ? `\n\n[이미 있는 게시물 — 겹치지 않게]\n${recent}` : ''}`, 3500);
+// SNS 새로 고침: 등장인물과 바깥 사람들의 게시물 (사진은 NAI 태그까지 같이)
+export const SNS_APPS = {
+  chirp: { name: 'X', style: 'X(옛 트위터)처럼 짧은 글(140자 안팎), 해시태그·밈·혼잣말. 사진은 일부 게시물에만', photo: 'some' },
+  nyang: { name: '인스타그램', style: '인스타그램처럼 모든 게시물에 사진 한 장 + 짧은 감성 글 + 해시태그 여러 개 + 위치 태그', photo: 'all' }
+};
+const langRule = (cfg) => (cfg.sns_lang === 'ko'
+  ? '모든 글·댓글은 한국어로 쓰고 text_ko 는 비운다.'
+  : '글·댓글은 그 계정 주인이 세계관에서 쓸 언어로 쓴다(일본 배경이면 일본어, 판타지면 그 세계의 공용어를 한국어로 등). 한국어가 아니면 text_ko 에 자연스러운 한국어 번역을, 한국어면 text_ko 는 비운다.');
+const imgRule = (A) => `사진이 있는 게시물에는 photo 를 넣는다: desc(한국어 한 줄 사진 설명)와 tags(NovelAI용 영어 Danbooru 태그 — 인원수 태그 맨 앞, 장소·시간대·조명·구도·찍은 각도, 셀카/거울샷/남이 찍어 준 사진 같은 촬영 방식). 등장인물이 찍혔으면 chars 에 이름과 그 사진 속 동작·표정·옷 태그(외모는 내가 따로 붙인다). 바깥 사람이 찍혔으면 외모까지 tags 에. 음식·풍경 사진이면 chars 는 빈 배열. ${A.photo === 'all' ? '모든 게시물에 사진.' : '게시물 절반쯤만 사진.'}`;
+const POST_SHAPE = '{"posts":[{"author":"표시 이름","handle":"아이디(@없이)","verified":false,"location":"","text":"","text_ko":"","likes":1234,"shares":12,"views":45000,"comments_total":87,"ago_min":30,"photo":{"desc":"","tags":"","chars":[{"name":"","tags":""}]},"comments":[{"author":"","handle":"","text":"","text_ko":"","likes":12,"ago_min":20}]}]}';
+
+function castOf(contacts, name) { return contacts.find((c) => c.name === name || (name && c.kind === 'char' && name.includes(c.name))); }
+function storePosts(chatId, app, posts, contacts, cfg, { mineFirst = null } = {}) {
   let n = 0;
-  for (const p of (out.posts || []).slice(0, 8)) {
+  for (const p of posts) {
     if (!String(p.text || '').trim()) continue;
-    const at = now() - Math.max(0, Number(p.ago_min) || 0) * 60_000;
-    const pid = addPost(chatId, app, { author: p.author || '익명', handle: p.handle || '', text: p.text, likes: p.likes, at });
-    for (const [i, c] of (p.comments || []).slice(0, 6).entries()) if (c.text) addComment(pid, { author: c.author || '익명', text: c.text, at: at + (i + 1) * 90_000 });
+    const at = now() - num(p.ago_min, 60 * 24 * 30) * 60_000;
+    const who = castOf(contacts, p.author);
+    const ph = p.photo && (p.photo.tags || p.photo.desc) ? p.photo : null;
+    const pid = addPost(chatId, app, { author: p.author || '익명', handle: String(p.handle || '').replace(/^@/, ''), verified: !!p.verified, location: p.location, text: p.text, text_ko: p.text_ko,
+      likes: p.likes, shares: p.shares, views: p.views, comments_total: p.comments_total, author_cid: who?.id || null,
+      image_desc: ph?.desc || '', image_prompt: ph ? { scene: String(ph.tags || ''), chars: (ph.chars || []).slice(0, 4) } : null, photo: !!ph && cfg.sns_photo, at });
+    for (const c of (p.comments || []).slice(0, 8)) if (c.text) addComment(pid, { author: c.author || '익명', handle: String(c.handle || '').replace(/^@/, ''), text: c.text, text_ko: c.text_ko, likes: c.likes, author_cid: castOf(contacts, c.author)?.id || null, at: Math.min(now(), at + Math.max(1, num(p.ago_min) - num(c.ago_min)) * 60_000) });
     n++;
   }
+  return n;
+}
+export async function refreshSns({ conn, chatId, ctx, app }) {
+  const A = SNS_APPS[app]; if (!A) throw new Error('모르는 앱이에요.');
+  const contacts = listContacts(chatId); const cfg = phoneConfig(chatId);
+  const recent = listPosts(chatId, app).slice(0, 6).map((p) => `- ${p.author}: ${p.text.slice(0, 60)}`).join('\n');
+  const sys = `${PHONE_RULE(ctx)}
+세계관 속 SNS 「${A.name}」의 피드를 새로 채운다. ${A.style}.
+- 등장인물 계정(성격·말투 그대로, 이야기 속 지금 일상)과 이야기를 아는 바깥 사람(팬·동네 사람·친구 등) 계정을 섞어 게시물 3~5개.
+- 최근 이야기 사건이 은근히 드러나거나, 댓글에서 누군가 눈치채면 좋다 (예: "찍은 각도가 남친 시점 같은데").
+- 인기 계정은 좋아요·조회수를 크게(수천~수만), 평범한 계정은 작게. comments_total 은 실제 보여 줄 댓글보다 많아도 된다.
+- 각 게시물에 댓글 3~6개. 칭찬·질문·놀림·의심 등 다양하게, 게시물 주인이 답글을 다는 것도 좋다. 댓글마다 좋아요 수.
+- ${langRule(cfg)}
+- ${imgRule(A)}
+- verified 는 유명한 계정만.
+JSON만: ${POST_SHAPE}`;
+  const out = await ask(conn, chatId, sys, `${worldText(ctx, contacts)}${recent ? `\n\n[이미 있는 게시물 — 겹치지 않게]\n${recent}` : ''}`, 6000);
+  const n = storePosts(chatId, app, (out.posts || []).slice(0, 6), contacts, cfg);
   if (!n) throw new Error('게시물이 오지 않았어요. 다시 해 주세요.');
   return n;
 }
+// 캐릭터가 지금 한 장 올리기
+export async function charPost({ conn, chatId, ctx, app, ownerId }) {
+  const A = SNS_APPS[app]; const contacts = listContacts(chatId); const cfg = phoneConfig(chatId); const who = getContact(ownerId);
+  const sys = `${PHONE_RULE(ctx)}
+${who.name}이 지금 「${A.name}」에 게시물 하나를 올린다. ${A.style}. 최근 이야기 속 일상·기분이 드러나게, ${who.name}의 성격 그대로.
+- ${langRule(cfg)}
+- ${imgRule({ photo: app === 'nyang' ? 'all' : 'some' })}
+- 댓글 3~6개(팔로워·지인·등장인물), 게시물 주인 답글도 좋다.
+JSON만: ${POST_SHAPE}`;
+  const out = await ask(conn, chatId, sys, worldText(ctx, contacts), 3500);
+  const posts = (out.posts || []).slice(0, 1).map((p) => ({ ...p, author: who.name, ago_min: 0 }));
+  if (!storePosts(chatId, app, posts, contacts, cfg)) throw new Error('게시물이 오지 않았어요. 다시 해 주세요.');
+}
+// 내가 올릴 사진 설명 → NAI 태그
+export async function photoTags({ conn, chatId, ctx, desc }) {
+  const sys = `${PHONE_RULE(ctx)}\n${ctx.userName}이 SNS에 올릴 사진의 설명을 NovelAI용 영어 Danbooru 태그로 바꾼다. 인원수 태그 맨 앞, 장소·시간대·조명·구도·촬영 방식(셀카 등). 등장인물이 찍혔으면 chars 에 이름과 동작·표정 태그(외모는 내가 붙인다). ${ctx.userName} 자신이 찍혔으면 이름을 "${ctx.userName}"으로.\nJSON만: {"tags":"","chars":[{"name":"","tags":""}]}`;
+  const out = await ask(conn, chatId, sys, `${worldText(ctx, listContacts(chatId))}\n\n[사진 설명]\n${desc}`, 800);
+  return { scene: String(out.tags || ''), chars: (out.chars || []).slice(0, 4) };
+}
+
 // 내 게시물·댓글에 반응
 export async function snsReact({ conn, chatId, ctx, postId }) {
   const p = db.prepare('SELECT * FROM phone_posts WHERE id = ?').get(postId); const A = SNS_APPS[p.app];
-  const contacts = listContacts(chatId);
+  const contacts = listContacts(chatId); const cfg = phoneConfig(chatId);
   const cm = db.prepare('SELECT author, text FROM phone_comments WHERE post_id = ? ORDER BY created_at').all(postId).map((c) => `${c.author}: ${c.text}`).join('\n');
-  const sys = `${PHONE_RULE(ctx)}\n「${A.name}」 게시물에 달릴 새 댓글 1~4개를 쓴다. 등장인물 계정이나 바깥 사람. ${ctx.userName}의 댓글이 마지막이면 그에 대한 답글 위주. 좋아요 증가분 likes_add 도.\nJSON만: {"comments":[{"author":"","text":""}],"likes_add":3}`;
-  const out = await ask(conn, chatId, sys, `${worldText(ctx, contacts)}\n\n[게시물 — ${p.author}${p.mine ? ' (나)' : ''}]\n${p.text}\n\n[댓글]\n${cm || '(없음)'}`, 1200);
+  const sys = `${PHONE_RULE(ctx)}\n「${A.name}」 게시물에 달릴 새 댓글 1~4개를 쓴다. 등장인물 계정이나 바깥 사람. ${ctx.userName}의 댓글이 마지막이면 그에 대한 답글 위주. ${langRule(cfg)} 좋아요 증가분 likes_add 도.\nJSON만: {"comments":[{"author":"","handle":"","text":"","text_ko":"","likes":3}],"likes_add":3}`;
+  const out = await ask(conn, chatId, sys, `${worldText(ctx, contacts)}\n\n[게시물 — ${p.author}${p.mine ? ' (나)' : ''}]\n${p.text}${p.image_desc ? `\n[사진] ${p.image_desc}` : ''}\n\n[댓글]\n${cm || '(없음)'}`, 1500);
   let at = now();
-  for (const c of (out.comments || []).slice(0, 5)) if (c.text) addComment(postId, { author: c.author || '익명', text: c.text, at: (at += 60_000) });
-  db.prepare('UPDATE phone_posts SET likes = likes + ? WHERE id = ?').run(Math.max(0, Math.min(999, Number(out.likes_add) || 0)), postId);
+  for (const c of (out.comments || []).slice(0, 5)) if (c.text) addComment(postId, { author: c.author || '익명', handle: String(c.handle || '').replace(/^@/, ''), text: c.text, text_ko: c.text_ko, likes: c.likes, author_cid: castOf(contacts, c.author)?.id || null, at: (at += 60_000) });
+  db.prepare('UPDATE phone_posts SET likes = likes + ? WHERE id = ?').run(num(out.likes_add, 99999), postId);
 }
 
 // 일정 찾기: 이야기·메시지 속 약속
@@ -276,6 +356,54 @@ export async function makeWeather({ conn, chatId, ctx }) {
   const w = await ask(conn, chatId, sys, worldText(ctx, listContacts(chatId)), 1200);
   setWeather(chatId, w);
   return getWeather(chatId);
+}
+
+// ---------- 브라우저 (세계관 속 인터넷) ----------
+db.exec(`CREATE TABLE IF NOT EXISTS phone_browse (id TEXT PRIMARY KEY, chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE, owner TEXT NOT NULL, kind TEXT NOT NULL, query TEXT NOT NULL DEFAULT '', url TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}', secret INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`);
+const browseRow = (r) => r && ({ ...r, data: P(r.data, {}), secret: !!r.secret });
+export const listBrowse = (chatId, owner) => db.prepare('SELECT * FROM phone_browse WHERE chat_id = ? AND owner = ? ORDER BY created_at DESC LIMIT 60').all(chatId, owner).map(browseRow);
+export const getBrowse = (id) => browseRow(db.prepare('SELECT * FROM phone_browse WHERE id = ?').get(id));
+export const deleteBrowse = (id) => db.prepare('DELETE FROM phone_browse WHERE id = ?').run(id);
+export const clearBrowse = (chatId, owner) => db.prepare('DELETE FROM phone_browse WHERE chat_id = ? AND owner = ?').run(chatId, owner);
+function addBrowse(chatId, owner, kind, { query = '', url = '', title = '', data = {}, secret = false, at = now() }) {
+  const id = newId();
+  db.prepare('INSERT INTO phone_browse(id, chat_id, owner, kind, query, url, title, data, secret, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id, chatId, owner, kind, String(query).slice(0, 200), String(url).slice(0, 300), String(title).slice(0, 200), JSON.stringify(data), secret ? 1 : 0, at);
+  return getBrowse(id);
+}
+const WEB_RULE = '세계관 속 인터넷이다. 현실 사이트를 흉내 내지 말고 세계관에 맞는 가상의 사이트·커뮤니티·뉴스·위키·쇼핑몰·블로그를 만든다. 이야기 속 사건·인물·장소가 검색 결과나 기사·게시글에 은근히 드러나면 좋다. 실존 인물·브랜드는 쓰지 않는다. 한국어로 쓰되 세계관의 지명·고유명사는 살린다.';
+export async function webSearch({ conn, chatId, ctx, owner, q }) {
+  const who = owner === 'me' ? ctx.userName : getContact(owner)?.name;
+  const sys = `${PHONE_RULE(ctx)}\n${WEB_RULE}\n${who}이 「${q}」를 검색했다. 검색 결과 5~7개 (뉴스·위키·커뮤니티 글·블로그·쇼핑 등 섞어서). url 은 가상의 주소.\nJSON만: {"results":[{"title":"","site":"사이트 이름","url":"","kind":"news|wiki|forum|blog|shop|video|etc","snippet":"두 줄 요약","date":"3일 전"}]}`;
+  const out = await ask(conn, chatId, sys, worldText(ctx, listContacts(chatId)), 2000);
+  const results = (out.results || []).slice(0, 8).filter((r) => r.title);
+  if (!results.length) throw new Error('검색 결과가 없어요. 다시 해 주세요.');
+  return addBrowse(chatId, owner, 'search', { query: q, title: q, data: { results } });
+}
+export async function webOpen({ conn, chatId, ctx, owner, link }) {
+  const who = owner === 'me' ? ctx.userName : getContact(owner)?.name;
+  const sys = `${PHONE_RULE(ctx)}\n${WEB_RULE}\n${who}이 아래 링크를 눌러 열었다. 그 웹페이지 내용을 만든다. 종류에 맞게: 뉴스면 기사 본문, 위키면 항목 설명과 목차, 커뮤니티면 글과 댓글들, 쇼핑이면 상품·가격·리뷰, 블로그면 글. 길이는 휴대폰 화면 3~6번 스크롤 정도.\nblocks 의 type: h(소제목) p(문단) li(목록 한 줄) quote(인용) img(사진 자리 — text 에 사진 설명) price(가격) comment(댓글 — author 와 text) info(작은 안내).\nJSON만: {"title":"","site":"","byline":"글쓴이·날짜 한 줄","blocks":[{"type":"p","text":"","author":""}],"links":[{"title":"관련 글 제목","site":"","snippet":""}]}`;
+  const out = await ask(conn, chatId, sys, `${worldText(ctx, listContacts(chatId))}\n\n[연 링크]\n제목: ${link.title}\n사이트: ${link.site || ''}\n주소: ${link.url || ''}\n요약: ${link.snippet || ''}`, 4000);
+  if (!Array.isArray(out.blocks) || !out.blocks.length) throw new Error('페이지를 불러오지 못했어요. 다시 해 주세요.');
+  return addBrowse(chatId, owner, 'page', { url: link.url || '', title: out.title || link.title, data: { site: out.site || link.site || '', byline: out.byline || '', blocks: out.blocks.slice(0, 60), links: (out.links || []).slice(0, 5) } });
+}
+// 캐릭터 검색 기록 훔쳐보기
+export async function peekBrowser({ conn, chatId, ctx, owner }) {
+  const who = getContact(owner);
+  const prev = listBrowse(chatId, owner).filter((b) => b.kind === 'search').slice(0, 10).map((b) => `- ${b.query}`).join('\n');
+  const sys = `${PHONE_RULE(ctx)}\n${WEB_RULE}\n${who.name}의 휴대폰 브라우저 검색 기록을 몰래 본다. 최근 검색어 5~8개. ${who.name}의 성격·고민·최근 이야기(특히 ${ctx.userName}에 대한 속마음)가 드러나게, 귀엽거나 들키면 곤란한 것도 섞는다. 시크릿 모드였던 건 secret true. ago_min 은 몇 분 전인지.\nJSON만: {"searches":[{"q":"","ago_min":30,"secret":false}]}`;
+  const out = await ask(conn, chatId, sys, `${worldText(ctx, listContacts(chatId))}${prev ? `\n\n[이미 본 검색어 — 겹치지 않게]\n${prev}` : ''}`, 1200);
+  const made = (out.searches || []).slice(0, 10).filter((x) => x.q).map((x) => addBrowse(chatId, owner, 'search', { query: x.q, title: x.q, data: { results: null }, secret: !!x.secret, at: now() - num(x.ago_min, 60 * 24 * 14) * 60_000 }));
+  if (!made.length) throw new Error('검색 기록을 못 봤어요. 다시 해 주세요.');
+  return made;
+}
+// 검색 결과가 아직 없는 기록(훔쳐본 검색어)을 열 때 결과 채우기
+export async function fillSearch({ conn, chatId, ctx, id }) {
+  const b = getBrowse(id); if (b.data?.results) return b;
+  const who = b.owner === 'me' ? ctx.userName : getContact(b.owner)?.name;
+  const sys = `${PHONE_RULE(ctx)}\n${WEB_RULE}\n${who}이 「${b.query}」를 검색했다. 검색 결과 5~7개.\nJSON만: {"results":[{"title":"","site":"","url":"","kind":"news|wiki|forum|blog|shop|video|etc","snippet":"","date":""}]}`;
+  const out = await ask(conn, chatId, sys, worldText(ctx, listContacts(chatId)), 2000);
+  db.prepare('UPDATE phone_browse SET data = ? WHERE id = ?').run(JSON.stringify({ results: (out.results || []).slice(0, 8) }), id);
+  return getBrowse(id);
 }
 
 // ---------- 이야기에 반영 (켰을 때만, 마지막 메시지 쪽에) ----------

@@ -29,9 +29,11 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
       if (!data || c.s === 'home' || c.s === 'msgs' || c.s === 'contacts') await refresh();
       if (c.s === 'thread') cache.thread = await api(`/api/phone/threads/${c.id}?read=${isMe() ? 1 : 0}`);
       if (c.s === 'notes') cache.notes = await api(`/api/chats/${chatId}/phone/notes?owner=${encodeURIComponent(owner)}`);
-      if (c.s === 'sns') cache.sns = await api(`/api/chats/${chatId}/phone/sns/${c.app}`);
+      if (c.s === 'sns') { cache.sns = await api(`/api/chats/${chatId}/phone/sns/${c.app}`); setTimeout(watchImages, 0); }
       if (c.s === 'events') cache.events = await api(`/api/chats/${chatId}/phone/events`);
       if (c.s === 'gallery') cache.gallery = await api(`/api/chats/${chatId}/phone/gallery`);
+      if (c.s === 'browser') cache.browse = await api(`/api/chats/${chatId}/phone/browser?owner=${encodeURIComponent(owner)}`);
+      if (c.s === 'web') { cache.web = await api(`/api/phone/browse/${c.id}`); if (cache.web.kind === 'search' && !cache.web.data.results) { busy = 'fill'; draw(); try { cache.web = await api(`/api/phone/browse/${c.id}/fill`, { method: 'POST' }); } catch (e) { toast(e.message); } busy = ''; } }
     } catch (e) { toast(e.message); }
     if (alive) draw();
   }
@@ -40,8 +42,9 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   // X · 인스타그램 아이콘: 진짜 로고를 베끼지 않은 숨숨폰용 그림
   const ICO_X = '<svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><text x="20" y="30.5" text-anchor="middle" font-size="30" font-weight="900" font-family="Pretendard, system-ui, sans-serif" fill="#fff">X</text></svg>';
   const ICO_IG = '<svg viewBox="0 0 40 40" width="44" height="44" aria-hidden="true"><rect x="9" y="7" width="22" height="26" rx="3" fill="#fff"/><rect x="12" y="10" width="16" height="14" rx="1.5" fill="#F6B39C"/><path d="M20 21.5s-4.2-2.6-4.2-5.2a2.2 2.2 0 0 1 4.2-.9 2.2 2.2 0 0 1 4.2.9c0 2.6-4.2 5.2-4.2 5.2z" fill="#fff"/></svg>';
-  const APPS_ME = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '메모', '📝', '#F3D27A'], ['sns:chirp', 'X', ICO_X, '#2B2B2E'], ['sns:nyang', '인스타그램', ICO_IG, 'linear-gradient(135deg,#F7A07A,#E9739B 55%,#B27BD6)'], ['events', '일정', '📅', '#F29C7A'], ['gallery', '갤러리', '🖼️', '#B9A3E3'], ['weather', '날씨', '⛅', '#9DD3E8'], ['settings', '설정', '⚙️', '#B8AFA6']];
-  const APPS_CHAR = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '비밀 일기', '📔', '#F3D27A'], ['sns:chirp', 'X', ICO_X, '#2B2B2E'], ['sns:nyang', '인스타그램', ICO_IG, 'linear-gradient(135deg,#F7A07A,#E9739B 55%,#B27BD6)'], ['weather', '날씨', '⛅', '#9DD3E8']];
+  const ICO_WEB = '<svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><circle cx="20" cy="20" r="12" fill="none" stroke="#fff" stroke-width="2.6"/><ellipse cx="20" cy="20" rx="5.5" ry="12" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M8.5 16h23M8.5 24h23" stroke="#fff" stroke-width="2.2"/></svg>';
+  const APPS_ME = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '메모', '📝', '#F3D27A'], ['sns:chirp', 'X', ICO_X, '#2B2B2E'], ['sns:nyang', '인스타그램', ICO_IG, 'linear-gradient(135deg,#F7A07A,#E9739B 55%,#B27BD6)'], ['browser', '브라우저', ICO_WEB, '#5FA8D8'], ['events', '일정', '📅', '#F29C7A'], ['gallery', '갤러리', '🖼️', '#B9A3E3'], ['weather', '날씨', '⛅', '#9DD3E8'], ['settings', '설정', '⚙️', '#B8AFA6']];
+  const APPS_CHAR = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '비밀 일기', '📔', '#F3D27A'], ['sns:chirp', 'X', ICO_X, '#2B2B2E'], ['sns:nyang', '인스타그램', ICO_IG, 'linear-gradient(135deg,#F7A07A,#E9739B 55%,#B27BD6)'], ['browser', '브라우저', ICO_WEB, '#5FA8D8'], ['weather', '날씨', '⛅', '#9DD3E8']];
   const head = (title, right = '') => `<header class="ph-head"><button class="ph-back" data-back aria-label="뒤로">‹</button><b>${title}</b><span class="ph-right">${right}</span></header>`;
   const spin = (t) => `<span class="ph-spin"></span> ${t}`;
 
@@ -134,25 +137,107 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   }
 
   const SNS = { chirp: { name: 'X', color: '#2B2B2E' }, nyang: { name: '인스타그램', color: '#D86A8C' } };
-  function postText(t, app) {
-    const m = /^\s*\[사진:\s*([^\]]+)\]\s*/.exec(t);
-    const body = esc(m ? t.slice(m[0].length) : t).replace(/(#[^\s#]+)/g, '<span class="ph-tag">$1</span>');
-    return `${m ? `<div class="ph-pimg ${app}">📷<span>${esc(m[1])}</span></div>` : ''}<p>${body}</p>`;
+  const SV = {
+    heart: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 3c0 5.4-7.5 10-7.5 10z"/></svg>',
+    heartOn: '<svg viewBox="0 0 24 24" width="24" height="24" fill="#ED4956" stroke="#ED4956" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 3c0 5.4-7.5 10-7.5 10z"/></svg>',
+    cmt: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+    send: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></svg>',
+    mark: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>',
+    markOn: '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>',
+    rt: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11v6M7 7l3-3M7 7l3 3M17 17H6v-6M17 17l-3 3M17 17l-3-3"/></svg>',
+    views: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V12M10 20V6M15 20v-9M20 20V9"/></svg>',
+    tick: '<svg viewBox="0 0 24 24" width="15" height="15" aria-label="인증됨"><circle cx="12" cy="12" r="10" fill="#8E3B5B"/><path d="m7.5 12.3 3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    tickX: '<svg viewBox="0 0 24 24" width="16" height="16" aria-label="인증됨"><path d="M12 2.5l2.4 1.9 3-.3.9 2.9 2.6 1.5-.9 2.9.9 2.9-2.6 1.5-.9 2.9-3-.3L12 21.5l-2.4-1.9-3 .3-.9-2.9-2.6-1.5.9-2.9-.9-2.9 2.6-1.5.9-2.9 3 .3z" fill="#1D9BF0"/><path d="m8 12.2 2.7 2.7L16 9.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+  const kn = (n) => { n = Number(n) || 0; if (n >= 1e8) return `${(n / 1e8).toFixed(1).replace(/\.0$/, '')}억`; if (n >= 1e4) return `${(n / 1e4).toFixed(1).replace(/\.0$/, '')}만`; return n.toLocaleString('ko-KR'); };
+  const agoK = (t) => { const m = Math.round((Date.now() - t) / 60000); if (m < 1) return '방금 전'; if (m < 60) return `${m}분 전`; if (m < 1440) return `${Math.round(m / 60)}시간 전`; return `${Math.round(m / 1440)}일 전`; };
+  const tagify = (t) => esc(t).replace(/(#[^\s#]+)/g, '<span class="ph-tag">$1</span>').replace(/(@[A-Za-z0-9_.]+)/g, '<span class="ph-tag">$1</span>');
+  // 프사: 캐릭터는 캐릭터 사진, 나는 분홍, 나머지는 이름 첫 글자
+  const snsFace = (who, cid, mine, cls) => {
+    const ct = cid ? contact(cid) : null;
+    if (ct?.has_avatar) return `<span class="${cls} img" style="background-image:url('/api/characters/${esc(ct.character_id)}/avatar')"></span>`;
+    const hue = [...String(who || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+    return `<span class="${cls}" style="background:${mine ? '#D86A8C' : ct?.color || `hsl(${hue} 28% 52%)`}">${esc(String(who || '?').replace(/^@/, '').slice(0, 1))}</span>`;
+  };
+  const ko = (orig, k) => (k && k.trim() && k.trim() !== String(orig).trim() ? `<div class="sn-ko">${esc(k)}</div>` : '');
+  function postImg(p) {
+    if (p.image_status === 'done') return `<img src="/api/phone/posts/${esc(p.id)}/image" alt="${esc(p.image_desc)}" loading="lazy">`;
+    if (p.image_status === 'pending') return `<div class="sn-wait"><span class="ph-spin"></span> 사진 그리는 중…<small>${esc(p.image_desc)}</small></div>`;
+    if (p.image_status === 'error') return `<div class="sn-desc">📷<span>${esc(p.image_desc)}</span><button class="ph-btn ghost" data-imgretry="${esc(p.id)}">다시 그리기</button><small>${esc(p.image_err)}</small></div>`;
+    return p.image_desc ? `<div class="sn-desc">📷<span>${esc(p.image_desc)}</span></div>` : '';
+  }
+  function igPost(p, open) {
+    const h = p.handle || p.author;
+    return `<article class="ig">
+      <div class="ig-top">${snsFace(h, p.author_cid, p.mine, 'ig-av')}<div><b>${esc(h)}${p.verified ? ` ${SV.tick}` : ''}</b>${p.location ? `<small>${esc(p.location)}</small>` : ''}</div>${p.mine ? `<button class="ph-x" data-delpost="${p.id}" aria-label="게시물 지우기">⋯</button>` : '<span class="ig-dots">⋯</span>'}</div>
+      ${p.image_desc || p.image_status ? `<div class="ig-img">${postImg(p)}</div>` : ''}
+      <div class="ig-acts"><button data-like="${p.id}" aria-label="좋아요">${p.liked ? SV.heartOn : SV.heart}</button><button data-openpost="${p.id}" aria-label="댓글">${SV.cmt}</button><span>${SV.send}</span><button data-savepost="${p.id}" class="ig-mark" aria-label="저장">${p.saved ? SV.markOn : SV.mark}</button></div>
+      <b class="ig-likes">좋아요 ${kn(p.likes)}개</b>
+      <div class="ig-cap"><b>${esc(h)}</b> ${tagify(p.text)}</div>${ko(p.text, p.text_ko)}
+      ${p.comments_total || p.comments.length ? `<button class="ig-cc" data-openpost="${p.id}">댓글 ${kn(Math.max(p.comments_total, p.comments.length))}개${open === p.id ? '' : ' 모두 보기'}</button>` : ''}
+      ${open === p.id ? `<div class="ig-cmts">${p.comments.map((c) => `<div class="ig-c">${snsFace(c.handle || c.author, c.author_cid, c.mine, 'ig-cav')}<div><b>${esc(c.handle || c.author)}</b> <small>${agoK(c.created_at)}</small><p>${tagify(c.text)}</p>${ko(c.text, c.text_ko)}</div><span class="ig-cl">♡<small>${kn(c.likes)}</small></span></div>`).join('')}
+        ${isMe() ? `<form class="ph-write sm" data-cform="${p.id}"><input placeholder="댓글 달기…"><button ${busy ? 'disabled' : ''}>${busy === `c${p.id}` ? spin('') : '게시'}</button></form>` : ''}</div>` : ''}
+      <small class="ig-time">${agoK(p.created_at)}</small></article>`;
+  }
+  function xPost(p, open) {
+    const h = p.handle || p.author;
+    return `<article class="xp">${snsFace(h, p.author_cid, p.mine, 'xp-av')}<div class="xp-main">
+      <div class="xp-top"><b>${esc(p.author)}</b>${p.verified ? SV.tickX : ''}<span>@${esc(h)} · ${ago(p.created_at)}</span>${p.mine ? `<button class="ph-x" data-delpost="${p.id}" aria-label="게시물 지우기">⋯</button>` : ''}</div>
+      <div class="xp-text">${tagify(p.text)}</div>${ko(p.text, p.text_ko)}
+      ${p.image_desc || p.image_status ? `<div class="xp-img">${postImg(p)}</div>` : ''}
+      <div class="xp-acts"><button data-openpost="${p.id}">${SV.cmt.replace(/24/g, '19')} ${kn(Math.max(p.comments_total, p.comments.length))}</button><span>${SV.rt} ${kn(p.shares)}</span><button data-like="${p.id}" class="${p.liked ? 'on' : ''}">${(p.liked ? SV.heartOn : SV.heart).replace(/24/g, '19')} ${kn(p.likes)}</button><span>${SV.views} ${kn(p.views)}</span><button data-savepost="${p.id}">${(p.saved ? SV.markOn : SV.mark).replace(/24/g, '19')}</button></div>
+      ${open === p.id ? `<div class="xp-replies">${p.comments.map((c) => `<div class="xp-r">${snsFace(c.handle || c.author, c.author_cid, c.mine, 'xp-rav')}<div><div class="xp-top"><b>${esc(c.author)}</b><span>@${esc(c.handle || c.author)} · ${ago(c.created_at)}</span></div><p>${tagify(c.text)}</p>${ko(c.text, c.text_ko)}<small>♡ ${kn(c.likes)}</small></div></div>`).join('')}
+        ${isMe() ? `<form class="ph-write sm" data-cform="${p.id}"><input placeholder="답글 게시하기"><button ${busy ? 'disabled' : ''}>${busy === `c${p.id}` ? spin('') : '답글'}</button></form>` : ''}</div>` : ''}
+    </div></article>`;
   }
   function screenSns() {
     const app = cur().app; const A = SNS[app]; const posts = cache.sns || [];
     const open = cur().openPost;
-    return `${head(`<span style="color:${A.color}">${A.name}</span>`, `<button data-snsrefresh ${busy ? 'disabled' : ''}>${busy === 'sns' ? spin('') : '↻'}</button>`)}
+    const chars = data.contacts.filter((c) => c.kind === 'char');
+    const who = isMe() ? chars : chars.filter((c) => c.id === owner);
+    return `${head(`<span class="sn-title ${app}">${A.name}</span>`, `<button data-snsrefresh ${busy ? 'disabled' : ''} aria-label="피드 새로 고침">${busy === 'sns' ? spin('') : '↻'}</button>`)}
       <div class="ph-body ph-feed ${app}">
-      ${isMe() ? `<form class="ph-write" id="snsForm"><input id="snsIn" placeholder="${app === 'nyang' ? '[사진: 설명] 글… 처럼 올려요' : '무슨 일이 있나요?'}"><button ${busy ? 'disabled' : ''}>${busy === 'post' ? spin('') : '올리기'}</button></form>` : ''}
+      ${isMe() ? `<form class="sn-write" id="snsForm"><textarea id="snsIn" rows="2" placeholder="${app === 'nyang' ? '문구를 입력하세요…' : '무슨 일이 일어나고 있나요?'}"></textarea>
+        <div><input id="snsPh" placeholder="📷 사진 설명 (선택)${data.nai ? ' — NAI가 그려요' : ''}"><button ${busy ? 'disabled' : ''}>${busy === 'post' ? spin('') : app === 'nyang' ? '공유' : '게시하기'}</button></div></form>` : ''}
+      ${who.length ? `<div class="sn-chips">${who.map((c) => `<button data-charpost="${c.id}" ${busy ? 'disabled' : ''}>${busy === `cp${c.id}` ? spin('') : '✍️'} ${esc(c.name)} 새 게시물</button>`).join('')}</div>` : ''}
+      ${!data.nai ? '<p class="ph-hint">💡 「설정 → 연결 → 장면 이미지」에 NAI 토큰을 넣으면 게시물 사진을 진짜로 그려요.</p>' : ''}
       ${!posts.length ? `<div class="ph-empty">아직 게시물이 없어요.<br><button class="ph-btn" data-snsrefresh ${busy ? 'disabled' : ''}>${busy === 'sns' ? spin('불러오는 중…') : '피드 불러오기'}</button></div>` : ''}
-      ${posts.map((p) => `<article class="ph-post">
-        <div class="ph-ptop"><span class="ph-av" style="background:${p.mine ? '#D86A8C' : A.color}">${esc(p.author.slice(0, 1))}</span><b>${esc(p.author)}</b><small>${esc(p.handle)} · ${ago(p.created_at)}</small>${p.mine ? `<button class="ph-x" data-delpost="${p.id}" aria-label="삭제">×</button>` : ''}</div>
-        ${postText(p.text, app)}
-        <div class="ph-pact"><button data-like="${p.id}" class="${p.liked ? 'on' : ''}">${p.liked ? '♥' : '♡'} ${p.likes}</button><button data-openpost="${p.id}">💬 ${p.comments.length}</button></div>
-        ${open === p.id ? `<div class="ph-cmts">${p.comments.map((c) => `<div class="ph-cmt ${c.mine ? 'me' : ''}"><b>${esc(c.author)}</b> ${esc(c.text)}</div>`).join('') || '<div class="ph-hint">댓글이 없어요.</div>'}
-          ${isMe() ? `<form class="ph-write sm" data-cform="${p.id}"><input placeholder="댓글 달기"><button ${busy ? 'disabled' : ''}>${busy === `c${p.id}` ? spin('') : '달기'}</button></form>` : ''}</div>` : ''}
-      </article>`).join('')}</div>`;
+      ${posts.map((p) => (app === 'nyang' ? igPost(p, open) : xPost(p, open))).join('')}</div>`;
+  }
+
+  // ---------- 브라우저 ----------
+  const KIND = { news: '📰', wiki: '📚', forum: '💬', blog: '✏️', shop: '🛍️', video: '▶️', etc: '🔗' };
+  const searchBar = (q = '') => `<form class="wb-bar" id="wbForm"><span>🔍</span><input id="wbQ" value="${esc(q)}" placeholder="${isMe() ? '검색어 또는 주소' : `${esc(ownerName())}의 브라우저`}" ${isMe() ? '' : 'disabled'} autocomplete="off"></form>`;
+  function screenBrowser() {
+    const list = cache.browse || [];
+    return `${head(isMe() ? '브라우저' : `${esc(ownerName())}의 브라우저`, list.length && isMe() ? '<button data-wbclear aria-label="기록 지우기">🗑</button>' : '')}
+      <div class="ph-body wb">${searchBar()}
+      ${!isMe() ? `<button class="ph-btn wide" data-wbpeek ${busy ? 'disabled' : ''}>${busy === 'wbpeek' ? spin('몰래 보는 중…') : '👀 검색 기록 훔쳐보기'}</button>` : ''}
+      ${busy === 'search' ? `<div class="ph-empty">${spin('검색하는 중…')}</div>` : ''}
+      ${list.length ? `<div class="ph-sub">${isMe() ? '최근 기록' : '검색 기록'}</div><ul class="wb-hist">${list.map((b) => `<li><button data-web="${b.id}"><span>${b.kind === 'search' ? (b.secret ? '🕶️' : '🔍') : '📄'}</span><div><b>${esc(b.title)}</b>${b.kind === 'page' ? `<small>${esc(b.data.site || b.url)}</small>` : b.secret ? '<small>시크릿 모드</small>' : ''}</div><em>${ago(b.created_at)}</em></button></li>`).join('')}</ul>`
+        : `<div class="ph-empty">${isMe() ? '세계관 속 인터넷을 검색해 보세요.<br>뉴스·위키·커뮤니티·쇼핑몰이 나와요.' : '아직 기록을 못 봤어요.'}</div>`}</div>`;
+  }
+  function screenWeb() {
+    const b = cache.web;
+    if (!b) return head('브라우저');
+    if (b.kind === 'search') {
+      const rs = b.data.results || [];
+      return `${head(esc(b.query))}<div class="ph-body wb">${searchBar(b.query)}
+        ${busy === 'fill' || busy === 'open' ? `<div class="ph-empty">${spin(busy === 'open' ? '페이지 여는 중…' : '검색하는 중…')}</div>` : ''}
+        ${busy !== 'fill' ? rs.map((x, i) => `<button class="wb-res" data-wbopen="${i}" ${busy ? 'disabled' : ''}><small>${KIND[x.kind] || '🔗'} ${esc(x.site || '')}${x.url ? ` · ${esc(x.url)}` : ''}</small><b>${esc(x.title)}</b><span>${esc(x.snippet || '')}</span>${x.date ? `<em>${esc(x.date)}</em>` : ''}</button>`).join('') : ''}</div>`;
+    }
+    const d = b.data;
+    const blk = (x) => ({
+      h: `<h3>${esc(x.text)}</h3>`, li: `<li>${esc(x.text)}</li>`, quote: `<blockquote>${esc(x.text)}</blockquote>`,
+      img: `<div class="wb-img">🖼️<span>${esc(x.text)}</span></div>`, price: `<div class="wb-price">${esc(x.text)}</div>`, info: `<div class="wb-info">${esc(x.text)}</div>`,
+      comment: `<div class="wb-cmt"><b>${esc(x.author || '익명')}</b> ${esc(x.text)}</div>`
+    }[x.type] || `<p>${esc(x.text)}</p>`);
+    return `${head(esc(d.site || '웹페이지'))}<div class="ph-body wb wb-page">
+      <div class="wb-url">🔒 ${esc(b.url || d.site || '')}</div>
+      <h2>${esc(b.title)}</h2>${d.byline ? `<div class="wb-by">${esc(d.byline)}</div>` : ''}
+      <div class="wb-doc">${(d.blocks || []).map(blk).join('').replace(/<\/li><li>/g, '</li><li>')}</div>
+      ${d.links?.length ? `<div class="ph-sub">관련 글</div>${d.links.map((x, i) => `<button class="wb-res" data-wblink="${i}" ${busy ? 'disabled' : ''}><small>${esc(x.site || '')}</small><b>${esc(x.title)}</b><span>${esc(x.snippet || '')}</span></button>`).join('')}` : ''}
+      ${busy === 'open' ? `<div class="ph-empty">${spin('페이지 여는 중…')}</div>` : ''}</div>`;
   }
 
   function screenEvents() {
@@ -183,6 +268,10 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
     const WP = [['cream', '크림'], ['pink', '분홍'], ['mint', '민트'], ['night', '밤']];
     return `${head('설정')}<div class="ph-body ph-card">
       <div class="ph-set"><div><b>이야기에 반영</b><small>최근 문자·내 SNS 글·잡힌 일정을 소설 채팅의 마지막 메시지 쪽에 짧게 붙여요 (캐시 안전). 캐릭터 폰 훔쳐본 내용은 반영하지 않아요.</small></div><button class="ph-sw" data-reflect aria-pressed="${!!c.reflect}" aria-label="이야기에 반영"></button></div>
+      <div class="ph-sub">X · 인스타그램</div>
+      <div class="ph-set"><div><b>글 언어</b><small>세계관 언어로 쓰고 한국어 번역을 아래에 같이 보여 주거나, 처음부터 한국어로만 써요.</small></div></div>
+      <div class="ph-wps">${[['world', '세계관 언어 + 번역'], ['ko', '한국어로만']].map(([k, l]) => `<button data-snslang="${k}" class="${(c.sns_lang || 'world') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="ph-set"><div><b>게시물 사진을 NAI로 그리기</b><small>${data.nai ? '사진이 있는 게시물마다 NAI로 한 장씩 그려요 (Anlas·구독 사용).' : 'NAI 토큰이 없어서 지금은 사진 설명으로만 보여요. 「설정 → 연결 → 장면 이미지」에 넣어 주세요.'}</small></div><button class="ph-sw" data-snsphoto aria-pressed="${c.sns_photo !== false}" aria-label="게시물 사진 그리기"></button></div>
       <div class="ph-sub">배경</div><div class="ph-wps">${WP.map(([k, l]) => `<button data-wp="${k}" class="wp-${k} ${c.wallpaper === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <p class="ph-hint">숨숨폰의 문자·SNS·일기를 쓰는 비용은 영수증에 「숨숨폰」으로 남아요. 「설정 → 연결 → 보조 작업 연결」에서 싼 모델로 정할 수 있어요.</p></div>`;
   }
@@ -191,7 +280,7 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   function draw() {
     if (!alive || !data) return;
     const c = cur();
-    const sc = { home: screenHome, msgs: screenMsgs, thread: screenThread, contacts: screenContacts, contact: screenContact, pick: screenPick, notes: screenNotes, note: screenNote, sns: screenSns, events: screenEvents, gallery: screenGallery, weather: screenWeather, settings: screenSettings }[c.s] || screenHome;
+    const sc = { home: screenHome, msgs: screenMsgs, thread: screenThread, contacts: screenContacts, contact: screenContact, pick: screenPick, notes: screenNotes, note: screenNote, sns: screenSns, events: screenEvents, gallery: screenGallery, browser: screenBrowser, web: screenWeb, weather: screenWeather, settings: screenSettings }[c.s] || screenHome;
     const keepIn = document.getElementById('phIn')?.value || '';
     const chatEl = document.getElementById('phChat'); const nearBottom = !chatEl || chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 80;
     root.innerHTML = `<div class="ph-stage"><a class="ph-exit" href="${esc(backHref)}">‹ 이야기로</a>
@@ -244,8 +333,11 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
     if ('savenote' in d) { const body = { title: document.getElementById('nTitle').value, body: document.getElementById('nBody').value, pinned: document.getElementById('nPin').checked }; const id = cur().id; if (id) await api(`/api/phone/notes/${id}`, { method: 'PUT', body }); else await api(`/api/chats/${chatId}/phone/notes`, { method: 'POST', body }); back(); return; }
     if (d.delnote) { if (!confirm('이 메모를 지울까요?')) return; await api(`/api/phone/notes/${d.delnote}`, { method: 'DELETE' }); back(); return; }
     if ('diary' in d) { busy = 'diary'; draw(); try { const n = await api(`/api/chats/${chatId}/phone/diary`, { method: 'POST', body: { owner } }); busy = ''; await load(); go('note', { id: n.id }); } catch (err) { fail(err); } return; }
-    if ('snsrefresh' in d) { busy = 'sns'; draw(); try { cache.sns = await api(`/api/chats/${chatId}/phone/sns/${cur().app}/refresh`, { method: 'POST' }); busy = ''; draw(); } catch (err) { fail(err); } return; }
+    if ('snsrefresh' in d) { busy = 'sns'; draw(); try { cache.sns = await api(`/api/chats/${chatId}/phone/sns/${cur().app}/refresh`, { method: 'POST' }); busy = ''; draw(); watchImages(); } catch (err) { fail(err); } return; }
     if (d.like) { await api(`/api/phone/posts/${d.like}/like`, { method: 'POST' }); const p = cache.sns.find((x) => x.id === d.like); p.likes += p.liked ? -1 : 1; p.liked = !p.liked; draw(); return; }
+    if (d.savepost) { await api(`/api/phone/posts/${d.savepost}/save`, { method: 'POST' }); const p = cache.sns.find((x) => x.id === d.savepost); p.saved = !p.saved; draw(); return; }
+    if (d.imgretry) { await api(`/api/phone/posts/${d.imgretry}/image/retry`, { method: 'POST' }); const p = cache.sns.find((x) => x.id === d.imgretry); p.image_status = 'pending'; draw(); watchImages(); return; }
+    if (d.charpost) { busy = `cp${d.charpost}`; draw(); try { cache.sns = await api(`/api/chats/${chatId}/phone/sns/${cur().app}/charpost`, { method: 'POST', body: { owner: d.charpost } }); busy = ''; draw(); watchImages(); } catch (err) { fail(err); } return; }
     if (d.openpost) { cur().openPost = cur().openPost === d.openpost ? null : d.openpost; draw(); return; }
     if (d.delpost) { if (!confirm('이 게시물을 지울까요?')) return; await api(`/api/phone/posts/${d.delpost}`, { method: 'DELETE' }); cache.sns = cache.sns.filter((x) => x.id !== d.delpost); draw(); return; }
     if ('addevent' in d) { cur().adding = !cur().adding; draw(); document.getElementById('evT')?.focus(); return; }
@@ -254,8 +346,29 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
     if (d.delevent) { await api(`/api/phone/events/${d.delevent}`, { method: 'DELETE' }); cache.events = cache.events.filter((x) => x.id !== d.delevent); draw(); return; }
     if ('weather' in d) { busy = 'weather'; draw(); try { data.weather = await api(`/api/chats/${chatId}/phone/weather`, { method: 'POST' }); busy = ''; draw(); } catch (err) { fail(err); } return; }
     if ('reflect' in d) { data.config = await api(`/api/chats/${chatId}/phone/config`, { method: 'PUT', body: { ...data.config, reflect: !data.config.reflect } }); toast(data.config.reflect ? '폰 일이 이야기에 반영돼요.' : '반영을 껐어요.'); draw(); return; }
+    if (d.snslang) { data.config = await api(`/api/chats/${chatId}/phone/config`, { method: 'PUT', body: { ...data.config, sns_lang: d.snslang } }); draw(); return; }
+    if ('snsphoto' in d) { data.config = await api(`/api/chats/${chatId}/phone/config`, { method: 'PUT', body: { ...data.config, sns_photo: data.config.sns_photo === false } }); draw(); return; }
+    if (d.web) { go('web', { id: d.web }); return; }
+    if ('wbpeek' in d) { busy = 'wbpeek'; draw(); try { await api(`/api/chats/${chatId}/phone/browser/peek`, { method: 'POST', body: { owner } }); busy = ''; await load(); } catch (err) { fail(err); } return; }
+    if ('wbclear' in d) { if (!confirm('브라우저 기록을 모두 지울까요?')) return; await api(`/api/chats/${chatId}/phone/browser?owner=me`, { method: 'DELETE' }); await load(); return; }
+    if (d.wbopen || d.wblink) {
+      const b = cache.web; const link = d.wbopen != null ? b.data.results[Number(d.wbopen)] : b.data.links[Number(d.wblink)];
+      busy = 'open'; draw();
+      try { const pg = await api(`/api/chats/${chatId}/phone/browser/open`, { method: 'POST', body: { owner, link } }); busy = ''; go('web', { id: pg.id }); } catch (err) { fail(err); }
+      return;
+    }
     if (d.wp) { data.config = await api(`/api/chats/${chatId}/phone/config`, { method: 'PUT', body: { ...data.config, wallpaper: d.wp } }); draw(); }
   };
+  let imgTimer = null;
+  function watchImages() {
+    clearTimeout(imgTimer);
+    if (!alive || cur().s !== 'sns' || !(cache.sns || []).some((p) => p.image_status === 'pending')) return;
+    imgTimer = setTimeout(async () => {
+      if (!alive || cur().s !== 'sns') return;
+      try { const fresh = await api(`/api/chats/${chatId}/phone/sns/${cur().app}`); if (JSON.stringify(fresh.map((p) => p.image_status)) !== JSON.stringify((cache.sns || []).map((p) => p.image_status))) { cache.sns = fresh; draw(); } } catch { /* 다음에 */ }
+      watchImages();
+    }, 3000);
+  }
   async function sendMsg(text, kind = 'text') {
     const tid = cur().id;
     try {
@@ -266,12 +379,18 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   root.onsubmit = async (e) => {
     e.preventDefault();
     if (e.target.id === 'phForm') { const inp = document.getElementById('phIn'); const t = inp.value.trim(); if (!t) return; inp.value = ''; await sendMsg(t); document.getElementById('phIn')?.focus(); return; }
-    if (e.target.id === 'snsForm') { const t = document.getElementById('snsIn').value.trim(); if (!t) return; busy = 'post'; draw(); try { cache.sns = await api(`/api/chats/${chatId}/phone/sns/${cur().app}/post`, { method: 'POST', body: { text: t } }); busy = ''; draw(); } catch (err) { fail(err); } return; }
+    if (e.target.id === 'snsForm') { const t = document.getElementById('snsIn').value.trim(); const ph = document.getElementById('snsPh').value.trim(); if (!t) { toast('문구를 적어 주세요.'); return; } busy = 'post'; draw(); try { cache.sns = await api(`/api/chats/${chatId}/phone/sns/${cur().app}/post`, { method: 'POST', body: { text: t, photo: ph } }); busy = ''; draw(); watchImages(); } catch (err) { fail(err); } return; }
     if (e.target.dataset.cform) { const pid = e.target.dataset.cform; const t = e.target.querySelector('input').value.trim(); if (!t) return; busy = `c${pid}`; draw(); try { const p = await api(`/api/phone/posts/${pid}/comment`, { method: 'POST', body: { text: t } }); cache.sns = cache.sns.map((x) => (x.id === pid ? p : x)); busy = ''; draw(); } catch (err) { fail(err); } return; }
+    if (e.target.id === 'wbForm') {
+      const q = document.getElementById('wbQ').value.trim(); if (!q) return;
+      busy = 'search'; draw();
+      try { const b = await api(`/api/chats/${chatId}/phone/browser/search`, { method: 'POST', body: { owner, q } }); busy = ''; go('web', { id: b.id }); } catch (err) { fail(err); }
+      return;
+    }
     if (e.target.id === 'evForm') { cache.events = await api(`/api/chats/${chatId}/phone/events`, { method: 'POST', body: { title: document.getElementById('evT').value, when_text: document.getElementById('evW').value } }); cur().adding = false; draw(); }
   };
   // 시계는 30초마다
   const clock = setInterval(() => { if (cur().s === 'home' && !document.activeElement?.closest?.('.ph-dev input,.ph-dev textarea')) draw(); }, 30000);
   load();
-  return () => { alive = false; clearInterval(clock); clearTimeout(replyTimer); root.onclick = null; root.onsubmit = null; };
+  return () => { alive = false; clearInterval(clock); clearTimeout(replyTimer); clearTimeout(imgTimer); root.onclick = null; root.onsubmit = null; };
 }
