@@ -666,7 +666,7 @@ async function viewList() {
         <button class="chip" data-f="recent" aria-pressed="${filter === 'recent'}">최근 대화</button>
       </div>
       ${shown.length ? `<div class="grid">${shown.map((c) => `<a class="card" href="#/char/${esc(c.id)}">
-          <div class="thumb" ${avatarStyle(c)}>${initial(c)}</div><div class="name">${esc(c.name)}</div>
+          <div class="cframe"><div class="thumb" ${avatarStyle(c)}>${initial(c)}</div><img class="cframe-img" src="/art/frame-cat.webp" alt=""></div><div class="name">${esc(c.name)}</div>
           ${c.tagline ? `<div class="tags" style="color:var(--ui)">${esc(c.tagline)}</div>` : ''}
           <div class="tags">${c.tags.length ? esc(c.tags.slice(0, 4).map((t) => '#' + t).join(' ')) : c.tagline ? '' : esc(c.intro)}</div></a>`).join('')}</div>`
         : `<div class="empty">아직 캐릭터가 없어요.<br>「캐릭터 만들기」로 새로 만들거나, 실리태번·루미버스에서 쓰던 PNG·JSON 카드를 「카드 가져오기」로 넣어 주세요.</div>`}

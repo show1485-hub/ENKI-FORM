@@ -1098,3 +1098,13 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 }
 .room-main b { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
 .hits[hidden], .gm-bar[hidden] { display: none !important; }
+
+/* 캐릭터 카드 틀: 고양이 귀 창틀 그림 (사진은 창 안쪽 모양으로 잘린다) */
+.card .cframe { position: relative; width: 100%; aspect-ratio: 644 / 982; transition: transform .2s; filter: drop-shadow(0 5px 0 color-mix(in srgb, var(--line) 70%, transparent)); }
+.card .cframe .thumb { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; transform: none !important;
+  -webkit-mask: url('/art/frame-cat-hole.png') center / 100% 100% no-repeat; mask: url('/art/frame-cat-hole.png') center / 100% 100% no-repeat; }
+.card .cframe .thumb::before, .card .cframe .thumb::after { content: none !important; }
+.card .cframe .thumb .thumb-px { width: 62%; }
+.card .cframe-img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.card { padding-top: 0; }
+@media (hover: hover) { .card:hover .cframe { transform: translateY(-4px); } }
