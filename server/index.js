@@ -686,6 +686,34 @@ function sse(res) {
   return (event, data) => { if (res.destroyed || res.writableEnded) return; try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* 연결 끊김 */ } };
 }
 
+// 👻 고스트 모드: 이야기 밖에서 캐릭터(또는 AI)와 나누는 말. 아무것도 저장하지 않는다.
+const GHOST_HEAD = '[👻 고스트 모드 — 이야기 밖에서 하는 말이다. 이 대화는 기록되지 않고, 이야기도 이어지지 않는다. 이야기를 진행하지 말고 아래 말에만 답한다. 묻는 게 캐릭터의 속마음·생각이면 캐릭터로서 솔직하게, 연출·설정에 대한 질문이면 작가로서 답한다.]';
+app.post('/api/chats/:id/ghost', async (req, res) => {
+  const chatId = req.params.id;
+  const chat = db.prepare('SELECT id FROM chats WHERE id = ?').get(chatId);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  const text = String(req.body?.text || '').trim().slice(0, 4000);
+  if (!text) return res.status(400).json({ error: '할 말을 적어 주세요.' });
+  const prev = (Array.isArray(req.body?.ghost) ? req.body.ghost : []).slice(-12)
+    .map((g) => ({ role: g.role === 'assistant' ? 'assistant' : 'user', content: String(g.content || '').slice(0, 4000) })).filter((g) => g.content)
+    .map((g) => (g.role === 'user' ? { ...g, content: `${GHOST_HEAD}\n${g.content}` } : g));
+  const send = sse(res);
+  const ctrl = new AbortController(); res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
+  try {
+    const history = [...historyFor(chatId), ...prev, { role: 'user', content: `${GHOST_HEAD}\n${text}` }];
+    const { s, conn, model, messages } = assemble(chatId, history, null, null);
+    const sp = { ...s, ...(conn.reasoning ? { reasoning_effort: conn.reasoning } : {}), ...(conn.providerOrder?.length ? { provider_order: conn.providerOrder } : {}) };
+    let out = '';
+    send('start', {});
+    const r = await streamChat({ apiKey: conn.apiKey, base: conn.base, kind: conn.kind, signal: ctrl.signal,
+      body: { model, messages, temperature: Number(s.temperature), max_tokens: Number(s.max_tokens), ...samplerBody(conn.kind === 'openrouter' ? sp : { ...sp, provider_order: [], provider_sort: '', provider_data_collection: '', provider_fallbacks: true }), ...(conn.kind === 'openrouter' ? { session_id: chatId } : {}) },
+      onDelta: (d) => { out += d; send('delta', { t: d }); }, onThink: () => {},
+      receipt: { chatId, kind: 'ghost', prefixHash: hashText(messages[0]?.content) } });
+    send('done', { text: applyRegex(r.text || out, s.regex_scripts, 'output') });
+  } catch (e) { if (!ctrl.signal.aborted) send('error', { error: e.message }); }
+  res.end();
+});
+
 // 지금 쓰고 있는 답변 (대화방마다 하나). 화면이 끊겨도 서버는 끝까지 써서 저장한다.
 const LIVE = new Map();
 app.get('/api/chats/:id/live', (req, res) => {

@@ -2398,6 +2398,7 @@ async function viewChat(chatId, focusId = null) {
       <div class="story" id="story"><div class="story-inner" id="storyInner"></div></div>
       <div class="composer"><div class="gm-bar" id="gmBar" hidden></div><div class="composer-inner">
         <label style="flex:1;display:flex"><span class="sr">이어 쓸 내용</span><textarea id="input" rows="2" placeholder="이야기를 이어 쓰세요…"></textarea></label>
+        <button class="icon-btn ghost-btn" id="ghostBtn" aria-pressed="false" aria-label="고스트 모드: 기록 안 남는 이야기 밖 대화">👻</button>
         <button class="icon-btn send" id="send" aria-label="보내기">${ICON.send}</button>
       </div></div>
     </div>
@@ -2557,6 +2558,7 @@ async function viewChat(chatId, focusId = null) {
       return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}${m.bookmark ? ' bm' : ''}" id="m-${m.id}">${m.bookmark ? '<span class="bm-ribbon" aria-hidden="true"></span>' : ''}${tag}${think}<div class="turn-body"></div>${trNote}${scn}${stc}${foot}${brMark}${tools}</div>`;
     }).join('');
     if (cap) setTimeout(drawCapBar, 0);
+    if (ghostOn || ghost.length) setTimeout(drawGhost, 0);
     for (const m of messages) {
       const body = document.querySelector(`#m-${CSS.escape(m.id)} .turn-body`);
       if (body) paintBody(body, displayText(m));
@@ -2682,7 +2684,42 @@ async function viewChat(chatId, focusId = null) {
     if (!errBox.textContent) { pollStatus(); autoTrans(); }
   }
 
+  // 👻 고스트 모드: 이야기 밖 대화. 화면에만 잠깐 보이고 저장되지 않는다
+  let ghostOn = false; let ghost = []; let ghostCtrl = null;
+  function drawGhost() {
+    let zone = document.getElementById('ghostZone');
+    if (!ghostOn && !ghost.length) { zone?.remove(); return; }
+    if (!zone) { zone = document.createElement('div'); zone.id = 'ghostZone'; zone.className = 'ghost-zone'; }
+    $inner.appendChild(zone);
+    zone.innerHTML = `<div class="ghost-head"><span>👻 고스트 모드 — 이 대화는 저장되지 않고, 이야기에도 안 남아요</span>${ghost.length ? '<button type="button" class="txt-btn gray" id="ghostClear">지우기</button>' : ''}</div>
+      ${ghost.map((g, i) => `<div class="ghost-turn ${g.role === 'user' ? 'me' : 'ai'}" data-gi="${i}"><div class="turn-body"></div></div>`).join('') || '<p class="ghost-empty">캐릭터의 속마음을 묻거나, 장면 연출을 상의해 보세요. 예: "시우는 지금 연화를 어떻게 생각해?"</p>'}`;
+    zone.querySelectorAll('.ghost-turn').forEach((el) => paintBody(el.querySelector('.turn-body'), ghost[Number(el.dataset.gi)].content || '…'));
+    zone.querySelector('#ghostClear')?.addEventListener('click', () => { ghost = []; drawGhost(); });
+  }
+  function setGhost(on) {
+    ghostOn = on;
+    const b = document.getElementById('ghostBtn'); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on);
+    document.querySelector('.composer')?.classList.toggle('ghosting', on);
+    $input.placeholder = on ? '👻 기록 안 남는 이야기 밖 대화…' : ''; if (!on) setPlaceholder();
+    drawGhost(); toBottom();
+  }
+  async function sendGhost(text) {
+    ghost.push({ role: 'user', content: text }, { role: 'assistant', content: '' });
+    const me = ghost[ghost.length - 1]; drawGhost(); toBottom();
+    ghostCtrl = new AbortController(); $send.innerHTML = ICON.stop; $send.setAttribute('aria-label', '멈추기');
+    try {
+      await stream(`/api/chats/${chatId}/ghost`, { text, ghost: ghost.slice(0, -2) }, { signal: ghostCtrl.signal, onEvent: (ev, d) => {
+        if (ev === 'delta') { me.content += d.t; const el = document.querySelector(`#ghostZone [data-gi="${ghost.length - 1}"] .turn-body`); if (el) paintBody(el, me.content); if (atBottom()) toBottom(); }
+        else if (ev === 'done' && d.text) { me.content = d.text; drawGhost(); }
+        else if (ev === 'error') { me.content = `⚠️ ${d.error}`; drawGhost(); }
+      } });
+    } catch (e) { if (!ghostCtrl.signal.aborted) { me.content = `⚠️ ${e.message}`; drawGhost(); } }
+    if (!me.content) { ghost.splice(-2, 2); drawGhost(); }
+    ghostCtrl = null; $send.innerHTML = ICON.send; $send.setAttribute('aria-label', '보내기');
+  }
   async function send() {
+    if (ghostCtrl) { ghostCtrl.abort(); return; }
+    if (ghostOn) { const t = $input.value.trim(); if (!t || busy) return; $input.value = ''; autoGrow(); sendGhost(t); return; }
     if (busy) { api(`/api/chats/${chatId}/stop`, { method: 'POST' }).catch(() => {}); detach = null; busy.abort(); return; }
     const text = $input.value.trim();
     if (text === '!펫') { $input.value = ''; location.hash = `#/pet/${chatId}`; return; } // 펫 화면 열기
@@ -2702,6 +2739,7 @@ async function viewChat(chatId, focusId = null) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); send(); }
   });
   $send.onclick = send;
+  document.getElementById('ghostBtn').onclick = () => setGhost(!ghostOn);
 
   $inner.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');

@@ -1232,3 +1232,17 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .bm-item span { white-space: normal; }
 
 .tr-note { margin: 8px 0 2px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* 👻 고스트 모드 */
+.ghost-btn { font-size: 18px; opacity: .55; filter: grayscale(.6); }
+.ghost-btn.on { opacity: 1; filter: none; background: #eee8fb; border-radius: 12px; }
+.composer.ghosting .composer-inner { background: repeating-linear-gradient(135deg, rgba(160,140,220,.08) 0 10px, transparent 10px 20px); border-radius: 16px; outline: 1.5px dashed #b6a6e4; }
+.ghost-zone { margin: 22px 0 8px; padding: 12px 14px; border: 1.5px dashed #b6a6e4; border-radius: 18px; background: rgba(238,232,251,.45); }
+.ghost-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; color: #7a68b0; margin-bottom: 6px; }
+.ghost-empty { font-size: 13px; color: #8f82b8; margin: 4px 0; }
+.ghost-turn { margin: 8px 0; opacity: .88; }
+.ghost-turn.me .turn-body { color: #6b5aa6; }
+.ghost-turn.me .turn-body p::before { content: '👻 '; }
+.ghost-turn.ai { padding-left: 10px; border-left: 2px solid #cfc3ef; }
+.composer-inner .ghost-btn { flex: none; width: 38px; height: 38px; margin-right: -4px; }
+.composer-inner .send { flex: none; }
