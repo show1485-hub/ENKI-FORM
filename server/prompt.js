@@ -8,8 +8,45 @@
 //   3) 기록이 길어져 잘라야 할 때는 한 개씩이 아니라 trim_chunk 개씩 묶어서 자른다.
 //      한 개씩 자르면 매 턴 앞부분이 밀려서 캐시가 매번 깨지기 때문이다.
 
-export function fillMacros(text, { char, user }) {
-  return String(text || '')
+// 루미버스·실리태번식 조건 매크로
+//   {{// 주석}}  → 지움
+//   {{#if .이름 == 값}} … {{else}} … {{/if}}  (!= 도, {{#if .이름}} 은 값이 있으면)
+//   {{trim}}  → 앞뒤 빈칸·줄바꿈을 지움
+//   {{.이름}} 또는 {{getvar::이름}}  → 그 값
+// 변수 값은 설정 → 프롬프트 → 「모드 변수」와 대화방별 「문체 모드」에서 고른다.
+const unq = (v) => String(v ?? '').trim().replace(/^(["'])(.*)\1$/, '$2').trim();
+function testIf(cond, vars) {
+  const m = /^\s*(!)?\s*\.?([^\s=!}]+)\s*(?:(==|!=)\s*([\s\S]*?))?\s*$/.exec(cond);
+  if (!m) return false;
+  const val = String(vars[m[2]] ?? '').trim();
+  if (m[3]) { const eq = val === unq(m[4]); return m[3] === '==' ? eq : !eq; }
+  const truthy = !!val && val !== '0' && val !== 'false';
+  return m[1] ? !truthy : truthy;
+}
+export function applyLogic(text, vars = {}) {
+  let t = String(text || '');
+  if (!t.includes('{{')) return t;
+  t = t.replace(/\r\n/g, '\n');
+  t = t.replace(/\{\{\s*\/\/[\s\S]*?\}\}/g, '');
+  const IF = /\{\{\s*#if\s+([^}]*)\}\}((?:(?!\{\{\s*#if\b)[\s\S])*?)\{\{\s*\/if\s*\}\}/;
+  for (let k = 0; k < 500 && IF.test(t); k++) {
+    t = t.replace(IF, (_, cond, body) => { const [yes, no = ''] = body.split(/\{\{\s*else\s*\}\}/); return testIf(cond, vars) ? yes : no; });
+  }
+  t = t.replace(/\{\{\s*(?:getvar::\s*|\.)([^\s}]+)\s*\}\}/g, (_, n) => String(vars[n] ?? ''));
+  t = t.replace(/[ \t]*\{\{\s*trim\s*\}\}\s*/g, '');
+  return t.replace(/\n{3,}/g, '\n\n');
+}
+// 프롬프트들에서 쓰인 모드 변수와 고를 수 있는 값을 찾는다
+export function scanVars(texts) {
+  const out = {};
+  const re = /\{\{\s*#if\s+!?\s*\.?([^\s=!}]+)\s*(?:(?:==|!=)\s*([^}]*?))?\s*\}\}/g;
+  for (const t of texts) for (const m of String(t || '').matchAll(re)) { (out[m[1]] ||= new Set()); if (m[2] != null && unq(m[2])) out[m[1]].add(unq(m[2])); }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v]]));
+}
+export const promptTexts = (s) => [s.system_prompt, s.nsfw_prompt, s.jailbreak_prompt, s.style?.extra, s.style?.sample, ...(s.custom_blocks || []).map((b) => b.content)];
+
+export function fillMacros(text, { char, user, vars }) {
+  return applyLogic(text, vars || {})
     .replace(/\{\{\s*char\s*\}\}/gi, char)
     .replace(/\{\{\s*user\s*\}\}/gi, user)
     .replace(/<BOT>/g, char)
@@ -46,7 +83,7 @@ export function styleText(st, m) {
 // 내가 만든 블록(custom_blocks, where='front')은 prompt_blocks 안에 'custom:<id>' 로 자리를 잡는다.
 export function buildSystemBlock({ settings, card, loreFront = '', group = null }) {
   // 그룹이면 {{char}}는 멤버 이름 전체 (말하는 사람이 바뀌어도 앞쪽 블록이 같아서 캐시가 산다)
-  const m = { char: group ? group.cards.map((g) => g.name).join(', ') : card.name, user: settings.user_name || '나' };
+  const m = { char: group ? group.cards.map((g) => g.name).join(', ') : card.name, user: settings.user_name || '나', vars: settings.prompt_vars || {} };
   const charBlock = (cd, mm) => {
     const lines = [];
     if (cd.description) lines.push(fillMacros(cd.description, mm));
@@ -76,6 +113,8 @@ export function buildSystemBlock({ settings, card, loreFront = '', group = null 
   let order = Array.isArray(settings.prompt_blocks) && settings.prompt_blocks.length ? settings.prompt_blocks : DEFAULT_BLOCKS;
   if (!order.some((b) => b.id === 'nsfw')) { const i = order.findIndex((b) => b.id === 'system'); order = [...order.slice(0, i + 1), { id: 'nsfw', on: true }, ...order.slice(i + 1)]; }
   if (!order.some((b) => b.id === 'style')) { const i = order.findIndex((b) => b.id === 'system'); order = [...order.slice(0, i + 1), { id: 'style', on: true }, ...order.slice(i + 1)]; }
+  // 아직 순서 목록에 자리가 없는 앞쪽 블록은 맨 뒤에 (설정 화면에서 옮기기 전까지)
+  for (const id of custom.keys()) if (!order.some((b) => b.id === id)) order = [...order, { id, on: true }];
   const parts = [];
   for (const b of order) {
     if (b.on === false) continue;
@@ -153,7 +192,7 @@ export function trimHistory(history, { budgetChars, chunk }) {
 export function buildMessages({ settings, card, history, tail = [], finalText = '', loreFront = '', group = null }) {
   // 그룹이면 말할 캐릭터 기준으로 매크로·뒤쪽 지침을 채운다
   const sp = group?.speaker;
-  const m = { char: sp ? sp.name : card.name, user: settings.user_name || '나' };
+  const m = { char: sp ? sp.name : card.name, user: settings.user_name || '나', vars: settings.prompt_vars || {} };
   const system = buildSystemBlock({ settings, card, loreFront, group });
   const { kept, dropped } = trimHistory(history, {
     budgetChars: Number(settings.context_chars) || 60000,

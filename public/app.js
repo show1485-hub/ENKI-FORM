@@ -232,6 +232,42 @@ const roomHref = (k, id) => (k === 'chat' ? `#/chat/${id}` : k === 'receipts' ? 
 function roomTabs(chatId, active) {
   return `<nav class="room-tabs" aria-label="이 대화방 메뉴">${ROOM_TABS.map(([k, l, ic]) => `<a href="${roomHref(k, esc(chatId))}" ${k === active ? 'aria-current="page"' : ''}>${ICON[ic]}${l}</a>`).join('')}</nav>`;
 }
+// 프롬프트에 쓰인 모드 변수 찾기 ({{#if .이름 == 값}}) — 서버의 scanVars 와 같은 규칙
+function scanPromptVars(st) {
+  const out = {};
+  const unq = (v) => String(v ?? '').trim().replace(/^(["'])(.*)\1$/, '$2').trim();
+  const texts = [st.system_prompt, st.nsfw_prompt, st.jailbreak_prompt, st.style?.extra, st.style?.sample, ...(st.custom_blocks || []).map((b) => b.content)];
+  for (const t of texts) for (const m of String(t || '').matchAll(/\{\{\s*#if\s+!?\s*\.?([^\s=!}]+)\s*(?:(?:==|!=)\s*([^}]*?))?\s*\}\}/g)) { (out[m[1]] ||= []); const v = unq(m[2]); if (v && !out[m[1]].includes(v)) out[m[1]].push(v); }
+  return out;
+}
+const varLabel = (k) => k.replace(/^cfg_/, '').replace(/_/g, ' ');
+
+// 대화방별 문체 모드 (모드 변수 덮어쓰기)
+async function openPromptVars(chatId) {
+  const d = await api(`/api/prompt-vars?chat=${encodeURIComponent(chatId)}`);
+  let chat = { ...d.chat };
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  const draw = () => {
+    const keys = Object.keys(d.vars);
+    bg.innerHTML = `<div class="model-sheet gm-sheet" role="dialog" aria-modal="true" aria-label="문체 모드"><div class="vhead"><b>문체 모드</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+    <div class="gm-sheet-body">${keys.length ? keys.map((k) => `<div class="mk-field"><span class="lbl">${esc(varLabel(k))} <small class="mono muted">${esc(k)}</small></span>
+      <div class="tone-chips"><button class="chip" data-pvk="${esc(k)}" data-pvv="" aria-pressed="${chat[k] == null}">기본 따르기${d.global[k] ? ` (${esc(d.global[k])})` : ' (꺼짐)'}</button>
+      ${(d.vars[k].length ? d.vars[k] : ['켜기']).map((v) => `<button class="chip" data-pvk="${esc(k)}" data-pvv="${esc(v === '켜기' && !d.vars[k].length ? '1' : v)}" aria-pressed="${chat[k] === (v === '켜기' && !d.vars[k].length ? '1' : v)}">${esc(v)}</button>`).join('')}
+      <button class="chip" data-pvk="${esc(k)}" data-pvv="__off" aria-pressed="${chat[k] === '__off'}">끄기</button></div></div>`).join('')
+      : '<p class="muted" style="margin:0;font-size:14px">프롬프트에 모드 변수가 없어요. 「설정 → 프롬프트」의 블록에 <code>{{#if .cfg_이름 == 값}}…{{/if}}</code>를 쓰면 여기서 고를 수 있어요.</p>'}
+      <p class="muted" style="font-size:12px;margin:0">이 대화방에만 적용돼요. 「기본 따르기」는 「설정 → 프롬프트 → 모드 변수」에서 고른 값을 써요. 모드를 바꾸면 다음 답변 한 번은 캐시가 새로 쌓여요.</p></div></div>`;
+  };
+  bg.addEventListener('click', async (e) => {
+    if (e.target === bg || e.target.closest('.close')) { bg.remove(); return; }
+    const b = e.target.closest('[data-pvk]'); if (!b) return;
+    const k = b.dataset.pvk; const v = b.dataset.pvv;
+    if (!v) delete chat[k]; else chat[k] = v;
+    chat = (await api(`/api/chats/${chatId}/prompt-vars`, { method: 'PUT', body: { vars: chat } })).chat;
+    draw();
+  });
+  draw(); document.body.appendChild(bg);
+}
+
 // ---------- 검색 · 내보내기 ----------
 const hlText = (t, q) => { const e = esc(t); if (!q) return e; const k = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return e.replace(new RegExp(k, 'gi'), (x) => `<mark>${x}</mark>`); };
 const hitRow = (h, q, showChat) => `<a class="hit" href="#/chat/${esc(h.chat_id)}?m=${esc(h.id)}" data-hit="${esc(h.id)}">
@@ -1320,6 +1356,12 @@ async function viewSettings() {
       <button class="btn" type="button" data-cadd style="align-self:flex-start">+ 블록 추가</button>
       ${tails.length ? `<p class="muted" style="margin:0;font-size:12px">뒤쪽 블록 ${tails.length}개는 매 턴 마지막 메시지에 붙어요.</p>` : ''}
     </section>
+    ${(() => { const V = scanPromptVars(s); const pv = s.prompt_vars || {}; const keys = Object.keys(V); return `<section class="set-card"><h2>모드 변수</h2><p class="hint">루미버스·실리태번식 조건 매크로를 쓸 수 있어요: <code>{{#if .cfg_이름 == 값}} … {{else}} … {{/if}}</code>, <code>{{// 주석}}</code>, <code>{{trim}}</code>. 프롬프트에 쓰인 변수를 찾아서 아래에 고르는 칸으로 보여 줘요. 대화방마다 다르게 고르려면 채팅방 ⋯ → 「문체 모드」.</p>
+      ${keys.length ? keys.map((k) => `<div class="mk-field"><span class="lbl">${esc(varLabel(k))} <small class="mono muted">${esc(k)}</small></span><div class="tone-chips">
+        <button type="button" class="chip" data-gpv="${esc(k)}" data-gpvv="" aria-pressed="${!pv[k]}">꺼짐</button>
+        ${(V[k].length ? V[k] : ['1']).map((v) => `<button type="button" class="chip" data-gpv="${esc(k)}" data-gpvv="${esc(v)}" aria-pressed="${pv[k] === v}">${esc(v === '1' && !V[k].length ? '켜기' : v)}</button>`).join('')}</div></div>`).join('')
+        : '<p class="muted" style="margin:0;font-size:13px">아직 프롬프트에 모드 변수가 없어요.</p>'}
+      <button type="button" class="btn" data-pvrescan style="align-self:flex-start">변수 다시 찾기</button></section>`; })()}
     <section class="set-card"><h2>대화 기록</h2>
       <div class="two">
         <label class="mk-field"><span class="lbl">기록 글자 한도</span><small>넘으면 오래된 기록을 묶음으로 잘라요</small><input class="field" type="number" min="4000" step="1000" data-numfield="context_chars" value="${esc(s.context_chars)}"></label>
@@ -1672,6 +1714,8 @@ async function viewSettings() {
       await api('/api/personas/order', { method: 'POST', body: { ids: personas.list.map((x) => x.id) } });
       return;
     }
+    if (d.gpv) { const pv = { ...(s.prompt_vars || {}) }; if (d.gpvv) pv[d.gpv] = d.gpvv; else delete pv[d.gpv]; set('prompt_vars', pv); draw(); return; }
+    if ('pvrescan' in d) { draw(); toast('변수를 다시 찾았어요.'); return; }
     if ('padd' in d) { const r = await api('/api/personas', { method: 'POST', body: { name: '새 페르소나' } }); await reload(); pedit = r.id; draw(); return; }
     if (d.pdel) { if (!confirm('이 페르소나를 지울까요? 이 페르소나를 쓰던 대화는 기본 페르소나로 돌아가요.')) return; try { await api(`/api/personas/${d.pdel}`, { method: 'DELETE' }); await reload(); draw(); } catch (err) { toast(err.message); } return; }
     // 정규식
@@ -2045,6 +2089,7 @@ async function viewChat(chatId, focusId = null) {
     } });
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'members', label: isGrp() ? '그룹 멤버' : '그룹으로', icon: ICON.paw, run: editMembers },
+    { key: 'pvars', label: '문체 모드', icon: ICON.gear, run: () => openPromptVars(chatId) },
     { key: 'proactive', label: '먼저 말 걸기', icon: ICON.bell, run: () => openProactive(chatId, async () => { messages = (await api(`/api/chats/${chatId}`)).messages; drawMessages(); toBottom(); }) },
     { key: 'album', label: '장면 앨범', icon: ICON.art, run: () => openAlbum(chatId, reloadScenes) },
     { key: 'branches', label: '갈림길', icon: ICON.branch, run: () => openBranches(chatId) },

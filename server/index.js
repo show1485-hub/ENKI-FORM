@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, now, newId, getSettings, saveSettings, settingsFor, listPersonas, ensurePersona, syncDefaultPersona, listPresets, savePreset, PRESET_KEYS } from './db.js';
 import { parseCardFile, normalizeCard, writeCardPng, toCardV2, isPng } from './cards.js';
-import { buildMessages, fillMacros, applyRegex, samplerBody } from './prompt.js';
+import { scanVars, promptTexts, buildMessages, fillMacros, applyRegex, samplerBody } from './prompt.js';
 import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
 import { STYLES as COMMUNITY_STYLES, getMeta as communityMeta, saveMeta as saveCommunityMeta, listPosts, getPost, refreshFeed, moreComments, addMyPost, toggleLike } from './community.js';
 import { orderConnections, migrateConnections, listConnections, publicConn, getConnection, saveConnection, resolve as resolveConn, resolveChat, resolveAux, fetchModels, openKey, PROVIDERS, providerList, modelEndpoints } from './connections.js';
@@ -872,6 +872,19 @@ app.post('/api/chats/:id/regenerate', async (req, res) => {
   if (!last || last.role !== 'assistant' || msgs.length < 2) return res.status(400).json({ error: '다시 쓸 답변이 없어요.' });
   const history = historyFor(req.params.id, msgs.slice(0, -1));
   await generate(req, res, { chatId: req.params.id, targetId: last.id, history, speakerId: last.speaker_id || null });
+});
+
+// ---------- 모드 변수 ({{#if .이름 == 값}}) ----------
+app.get('/api/prompt-vars', (req, res) => {
+  const g = getSettings();
+  const chat = req.query.chat ? db.prepare('SELECT prompt_vars FROM chats WHERE id = ?').get(req.query.chat) : null;
+  let cv = {}; try { cv = JSON.parse(chat?.prompt_vars || '{}'); } catch { /* */ }
+  res.json({ vars: scanVars(promptTexts(g)), global: g.prompt_vars || {}, chat: cv });
+});
+app.put('/api/chats/:id/prompt-vars', (req, res) => {
+  const v = Object.fromEntries(Object.entries(req.body?.vars || {}).filter(([k, x]) => k && x != null && String(x) !== '').map(([k, x]) => [String(k).slice(0, 60), String(x).slice(0, 200)]));
+  db.prepare('UPDATE chats SET prompt_vars = ? WHERE id = ?').run(JSON.stringify(v), req.params.id);
+  res.json({ chat: v });
 });
 
 // ---------- 숨숨폰 ----------

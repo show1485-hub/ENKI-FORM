@@ -169,6 +169,7 @@ const DEFAULT_SETTINGS = {
   community_model: '',
   helper_model: '',
   group_chain: 2, // 그룹에서 한 번에 이어 말하는 최대 캐릭터 수
+  prompt_vars: {}, // 모드 변수 ({{#if .이름 == 값}})
   phone_model: '', // 숨숨폰 (문자·SNS·일기) 보조 모델
   scene_model: '', // 장면 → NAI 태그로 바꿀 보조 모델 (비우면 대화 연결)
   nai_model: 'nai-diffusion-5-full', nai_size: 'portrait', nai_steps: 28, nai_scale: 5, nai_sampler: 'k_euler_ancestral',
@@ -222,15 +223,21 @@ export function syncDefaultPersona() {
   if (p) saveSettings({ default_persona: p.id, user_name: p.name, user_persona: p.description });
 }
 // 대화마다 쓸 설정: 그 대화의 페르소나가 있으면 내 이름·페르소나를 바꿔 끼운다
+if (!db.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'prompt_vars')) db.exec("ALTER TABLE chats ADD COLUMN prompt_vars TEXT NOT NULL DEFAULT '{}'");
 export function settingsFor(chatId) {
   const s = getSettings();
   const chat = chatId ? db.prepare('SELECT persona_id FROM chats WHERE id = ?').get(chatId) : null;
   const p = chat?.persona_id && db.prepare('SELECT * FROM personas WHERE id = ?').get(chat.persona_id);
-  return p ? { ...s, user_name: p.name, user_persona: p.description, persona_id: p.id } : { ...s, persona_id: s.default_persona };
+  // 대화방에서 따로 고른 모드 변수가 있으면 덮어쓴다
+  let cv = {};
+  if (chatId) { try { cv = JSON.parse(db.prepare('SELECT prompt_vars FROM chats WHERE id = ?').get(chatId)?.prompt_vars || '{}'); } catch { cv = {}; } }
+  const vars = { ...(s.prompt_vars || {}), ...cv };
+  for (const k of Object.keys(vars)) if (vars[k] === '__off') vars[k] = '';
+  return p ? { ...s, prompt_vars: vars, user_name: p.name, user_persona: p.description, persona_id: p.id } : { ...s, prompt_vars: vars, persona_id: s.default_persona };
 }
 
 // ---------- 생성 프리셋 ----------
-export const PRESET_KEYS = ['reasoning_max_tokens', 'nsfw_prompt', 'jailbreak_prompt', 'jailbreak_on', 'style', 'temperature', 'max_tokens', 'top_p', 'top_k', 'min_p', 'top_a', 'frequency_penalty', 'presence_penalty', 'repetition_penalty',
+export const PRESET_KEYS = ['prompt_vars', 'reasoning_max_tokens', 'nsfw_prompt', 'jailbreak_prompt', 'jailbreak_on', 'style', 'temperature', 'max_tokens', 'top_p', 'top_k', 'min_p', 'top_a', 'frequency_penalty', 'presence_penalty', 'repetition_penalty',
   'seed', 'stop', 'reasoning_effort', 'reasoning_exclude', 'system_prompt', 'prompt_blocks', 'custom_blocks'];
 export const listPresets = () => db.prepare('SELECT * FROM presets ORDER BY created_at').all().map((p) => ({ ...p, data: JSON.parse(p.data) }));
 export function savePreset(name, data) {
