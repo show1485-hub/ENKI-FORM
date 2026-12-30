@@ -1,5 +1,5 @@
 // 숨숨폰: 이야기 속 휴대폰 (내 폰 + 캐릭터 폰 훔쳐보기)
-// 메시지 · 연락처 · 메모 · 짹짹 · 냥스타그램 · 일정 · 갤러리 · 날씨 · 설정
+// 메시지 · 연락처 · 메모 · X · 인스타그램 · 일정 · 갤러리 · 날씨 · 설정
 export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   let data = null;          // /phone 응답
   let owner = 'me';         // 'me' 또는 캐릭터 연락처 id
@@ -37,8 +37,11 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   }
 
   // ---------- 화면 조각 ----------
-  const APPS_ME = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '메모', '📝', '#F3D27A'], ['sns:chirp', '짹짹', '🐤', '#79BDE8'], ['sns:nyang', '냥스타그램', '😺', '#E89BB8'], ['events', '일정', '📅', '#F29C7A'], ['gallery', '갤러리', '🖼️', '#B9A3E3'], ['weather', '날씨', '⛅', '#9DD3E8'], ['settings', '설정', '⚙️', '#B8AFA6']];
-  const APPS_CHAR = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '비밀 일기', '📔', '#F3D27A'], ['sns:chirp', '짹짹', '🐤', '#79BDE8'], ['sns:nyang', '냥스타그램', '😺', '#E89BB8'], ['weather', '날씨', '⛅', '#9DD3E8']];
+  // X · 인스타그램 아이콘: 진짜 로고를 베끼지 않은 숨숨폰용 그림
+  const ICO_X = '<svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><text x="20" y="30.5" text-anchor="middle" font-size="30" font-weight="900" font-family="Pretendard, system-ui, sans-serif" fill="#fff">X</text></svg>';
+  const ICO_IG = '<svg viewBox="0 0 40 40" width="44" height="44" aria-hidden="true"><rect x="9" y="7" width="22" height="26" rx="3" fill="#fff"/><rect x="12" y="10" width="16" height="14" rx="1.5" fill="#F6B39C"/><path d="M20 21.5s-4.2-2.6-4.2-5.2a2.2 2.2 0 0 1 4.2-.9 2.2 2.2 0 0 1 4.2.9c0 2.6-4.2 5.2-4.2 5.2z" fill="#fff"/></svg>';
+  const APPS_ME = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '메모', '📝', '#F3D27A'], ['sns:chirp', 'X', ICO_X, '#2B2B2E'], ['sns:nyang', '인스타그램', ICO_IG, 'linear-gradient(135deg,#F7A07A,#E9739B 55%,#B27BD6)'], ['events', '일정', '📅', '#F29C7A'], ['gallery', '갤러리', '🖼️', '#B9A3E3'], ['weather', '날씨', '⛅', '#9DD3E8'], ['settings', '설정', '⚙️', '#B8AFA6']];
+  const APPS_CHAR = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '비밀 일기', '📔', '#F3D27A'], ['sns:chirp', 'X', ICO_X, '#2B2B2E'], ['sns:nyang', '인스타그램', ICO_IG, 'linear-gradient(135deg,#F7A07A,#E9739B 55%,#B27BD6)'], ['weather', '날씨', '⛅', '#9DD3E8']];
   const head = (title, right = '') => `<header class="ph-head"><button class="ph-back" data-back aria-label="뒤로">‹</button><b>${title}</b><span class="ph-right">${right}</span></header>`;
   const spin = (t) => `<span class="ph-spin"></span> ${t}`;
 
@@ -130,7 +133,7 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
       <div class="ph-acts"><label><input type="checkbox" id="nPin" ${n.pinned ? 'checked' : ''}> 맨 위에 고정</label>${n.id ? `<button class="ph-btn ghost" data-delnote="${n.id}">삭제</button>` : ''}</div></div>`;
   }
 
-  const SNS = { chirp: { name: '짹짹', color: '#4FA3D9' }, nyang: { name: '냥스타그램', color: '#D86A8C' } };
+  const SNS = { chirp: { name: 'X', color: '#2B2B2E' }, nyang: { name: '인스타그램', color: '#D86A8C' } };
   function postText(t, app) {
     const m = /^\s*\[사진:\s*([^\]]+)\]\s*/.exec(t);
     const body = esc(m ? t.slice(m[0].length) : t).replace(/(#[^\s#]+)/g, '<span class="ph-tag">$1</span>');

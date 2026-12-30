@@ -1,5 +1,5 @@
 // 숨숨폰: 대화방(이야기)마다 하나씩 있는 세계관 속 휴대폰.
-// 메시지 · 연락처 · 메모 · SNS(짹짹 / 냥스타그램) · 일정 · 갤러리 · 날씨. 내 폰과 캐릭터 폰(훔쳐보기).
+// 메시지 · 연락처 · 메모 · SNS(X / 인스타그램) · 일정 · 갤러리 · 날씨. 내 폰과 캐릭터 폰(훔쳐보기).
 // 원작 Pocket(라이선스 없음)의 코드는 쓰지 않고, 기능 아이디어만 참고해 새로 만들었다.
 import { db, now, newId } from './db.js';
 import { complete } from './openrouter.js';
@@ -230,7 +230,7 @@ export async function writeDiary({ conn, chatId, ctx, ownerId }) {
 }
 
 // SNS 새로 고침: 등장인물과 바깥 사람들의 게시물
-export const SNS_APPS = { chirp: { name: '짹짹', style: '트위터처럼 짧은 글(140자 안팎), 해시태그·밈·혼잣말, 답글은 짧게' }, nyang: { name: '냥스타그램', style: '인스타그램처럼 사진 한 장(📷 사진 설명을 글 앞에 [사진: ...]로) + 감성 글 + 해시태그' } };
+export const SNS_APPS = { chirp: { name: 'X', style: 'X(옛 트위터)처럼 짧은 글(140자 안팎), 해시태그·밈·혼잣말, 답글은 짧게' }, nyang: { name: '인스타그램', style: '인스타그램처럼 사진 한 장(사진 설명을 글 앞에 [사진: ...]로) + 감성 글 + 해시태그' } };
 export async function refreshSns({ conn, chatId, ctx, app }) {
   const A = SNS_APPS[app]; if (!A) throw new Error('모르는 앱이에요.');
   const contacts = listContacts(chatId);

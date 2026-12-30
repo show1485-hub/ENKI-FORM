@@ -1656,7 +1656,7 @@ async function viewSettings() {
 // ---------- 캣타워 (영수증·햄도쿠 같은 놀거리 모음) ----------
 const TOWER = [
   { key: 'hamdoku', title: '햄도쿠', desc: '캐릭터와 함께 햄스터 찾기 퍼즐 · 협동·대결·구경', art: '/art/ham-happy.png', needChat: true, href: (id) => `#/tower/hamdoku/${id}` },
-  { key: 'phone', title: '숨숨폰', desc: '이야기 속 휴대폰 · 문자·SNS·일정, 캐릭터 폰 훔쳐보기', art: '/art/st-cat-box.webp', needChat: true, href: (id) => `#/phone/${id}` },
+  { key: 'phone', title: '숨숨폰', desc: '이야기 속 휴대폰 · 문자·X·인스타·일정, 캐릭터 폰 훔쳐보기', art: '/art/st-cat-box.webp', needChat: true, href: (id) => `#/phone/${id}` },
   { key: 'place', title: '장소 도안', desc: '캐릭터가 있는 곳을 도면으로 · 누가 어디서 뭘 하는지', art: '/art/st-house-8.webp', needChat: true, href: (id) => `#/place/${id}` },
   { key: 'receipts', title: '영수증', desc: '답변마다 모델·토큰·캐시·비용 · 이번 달 합계', art: '/art/st-pair-eat.webp', href: () => '#/receipts' },
   { key: 'community', title: '익명 커뮤니티', desc: '이야기를 본 그 세계 사람들의 게시판', art: '/art/st-heads.webp', needChat: true, href: (id) => `#/community/${id}` },
