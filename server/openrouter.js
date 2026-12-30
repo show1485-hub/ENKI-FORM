@@ -31,7 +31,7 @@ export async function streamChat({ apiKey, body, onDelta, onThink, signal, recei
     headers: {
       ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       'Content-Type': 'application/json',
-      'HTTP-Referer': process.env.PUBLIC_URL || 'https://github.com/show1485-hub/ENKI-FORM',
+      'HTTP-Referer': process.env.PUBLIC_URL || 'https://github.com/show1485-hub/SUMSUMHOUSE',
       'X-Title': 'SUMSUM HOUSE'
     },
     body: JSON.stringify(shapeBody(body, kind, true)),
@@ -91,7 +91,7 @@ export async function complete({ apiKey, body, signal, receipt, base = BASE, kin
     headers: {
       ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       'Content-Type': 'application/json',
-      'HTTP-Referer': process.env.PUBLIC_URL || 'https://github.com/show1485-hub/ENKI-FORM',
+      'HTTP-Referer': process.env.PUBLIC_URL || 'https://github.com/show1485-hub/SUMSUMHOUSE',
       'X-Title': 'SUMSUM HOUSE'
     },
     body: JSON.stringify(shapeBody(body, kind, false)),

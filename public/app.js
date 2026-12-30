@@ -1410,7 +1410,7 @@ async function viewSettings() {
     const u = upd;
     if (!u) return '<section class="set-card"><h2>숨숨집 업데이트</h2><p class="muted" style="margin:0">새 버전을 확인하는 중…</p></section>';
     const st = u.state || {};
-    const cmd = 'cd ENKI-FORM && git pull && docker compose up -d --build';
+    const cmd = 'cd SUMSUMHOUSE && git pull && sudo docker compose up -d --build';
     const head = u.available
       ? `<div class="upd-hero">🐾 새 버전이 있어요${u.behind ? ` · 바뀐 점 ${u.behind}개` : ''}${u.needs_rebuild && !u.behind ? ' · 받아 둔 새 버전을 아직 적용하지 않았어요' : ''}</div>`
       : u.behind === null || u.error ? '<div class="upd-hero gray">최신인지 확인하지 못했어요</div>' : '<div class="upd-hero ok">최신 버전이에요 ✨</div>';
@@ -1549,7 +1549,7 @@ async function viewSettings() {
     if ('naitokSave' in d) { const v = document.getElementById('naiTok').value.trim(); if (!v) { toast('토큰을 넣어 주세요.'); return; } nai.token = (await api('/api/nai/token', { method: 'PUT', body: { token: v } })).token; toast('NAI 토큰을 저장했어요.'); draw(); return; }
     if ('naitokDel' in d) { if (!confirm('NAI 토큰을 지울까요?')) return; nai.token = (await api('/api/nai/token', { method: 'PUT', body: { token: '' } })).token; draw(); return; }
     if ('updcheck' in d) { upd = null; draw(); loadUpd(true); return; }
-    if ('updcopy' in d) { navigator.clipboard?.writeText('cd ENKI-FORM && git pull && docker compose up -d --build').then(() => toast('명령을 복사했어요.')).catch(() => toast('복사하지 못했어요.')); return; }
+    if ('updcopy' in d) { navigator.clipboard?.writeText('cd SUMSUMHOUSE && git pull && sudo docker compose up -d --build').then(() => toast('명령을 복사했어요.')).catch(() => toast('복사하지 못했어요.')); return; }
     if ('save' in d) { await save(); return; }
     if (d.reset) { set(d.reset, Number(d.def)); draw(); return; }
     if (d.sw) { set(d.sw, !s[d.sw]); b.setAttribute('aria-pressed', String(!!s[d.sw])); return; }

@@ -64,8 +64,8 @@ curl -fsSL https://get.docker.com | sudo sh
 sudo usermod -aG docker $USER   # 한 번 로그아웃했다가 다시 접속
 
 # 2) 내려받기
-git clone https://github.com/show1485-hub/ENKI-FORM.git
-cd ENKI-FORM
+git clone https://github.com/show1485-hub/SUMSUMHOUSE.git
+cd SUMSUMHOUSE
 
 # 3) 설정 파일 만들기
 cp .env.example .env
@@ -125,7 +125,7 @@ docker compose up -d --build
 ### 업데이트
 
 ```bash
-cd ENKI-FORM
+cd SUMSUMHOUSE
 git pull
 docker compose up -d --build
 ```

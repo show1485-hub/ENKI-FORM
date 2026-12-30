@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 const DATA_DIR = process.env.DATA_DIR || path.resolve('data');
 
 const UPDATER = process.env.UPDATER_URL || 'http://sumsum-updater:9000';
-const REPO = process.env.UPDATE_REPO || 'show1485-hub/ENKI-FORM';
+const REPO = process.env.UPDATE_REPO || 'show1485-hub/SUMSUMHOUSE';
 export const APP_SHA = (process.env.GIT_SHA || '').trim();
 
 // 도우미와 나눠 쓰는 비밀 토큰 (data 폴더에 한 번 만들어 둔다)
