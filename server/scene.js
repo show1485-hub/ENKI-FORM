@@ -74,6 +74,26 @@ JSON만 출력: {"scene":"...","chars":[{"name":"...","tags":"...","x":0.3,"y":0
   return { scene: clean(j.scene), caption: String(j.caption || '').slice(0, 200), chars: (Array.isArray(j.chars) ? j.chars : []).slice(0, 6).map((c) => ({ name: String(c.name || '').slice(0, 40), tags: clean(c.tags), x: Math.min(0.9, Math.max(0.1, Number(c.x) || 0.5)), y: Math.min(0.9, Math.max(0.1, Number(c.y) || 0.5)) })) };
 }
 
+// 장소 도안 → 귀여운 방 일러스트 태그. 사람 위치는 도안 좌표를 그대로 화면 위치로 쓴다
+export const PLACE_ART_STYLE = 'chibi, super deformed, cute, room interior, from above, high angle, cutaway, dollhouse view, cozy, pastel colors, soft lighting, clean lineart, flat color, game cg, detailed furniture, indoors';
+export async function placeArtPrompt({ conn, chatId, place, people, userName }) {
+  const sys = `너는 NovelAI 이미지 프롬프트 작가다. 앱이 그린 장소 도면(JSON)을 보고, 그 공간을 위에서 비스듬히 내려다본 귀여운 미니어처 방 일러스트용 영어 태그(Danbooru 스타일, 쉼표 구분)로 바꾼다.
+규칙:
+- scene: 인원수 태그(예: 1girl 1boy, 2boys, no humans)를 맨 앞에. 그다음 공간 종류, 바닥·벽 재질, 창문·문, 가구와 물건(도면의 items를 영어 태그로), 시간대·조명·분위기. 실외면 실외 태그. 사람 외모는 쓰지 않는다.
+- 방이 여럿이면 사람이 있는 가장 중요한 방 하나를 중심으로 그린다.
+- chars: 도면의 people 중 사람마다 하나 (동물은 scene 태그에). tags 에는 지금 하는 일·자세·표정·손에 든 것만, 그리고 맨 앞에 chibi. 외모는 쓰지 않는다 (내가 붙인다).
+- 성적인 내용은 순화한다.
+JSON만 출력: {"scene":"...","chars":[{"name":"...","tags":"..."}],"caption":"한국어 한 줄 설명"}`;
+  const brief = { name: place.name, kind: place.kind, time: place.time, summary: place.summary, rooms: place.rooms.map((r) => ({ name: r.name, floor: r.floor, note: r.note })), items: place.items.map((i) => ({ name: i.name, icon: i.icon })), people: place.people.map((p) => ({ name: p.name, role: p.role, doing: p.doing, mood: p.mood, note: p.note })) };
+  const who = people.map((p) => `- ${p.name}${p.tags ? ` (외모 태그: ${p.tags})` : ''}`).join('\n');
+  const r = await complete({ apiKey: conn.apiKey, base: conn.base, kind: conn.kind, receipt: { chatId, kind: 'scene' },
+    body: { model: conn.model, temperature: 0.5, max_tokens: 6000, ...(conn.kind === 'openai' ? {} : { reasoning: { effort: 'low', exclude: true } }), messages: [{ role: 'system', content: sys }, { role: 'user', content: `[등장인물]\n${who}\n- ${userName}\n\n[도면]\n${JSON.stringify(brief)}` }] } });
+  const j = pickJson(r.text);
+  // 화면 위치: 도면 좌표 (가장자리는 살짝 안쪽으로)
+  const pos = (n) => { const p = place.people.find((x) => x.name === n); if (!p) return { x: 0.5, y: 0.6 }; return { x: Math.min(0.85, Math.max(0.15, (p.x + 0.5) / place.width)), y: Math.min(0.85, Math.max(0.2, (p.y + 0.5) / place.height)) }; };
+  return { scene: clean(j.scene), caption: String(j.caption || '').slice(0, 200), chars: (Array.isArray(j.chars) ? j.chars : []).slice(0, 5).map((c) => ({ name: String(c.name || '').slice(0, 40), tags: clean(c.tags), ...pos(c.name) })) };
+}
+
 // ---------- 2) NAI 생성 ----------
 // 응답은 zip 안의 PNG 하나. 의존성 없이 첫 파일만 꺼낸다.
 function firstFileFromZip(buf) {

@@ -1889,7 +1889,7 @@ function placeSvg(p, sel) {
 }
 async function viewPlace(chatId) {
   const [data, list0] = await Promise.all([api(`/api/chats/${chatId}`), api(`/api/chats/${chatId}/places`)]);
-  let list = list0; let cur = list[0]?.id || null; let sel = null; let busy = false; let focus = 'now'; let custom = '';
+  let list = list0; let cur = list[0]?.id || null; let sel = null; let busy = false; let focus = 'now'; let custom = ''; let artBusy = ''; let artVer = Date.now();
   const FOCUS = [['now', '지금 있는 곳'], ['home', '집'], ['work', '일터'], ['out', '외출지'], ['custom', '직접 적기']];
   function draw() {
     const p = list.find((x) => x.id === cur);
@@ -1907,7 +1907,9 @@ async function viewPlace(chatId) {
         <div class="pl-head"><div><b>${esc(p.name)}</b><span>${[p.kind, p.time].filter(Boolean).map(esc).join(' · ')}</span></div>
           <button class="btn ${p.pinned ? 'primary' : ''}" data-pin="${p.id}" aria-pressed="${p.pinned}">${p.pinned ? '📌 대화에 반영 중' : '대화에 반영'}</button></div>
         ${p.summary ? `<p class="pl-sum">${esc(p.summary)}</p>` : ''}
-        <div class="pl-map">${placeSvg(p, sel)}</div>
+        ${p.has_art ? `<button class="pl-art" data-artview="${p.id}" aria-label="방 그림 크게 보기"><img src="/api/places/${esc(p.id)}/art?v=${artVer}" alt="${esc(p.name)} 그림"></button>` : ''}
+        <div class="pl-art-bar"><button class="btn ${p.has_art ? '' : 'primary'}" data-art="${p.id}" ${artBusy ? 'disabled' : ''}>${artBusy === p.id ? '🎨 그리는 중… (30초쯤)' : p.has_art ? '🎨 방 그림 다시 그리기' : '🎨 귀여운 방 그림으로 보기 (NAI)'}</button><small class="muted">도안의 가구·사람 위치와 캐릭터 외모 태그로 그려요. NAI 생성 1장이 들어가요.</small></div>
+        <details class="pl-plan" ${p.has_art ? '' : 'open'}><summary>도면 보기</summary><div class="pl-map">${placeSvg(p, sel)}</div></details>
         <div class="pl-legend">${Object.entries(ROLE_KO).map(([k, l]) => `<span><i style="background:${ROLE_COLOR[k]}"></i>${l}</span>`).join('')}</div>
         <h3 class="pl-h3">누가 어디서 뭘 하나요</h3>
         <ul class="pl-people">${p.people.map((o, i) => `<li class="${sel === i ? 'on' : ''}"><button data-who="${i}"><i style="background:${ROLE_COLOR[o.role]}">${o.role === 'animal' ? '🐾' : esc((o.name || '?').slice(0, 1))}</i>
@@ -1934,6 +1936,13 @@ async function viewPlace(chatId) {
     if ('draw' in d) { if (focus === 'custom' && !custom.trim()) { toast('그릴 곳을 적어 주세요.'); return; } await make(focus, custom); return; }
     if ('redraw' in d) { const p = list.find((x) => x.id === cur); await make('custom', p.request || p.name); return; }
     if (d.pl) { cur = d.pl; sel = null; draw(); return; }
+    if (d.art) {
+      artBusy = d.art; draw();
+      try { const r = await api(`/api/places/${d.art}/art`, { method: 'POST', body: {} }); list = list.map((x) => (x.id === r.id ? r : x)); artVer = Date.now(); }
+      catch (err) { toast(err.message); }
+      artBusy = ''; draw(); return;
+    }
+    if (d.artview) { window.open(`/api/places/${d.artview}/art?v=${artVer}`, '_blank'); return; }
     if (d.pin) { const p = list.find((x) => x.id === d.pin); const r = await api(`/api/places/${p.id}/pin`, { method: 'POST', body: { on: !p.pinned } }); list = list.map((x) => (x.id === r.id ? r : { ...x, pinned: r.pinned ? false : x.pinned })); toast(r.pinned ? '이 도안을 대화에 반영해요.' : '반영을 껐어요.'); draw(); return; }
     if (d.delpl) { if (!confirm('이 도안을 지울까요?')) return; await api(`/api/places/${d.delpl}`, { method: 'DELETE' }); list = list.filter((x) => x.id !== d.delpl); cur = list[0]?.id || null; draw(); }
   };

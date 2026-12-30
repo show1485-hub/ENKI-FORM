@@ -8,7 +8,7 @@ import { streamChat, cacheRatio, setReceiptHook } from './openrouter.js';
 import { STYLES as COMMUNITY_STYLES, getMeta as communityMeta, saveMeta as saveCommunityMeta, listPosts, getPost, refreshFeed, moreComments, addMyPost, toggleLike } from './community.js';
 import { orderConnections, migrateConnections, listConnections, publicConn, getConnection, saveConnection, resolve as resolveConn, resolveChat, resolveAux, fetchModels, openKey, PROVIDERS, providerList, modelEndpoints } from './connections.js';
 import { loadStats as hamStats, record as hamRecord, resetStats as hamReset, setInject as hamInject, hamdokuTail, makeLine as hamLine } from './hamdoku.js';
-import { drawPlace, listPlaces, getPlace, pinPlace, updatePeople, placeTail } from './places.js';
+import { drawPlace, listPlaces, getPlace, pinPlace, updatePeople, placeTail, placeArt, savePlaceArt } from './places.js';
 import { askHelper, HELPER_SETTING_KEYS, HELPER_CARD_KEYS } from './helper.js';
 import { semanticPick, vectorsFor, embedStats } from './embed.js';
 import { recordReceipt, receiptForMessage, listReceipts, hashText } from './receipts.js';
@@ -47,7 +47,7 @@ const getChar = (id) => {
 import { searchMessages, exportChat } from './export.js';
 import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
 import { getConfig as proConfig, saveConfig as proSave, dueChats, markTry, agoText, localNow } from './proactive.js';
-import { hasNaiToken, NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, scenePrompt, naiGenerate, saveScene, listScenes, sceneImage, deleteScene } from './scene.js';
+import { hasNaiToken, NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, scenePrompt, placeArtPrompt, PLACE_ART_STYLE, naiGenerate, saveScene, listScenes, sceneImage, deleteScene } from './scene.js';
 import * as Ph from './phone.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
@@ -1253,6 +1253,26 @@ app.post('/api/chats/:id/places', async (req, res) => {
   try { res.json(await drawPlace({ conn: resolveAux(s.place_model, chat), chatId: chat.id, ctx, focus: req.body?.focus, text: req.body?.text })); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
+// 도안 → NAI 방 일러스트
+app.post('/api/places/:pid/art', async (req, res) => {
+  const place = getPlace(req.params.pid); if (!place) return res.status(404).json({ error: '도안이 없어요.' });
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(place.chat_id);
+  try {
+    const s = settingsFor(chat.id); const userName = s.user_name || '나';
+    const mem = listMembers(chat.id);
+    const people = (mem.length >= 2 ? mem : [{ id: chat.character_id, name: getChar(chat.character_id).name }]).map((m) => ({ id: m.id, name: m.name, ...getArt(m.id) }));
+    const tp = await placeArtPrompt({ conn: resolveAux(s.scene_model, chat), chatId: chat.id, place, people, userName });
+    const chars = tp.chars.map((c) => {
+      const p = people.find((x) => x.name === c.name || (c.name && x.name.includes(c.name)));
+      const look = p ? p.tags : c.name === userName ? s.nai_user_tags : '';
+      return { name: c.name, x: c.x, y: c.y, prompt: [look, c.tags].filter(Boolean).join(', '), uc: p?.negative || '' };
+    });
+    const size = place.width >= place.height * 1.2 ? 'landscape' : place.height >= place.width * 1.2 ? 'portrait' : 'square';
+    const { png, used } = await naiGenerate({ s: { ...s, nai_style: s.place_art_style || PLACE_ART_STYLE }, base: tp.scene, chars, size });
+    res.json(savePlaceArt(place.id, png, { ...used, caption: tp.caption }));
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.get('/api/places/:pid/art', (req, res) => { const b = placeArt(req.params.pid); if (!b) return res.status(404).end(); res.type('png').set('Cache-Control', 'private, max-age=86400').send(b); });
 app.post('/api/places/:pid/pin', (req, res) => res.json(pinPlace(req.params.pid, !!req.body?.on)));
 app.put('/api/places/:pid/people', (req, res) => res.json(updatePeople(req.params.pid, req.body?.people || [])));
 app.delete('/api/places/:pid', (req, res) => { db.prepare('DELETE FROM places WHERE id = ?').run(req.params.pid); res.json({ ok: true }); });

@@ -1148,3 +1148,10 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .cf-tabs button { flex-shrink: 0; min-height: 34px; }
 .conn-folder .conn-move { flex-direction: row; gap: 2px; }
 .conn-folder .conn-move .icon-btn { width: 30px; height: 30px; }
+
+/* 도안 → 방 그림 */
+.pl-art { display: block; width: 100%; border: 0; padding: 0; background: none; border-radius: 18px; overflow: hidden; box-shadow: 0 6px 20px rgba(80,50,30,.15); }
+.pl-art img { display: block; width: 100%; height: auto; }
+.pl-art-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pl-plan > summary { cursor: pointer; font-weight: 700; color: var(--muted); padding: 4px 0; }
+.pl-plan[open] > summary { margin-bottom: 8px; }

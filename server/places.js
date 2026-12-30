@@ -121,9 +121,12 @@ JSON 형식:
   return getPlace(id);
 }
 
-const shape = (r) => ({ id: r.id, chat_id: r.chat_id, request: r.request, pinned: !!r.pinned, created_at: r.created_at, ...JSON.parse(r.data) });
-export const listPlaces = (chatId) => db.prepare('SELECT * FROM places WHERE chat_id = ? ORDER BY created_at DESC LIMIT 50').all(chatId).map(shape);
-export const getPlace = (id) => { const r = db.prepare('SELECT * FROM places WHERE id = ?').get(id); return r ? shape(r) : null; };
+for (const [c, t] of [['art', 'BLOB'], ['art_prompt', "TEXT NOT NULL DEFAULT ''"]]) if (!db.prepare('PRAGMA table_info(places)').all().some((x) => x.name === c)) db.exec(`ALTER TABLE places ADD COLUMN ${c} ${t}`);
+const shape = (r) => ({ id: r.id, chat_id: r.chat_id, request: r.request, pinned: !!r.pinned, created_at: r.created_at, has_art: !!r.has_art, ...JSON.parse(r.data) });
+export const placeArt = (id) => db.prepare('SELECT art FROM places WHERE id = ?').get(id)?.art;
+export function savePlaceArt(id, png, prompt) { db.prepare('UPDATE places SET art = ?, art_prompt = ? WHERE id = ?').run(png, JSON.stringify(prompt || {}), id); return getPlace(id); }
+export const listPlaces = (chatId) => db.prepare('SELECT id, chat_id, request, pinned, created_at, data, (art IS NOT NULL) AS has_art FROM places WHERE chat_id = ? ORDER BY created_at DESC LIMIT 50').all(chatId).map(shape);
+export const getPlace = (id) => { const r = db.prepare('SELECT id, chat_id, request, pinned, created_at, data, (art IS NOT NULL) AS has_art FROM places WHERE id = ?').get(id); return r ? shape(r) : null; };
 export function pinPlace(id, on) {
   const p = getPlace(id); if (!p) return null;
   if (on) db.prepare('UPDATE places SET pinned = 0 WHERE chat_id = ?').run(p.chat_id); // 대화에 넣는 도안은 하나만
@@ -139,7 +142,7 @@ export function updatePeople(id, people) {
 
 // 고정한 도안을 짧게 요약해 마지막 메시지 쪽에 넣는다 (캐시 안전)
 export function placeTail(chatId) {
-  const r = db.prepare('SELECT * FROM places WHERE chat_id = ? AND pinned = 1 LIMIT 1').get(chatId);
+  const r = db.prepare('SELECT id, chat_id, request, pinned, created_at, data, (art IS NOT NULL) AS has_art FROM places WHERE chat_id = ? AND pinned = 1 LIMIT 1').get(chatId);
   if (!r) return [];
   const p = shape(r);
   const where = (o) => p.rooms.find((rm) => o.x >= rm.x && o.x < rm.x + rm.w && o.y >= rm.y && o.y < rm.y + rm.h)?.name || '바깥';
