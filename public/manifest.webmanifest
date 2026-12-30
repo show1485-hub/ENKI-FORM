@@ -1,9 +1,12 @@
 {
   "name": "SUMSUM HOUSE",
   "short_name": "SUMSUM HOUSE",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
+  "description": "고양이·강아지 숨숨집에서 캐릭터와 이야기하는 곳",
   "display": "standalone",
   "background_color": "#FCF6EE",
   "theme_color": "#FCF6EE",
-  "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }, { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

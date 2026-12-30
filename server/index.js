@@ -614,8 +614,21 @@ function sse(res) {
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
-  return (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  // 화면이 떠나도(앱 전환 등) 쓰기 오류로 죽지 않게
+  return (event, data) => { if (res.destroyed || res.writableEnded) return; try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* 연결 끊김 */ } };
 }
+
+// 지금 쓰고 있는 답변 (대화방마다 하나). 화면이 끊겨도 서버는 끝까지 써서 저장한다.
+const LIVE = new Map();
+app.get('/api/chats/:id/live', (req, res) => {
+  const l = LIVE.get(req.params.id);
+  res.json(l ? { busy: true, id: l.id, text: l.text, think: l.think } : { busy: false });
+});
+app.post('/api/chats/:id/stop', (req, res) => {
+  const l = LIVE.get(req.params.id);
+  if (l) l.ctrl.abort();
+  res.json({ ok: true, stopped: !!l });
+});
 
 // 한 번의 요청에 보낼 메시지를 조립한다 (실제 생성과 미리보기가 같이 쓴다)
 function assemble(chatId, history, sem = null) {
@@ -666,8 +679,10 @@ async function generate(req, res, { chatId, targetId, history }) {
   // 연결마다 정한 추론 세기·공급자 순서가 있으면 그걸 쓴다
   const sp = { ...s, ...(conn.reasoning ? { reasoning_effort: conn.reasoning } : {}), ...(conn.providerOrder?.length ? { provider_order: conn.providerOrder } : {}) };
   const send = sse(res);
-  const ctrl = new AbortController();
-  res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
+  const ctrl = new AbortController(); // 멈추기 버튼(/stop)으로만 끊는다
+  const live = { ctrl, id: targetId, text: '', think: '' };
+  LIVE.set(chatId, live);
+  let lastSave = Date.now();
 
   const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(targetId);
   const swipes = parse(row.swipes, []);
@@ -696,8 +711,8 @@ async function generate(req, res, { chatId, targetId, history }) {
         ...samplerBody(conn.kind === 'openrouter' ? sp : { ...sp, provider_order: [], provider_sort: '', provider_data_collection: '', provider_fallbacks: true }),
         ...(conn.kind === 'openrouter' ? { session_id: chatId } : {}) // 같은 채팅은 같은 공급자로 보내 캐시를 살린다
       },
-      onDelta: (d) => { text += d; send('delta', { t: d }); },
-      onThink: (d) => { think += d; send('think', { t: d }); },
+      onDelta: (d) => { text += d; live.text = text; send('delta', { t: d }); if (Date.now() - lastSave > 2000) { lastSave = Date.now(); save(null); } },
+      onThink: (d) => { think += d; live.think = think; send('think', { t: d }); },
       receipt: { chatId, messageId: targetId, kind: 'chat', prefixHash: hashText(messages[0]?.content), dropped, tier: conn.kind === 'openrouter' && /\/flex$/i.test(String((sp.provider_order || [])[0] || '')) ? 'flex' : null }
     });
     text = applyRegex(out.text || text, s.regex_scripts, 'output');
@@ -709,11 +724,14 @@ async function generate(req, res, { chatId, targetId, history }) {
   } catch (e) {
     save(null);
     if (!ctrl.signal.aborted) send('error', { error: e.message });
+  } finally {
+    if (LIVE.get(chatId) === live) LIVE.delete(chatId);
   }
-  res.end();
+  if (!res.destroyed && !res.writableEnded) res.end();
 }
 
 app.post('/api/chats/:id/send', async (req, res) => {
+  if (LIVE.has(req.params.id)) return res.status(409).json({ error: '아직 답을 쓰는 중이에요.' });
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
   const userText = applyRegex(String(req.body?.text || '').trim(), settingsFor(req.params.id).regex_scripts, 'input').trim();
@@ -730,6 +748,7 @@ app.post('/api/chats/:id/send', async (req, res) => {
 });
 
 app.post('/api/chats/:id/regenerate', async (req, res) => {
+  if (LIVE.has(req.params.id)) return res.status(409).json({ error: '아직 답을 쓰는 중이에요.' });
   const msgs = listMessages(req.params.id);
   const last = msgs[msgs.length - 1];
   if (!last || last.role !== 'assistant' || msgs.length < 2) return res.status(400).json({ error: '다시 쓸 답변이 없어요.' });
@@ -966,6 +985,7 @@ app.get('/api/fx', async (req, res) => res.json(await fxRate(getSettings())));
 app.get('/api/models/catalog', async (req, res) => res.json((await priceCatalog()).list));
 
 // ---------- 화면 ----------
+app.get('/sw.js', (req, res, next) => { res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Service-Worker-Allowed', '/'); next(); });
 app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'] }));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 

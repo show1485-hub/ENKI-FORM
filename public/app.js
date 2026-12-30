@@ -48,6 +48,9 @@ async function api(path, opts = {}) {
   return data;
 }
 
+// 앱 설치용 서비스 워커 (https 주소에서만 켜진다)
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
 // SSE를 POST로 받는다.
 async function stream(path, body, { onEvent, signal }) {
   const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal });
@@ -1701,8 +1704,44 @@ async function viewChat(chatId) {
     $send.setAttribute('aria-label', ctrl ? '멈추기' : '보내기');
   }
 
+  // 서버가 쓰고 있는 답을 따라가며 보여 준다 (앱 전환·새로고침 뒤에도 이어서)
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  async function follow() {
+    let stopped = false;
+    setBusy({ abort() { stopped = true; } });
+    let el = null; let lastId = null;
+    while (!stopped && document.body.contains($story)) {
+      let lv;
+      try { lv = await api(`/api/chats/${chatId}/live`); } catch { await sleep(1500); continue; }
+      if (!lv.busy) break;
+      if (!el || lastId !== lv.id || !document.body.contains(el)) {
+        try { messages = (await api(`/api/chats/${chatId}`)).messages; drawMessages(); } catch { /* 다음 번에 */ }
+        const t = document.getElementById(`m-${lv.id}`);
+        el = t && t.querySelector('.turn-body'); lastId = lv.id;
+        if (t) t.classList.add('streaming');
+      }
+      if (el) { const f = view.autoScroll && atBottom(); paintBody(el, lv.text); if (f) toBottom(); }
+      await sleep(700);
+    }
+    if (!document.body.contains($story)) return;
+    setBusy(null);
+    try { messages = (await api(`/api/chats/${chatId}`)).messages; drawMessages(); } catch { /* 무시 */ }
+    if (view.autoScroll) toBottom();
+    setTimeout(refreshCache, 400);
+  }
+  // 다른 앱 갔다 오면: 끊겼을지 모르는 연결은 놓고 서버를 따라간다
+  let detach = null;
+  const onVisible = () => {
+    if (!document.body.contains($story)) { document.removeEventListener('visibilitychange', onVisible); return; }
+    if (document.visibilityState === 'visible' && detach) detach();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  api(`/api/chats/${chatId}/live`).then((lv) => { if (lv.busy && !busy) follow(); }).catch(() => {});
+
   async function run(path, body) {
     const ctrl = new AbortController();
+    let detached = false;
+    detach = () => { detached = true; ctrl.abort(); };
     setBusy(ctrl);
     let target = null; let text = '';
     let thinkEl = null; let thinkText = '';
@@ -1743,8 +1782,15 @@ async function viewChat(chatId) {
         }
       });
     } catch (e) {
-      if (!ctrl.signal.aborted) { errBox.className = 'err'; errBox.textContent = e.message; }
+      if (!ctrl.signal.aborted) {
+        // 연결만 끊긴 거면 서버는 계속 쓰고 있다 → 따라가기
+        const lv = await api(`/api/chats/${chatId}/live`).catch(() => null);
+        if (lv?.busy) detached = true;
+        else { errBox.className = 'err'; errBox.textContent = e.message; }
+      }
     }
+    detach = null;
+    if (detached) { await follow(); return; }
     setBusy(null);
     const fresh = await api(`/api/chats/${chatId}`);
     messages = fresh.messages; drawMessages();
@@ -1754,7 +1800,7 @@ async function viewChat(chatId) {
   }
 
   async function send() {
-    if (busy) { busy.abort(); return; }
+    if (busy) { api(`/api/chats/${chatId}/stop`, { method: 'POST' }).catch(() => {}); detach = null; busy.abort(); return; }
     const text = $input.value.trim();
     if (text === '!펫') { $input.value = ''; location.hash = `#/pet/${chatId}`; return; } // 펫 화면 열기
     if (text === '!장소' || text === '!도안') { $input.value = ''; location.hash = `#/place/${chatId}`; return; } // 장소 도안 열기
