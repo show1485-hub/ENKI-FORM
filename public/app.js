@@ -30,6 +30,7 @@ const ICON = {
   place: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h7v8M10 4v5M14 12h7M14 12v-3"/><circle cx="17" cy="16.5" r="1.3"/></svg>',
   search: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>',
   download: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>',
+  branch: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg>',
   tower: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="9" height="3" rx="1.2"/><rect x="10" y="10" width="10" height="3" rx="1.2"/><path d="M8.5 6v15M15 13v8M4 21h16"/><path d="M8.5 9h-.01M8.5 12h-.01M8.5 15h-.01"/></svg>',
   ham: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 8.5 5 4.5l4 2M17.5 8.5 19 4.5l-4 2"/><path d="M4 15c0-4.4 3.6-8 8-8s8 3.6 8 8c0 2.8-3.6 4.5-8 4.5S4 17.8 4 15z"/><circle cx="9.3" cy="13" r=".9" fill="currentColor" stroke="none"/><circle cx="14.7" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>',
   talk: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M17 9h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-3"/></svg>',
@@ -252,6 +253,20 @@ function openExport(chatId) {
     if (e.target.closest('a[download]')) setTimeout(() => bg.remove(), 300);
   });
   draw(); document.body.appendChild(bg);
+}
+
+// 갈림길 나무: 같은 뿌리에서 갈라진 대화방들
+async function openBranches(chatId) {
+  const tree = await api(`/api/chats/${chatId}/branches`);
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="model-sheet gm-sheet" role="dialog" aria-modal="true" aria-label="갈림길"><div class="vhead"><b>갈림길</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+    <div class="gm-sheet-body">${tree.length > 1 ? `<ul class="br-tree">${tree.map((b) => `<li style="--d:${b.depth}"><a href="#/chat/${esc(b.id)}" class="${b.id === chatId ? 'on' : ''}">
+      <b>${b.depth ? '↳ ' : ''}${esc(b.title)}</b>${b.id === chatId ? '<em>지금 여기</em>' : ''}
+      <small>${b.at ? `${b.at.seq + 1}번째 메시지에서 갈라짐 · 「${esc(b.at.text)}…」` : '처음 이야기'} · 메시지 ${b.messages}개</small></a></li>`).join('')}</ul>`
+      : '<p class="muted" style="margin:0;font-size:14px">아직 갈림길이 없어요.</p>'}
+      <p class="muted" style="font-size:12px;margin:0">메시지를 눌러 나오는 ${ICON.branch.replace('width="20" height="20"', 'width="14" height="14" style="vertical-align:-2px"')} 버튼으로, 그 턴에서 이야기를 나눠 새 대화방을 만들 수 있어요. 원래 대화는 그대로 남아요.</p></div></div>`;
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('.close') || e.target.closest('a')) bg.remove(); });
+  document.body.appendChild(bg);
 }
 
 // 채팅방 안에서 찾기: 찾은 줄을 누르면 그 대사로 이동
@@ -1754,6 +1769,7 @@ async function viewChat(chatId, focusId = null) {
   const { chat, character } = data;
   let messages = data.messages;
   let members = data.members || [];
+  let branchPts = data.branch_points || {};
   const isGrp = () => members.length >= 2;
   const memberOf = (id) => members.find((m) => m.id === id);
   const runner = createRunner({ chatId, character, chatTitle: chat.title, userName: settings.user_name, getMessages: () => messages });
@@ -1773,6 +1789,7 @@ async function viewChat(chatId, focusId = null) {
     <div class="chat-main">
       <header class="chat-head" id="chatHead">
         <a class="icon-btn" href="${members.length >= 2 ? '#/chats' : `#/char/${esc(character.id)}`}" aria-label="뒤로">${ICON.back}</a>
+        ${data.branched ? `<button class="icon-btn br-head" id="brBtn" aria-label="갈림길 보기">${ICON.branch}</button>` : ''}
         <div class="title"><b id="chatName">${esc(members.length >= 2 ? members.map((m) => m.name).join(' · ') : character.name)}</b><span>${esc(chat.title)}</span></div>
         <button class="model-chip" id="modelBtn" type="button" aria-label="이 대화의 연결 바꾸기"></button>
         <span class="cache" id="cache" title="최근 답변들의 입력 토큰 중 캐시로 읽은 비율"></span>
@@ -1793,6 +1810,7 @@ async function viewChat(chatId, focusId = null) {
   const $input = document.getElementById('input');
   const $send = document.getElementById('send');
   const $modelBtn = document.getElementById('modelBtn');
+  document.getElementById('brBtn')?.addEventListener('click', () => openBranches(chatId));
   const editMembers = () => openMemberSheet({ title: isGrp() ? '그룹 멤버' : '캐릭터 불러와서 그룹으로', members: members.length ? members : [{ id: character.id, name: character.name, has_avatar: character.has_avatar }],
     onSave: async ({ members: list }) => {
       members = await api(`/api/chats/${chatId}/members`, { method: 'PUT', body: { members: list } });
@@ -1801,6 +1819,7 @@ async function viewChat(chatId, focusId = null) {
     } });
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'members', label: isGrp() ? '그룹 멤버' : '그룹으로', icon: ICON.paw, run: editMembers },
+    { key: 'branches', label: '갈림길', icon: ICON.branch, run: () => openBranches(chatId) },
     { key: 'search', label: '검색', icon: ICON.search, run: () => openChatSearch(chatId, (id) => focusTurn(id)) },
     { key: 'export', label: '내보내기', icon: ICON.download, run: () => openExport(chatId) },
     { key: 'ham', label: '햄도쿠', icon: ICON.ham, run: () => { location.hash = `#/tower/hamdoku/${chatId}`; } },
@@ -1871,6 +1890,7 @@ async function viewChat(chatId, focusId = null) {
           ${isLast && messages.length > 1 ? `<button class="icon-btn" data-act="regen" aria-label="다시 쓰기">${ICON.redo}</button>` : ''}
           <button class="icon-btn" data-act="edit" data-id="${m.id}" aria-label="수정">${ICON.edit}</button>
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
+          <button class="icon-btn" data-act="branch" data-id="${m.id}" aria-label="여기서 갈림길 만들기">${ICON.branch}</button>
           <button class="icon-btn" data-act="rewind" data-id="${m.id}" aria-label="여기서부터 지우기">${ICON.trash}</button>
         </div>`;
       // 생각 과정(추론 모델)은 접힌 상자로, 영수증 아이콘은 답변마다 늘 보이게
@@ -1878,7 +1898,9 @@ async function viewChat(chatId, focusId = null) {
       const foot = m.role === 'assistant' ? `<div class="turn-foot"><button class="rc-btn" data-act="receipt" data-id="${m.id}" aria-label="이 답변의 영수증">${ICON.receipt}</button></div>` : '';
       const spk = isGrp() && m.role === 'assistant' ? memberOf(m.speaker_id || character.id) || { id: m.speaker_id, name: '(나간 캐릭터)' } : null;
       const tag = spk ? `<div class="spk">${faceOf(spk)}<b>${esc(spk.name)}</b></div>` : '';
-      return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}" id="m-${m.id}">${tag}${think}<div class="turn-body"></div>${foot}${tools}</div>`;
+      const bp = branchPts[m.id];
+      const brMark = bp ? `<button class="br-mark" data-act="brlist" data-id="${m.id}">${ICON.branch} 여기서 갈라진 이야기 ${bp.length}개</button>` : '';
+      return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}" id="m-${m.id}">${tag}${think}<div class="turn-body"></div>${foot}${brMark}${tools}</div>`;
     }).join('');
     for (const m of messages) {
       const body = document.querySelector(`#m-${CSS.escape(m.id)} .turn-body`);
@@ -2032,6 +2054,13 @@ async function viewChat(chatId, focusId = null) {
         Object.assign(m, r); drawMessages(); break;
       }
       case 'regen': await run(`/api/chats/${chatId}/regenerate`); break;
+      case 'brlist': openBranches(chatId); break;
+      case 'branch': {
+        const idx = messages.findIndex((x) => x.id === id);
+        if (!confirm(`${idx + 1}번째 메시지까지 복사해서 새 갈림길을 만들까요?\n원래 대화는 그대로 남아요.`)) break;
+        const r = await api(`/api/messages/${id}/branch`, { method: 'POST' });
+        toast(`「${r.title}」을 만들었어요.`); location.hash = `#/chat/${r.id}`; break;
+      }
       case 'edit': editing = id; drawMessages(); document.getElementById('editBox')?.focus(); break;
       case 'cancelEdit': editing = null; drawMessages(); break;
       case 'saveEdit': {

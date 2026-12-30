@@ -45,6 +45,7 @@ const getChar = (id) => {
   return r ? { ...r, card: parse(r.card, {}) } : null;
 };
 import { searchMessages, exportChat } from './export.js';
+import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
 import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
 const msgRow = (r) => {
@@ -377,7 +378,7 @@ app.get('/api/chats/:id', async (req, res) => {
   const rec = db.prepare("SELECT message_id, model, tier, prompt_tokens, cached_tokens, completion_tokens, reasoning_tokens, cost FROM receipts WHERE chat_id = ? AND kind = 'chat' AND message_id IS NOT NULL ORDER BY created_at").all(chat.id);
   const st = getSettings(); const cat = await priceCatalog();
   const byMsg = new Map(rec.map((x) => [x.message_id, { ...x, final: priceReceipt(x, st, cat).final }]));
-  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, members: listMembers(chat.id), messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
+  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, members: listMembers(chat.id), branch_points: branchPoints(chat.id), branched: !!chat.parent_id || Object.keys(branchPoints(chat.id)).length > 0, messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
 });
 
 app.patch('/api/chats/:id', (req, res) => {
@@ -851,6 +852,12 @@ app.post('/api/chats/:id/regenerate', async (req, res) => {
   const history = historyFor(req.params.id, msgs.slice(0, -1));
   await generate(req, res, { chatId: req.params.id, targetId: last.id, history, speakerId: last.speaker_id || null });
 });
+
+// ---------- 갈림길 ----------
+app.post('/api/messages/:id/branch', (req, res) => {
+  try { res.json(makeBranch(req.params.id, { title: req.body?.title })); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.get('/api/chats/:id/branches', (req, res) => res.json(branchTree(req.params.id) || []));
 
 // ---------- 검색 · 내보내기 ----------
 app.get('/api/search', (req, res) => res.json(searchMessages({ q: req.query.q, chatId: req.query.chat || null, userName: getSettings().user_name || '나' })));
