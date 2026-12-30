@@ -17,6 +17,15 @@ ART.scenes.push(st('scene-8'), st('scene-9'));
 ART.pairs = ['pair-peek', 'pair-eat', 'pair-back', 'cuddle', 'heads'].map(st);
 ART.sleepy = ['dog-sleep', 'cuddle', 'cat-lie'].map(st);
 ART.items = ['paw-pink', 'paw-brown', 'heart', 'fish', 'fishbone', 'toys', 'plant-books', 'lantern'].map(st);
+// 품종별 아기 고양이·강아지 (30마리) · 테마 숨숨집 (12채)
+ART.breedCats = ['cheese', 'grayw', 'calico', 'siamese', 'whitefluff', 'black', 'tabbyw', 'fold', 'tux', 'grayfluff', 'sphinx', 'tabbyg'].map((x) => `/art/pet-${x}.webp`);
+ART.breedDogs = ['corgi', 'shiba', 'bichon', 'poodle', 'dachs', 'beagle', 'schnauzer', 'frenchie', 'pug', 'pom', 'papillon', 'husky', 'golden', 'westie', 'maltese', 'yorkie', 'border', 'dalmatian'].map((x) => `/art/pet-${x}.webp`);
+ART.breeds = [...ART.breedCats, ...ART.breedDogs];
+ART.hideouts = ['cat', 'dog', 'strawberry', 'shark', 'bear', 'night', 'tent', 'pumpkin', 'igloo', 'sakura', 'cake', 'library'].map((x) => `/art/hide-${x}.webp`);
+ART.HELPER = '/art/st-cat-roll.webp'; // 도우미 숨숨이 얼굴은 늘 같게
+ART.cats.push(...ART.breedCats);
+ART.dogs.push(...ART.breedDogs);
+ART.houses.push(...ART.hideouts);
 ART.pets = [...ART.cats, ...ART.dogs];
 ART.stickers = [...ART.cats, ...ART.dogs, ...ART.houses];
 

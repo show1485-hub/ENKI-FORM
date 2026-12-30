@@ -279,9 +279,11 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 /* 캐릭터 카드 = 귀 달린 숨숨집 창문 */
 .card { position: relative; isolation: isolate; align-items: center; text-align: center; padding-top: 12px; }
 .card .thumb { --frame: var(--field); border: 7px solid var(--frame); border-radius: 50% 50% 18px 18px / 34% 34% 18px 18px; position: relative; box-shadow: 0 6px 0 color-mix(in srgb, var(--line) 80%, transparent); transition: transform .2s; }
-.card .thumb::before, .card .thumb::after { content: ''; position: absolute; z-index: -1; top: -24px; width: 30%; aspect-ratio: 1; background: radial-gradient(circle at 50% 70%, #F4C3B4 0 26%, var(--frame) 28%); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.card .thumb::before { left: 8%; transform: rotate(-16deg); }
-.card .thumb::after { right: 8%; transform: rotate(16deg); }
+.card .thumb::before, .card .thumb::after { content: ''; position: absolute; z-index: -1; top: -26px; width: 30%; height: 54px;
+  /* 귀: 테두리색 삼각형 + 안쪽 분홍. 아래쪽은 둥근 창틀 뒤로 숨는다 */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M50 24 L76 82 Q50 90 24 82 Z' fill='%23F4C3B4'/%3E%3C/svg%3E") center / 100% 100% no-repeat, var(--frame); clip-path: polygon(50% 0, 100% 100%, 0 100%); transform-origin: 50% 100%; }
+.card .thumb::before { left: 11%; transform: rotate(-20deg); }
+.card .thumb::after { right: 11%; transform: rotate(20deg); }
 .grid .card:nth-child(even) .thumb::before, .grid .card:nth-child(even) .thumb::after { z-index: 1; top: 12%; width: 17%; aspect-ratio: auto; height: 30%; clip-path: none; background: #C99872; border-radius: 50% 50% 50% 50% / 28% 28% 72% 72%; }
 .grid .card:nth-child(even) .thumb::before { left: -9%; transform: rotate(14deg); }
 .grid .card:nth-child(even) .thumb::after { right: -9%; transform: rotate(-14deg); }
@@ -388,11 +390,11 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .chat-peek { width: 64px; top: -48px; }
 .continue::after { background: url("/art/px-dog-3.webp") center bottom / contain no-repeat; width: 74px; height: 50px; bottom: 6px; }
 .welcome { position: relative; overflow: hidden; border-radius: 26px; min-height: 150px; display: flex; align-items: center; padding: 22px 26px;
-  background: linear-gradient(90deg, var(--panel) 38%, transparent 75%), var(--wc) right center / cover no-repeat, var(--panel); border: 2px solid var(--line); }
+  background: var(--panel); border: 2px solid var(--line); position: relative; overflow: hidden; }
 .welcome div { display: flex; flex-direction: column; gap: 6px; max-width: 60%; }
 .welcome b { font-size: 20px; }
 .welcome span { font-size: 13px; color: var(--muted); }
-@media (max-width: 760px) { .welcome { min-height: 120px; padding: 18px; background: linear-gradient(90deg, var(--panel) 45%, transparent 85%), var(--wc) 70% center / cover no-repeat, var(--panel); } .welcome b { font-size: 17px; } .h1-px { height: 30px; } }
+@media (max-width: 760px) { .welcome { min-height: 120px; padding: 18px; } .welcome b { font-size: 17px; } .h1-px { height: 30px; } }
 .side { position: sticky; top: 0; height: 100dvh; overflow-y: auto; }
 
 .paper-foot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
@@ -1073,3 +1075,26 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .conn-move { display: inline-flex; flex-direction: column; gap: 0; margin-right: 2px; }
 .conn-move .icon-btn { width: 26px; height: 18px; min-height: 0; padding: 0; font-size: 10px; line-height: 1; color: var(--muted); }
 .conn-move .icon-btn:disabled { opacity: .25; }
+
+/* 맨 위 배너의 수채화 고양이: 통째로 보이게, 왼쪽은 부드럽게 사라지게 */
+.welcome > div { position: relative; z-index: 1; }
+.welcome > .welcome-px { z-index: 1; }
+.welcome-wc { position: absolute; right: 0; top: 0; height: 100%; width: auto; max-width: 60%; object-fit: cover; object-position: center 30%; z-index: 0; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 35%); mask-image: linear-gradient(to right, transparent 0, #000 35%); }
+@media (max-width: 760px) { .welcome-wc { max-width: 55%; opacity: .9; } }
+
+/* 새 그림: 품종 스티커 얼굴 · 테마 숨숨집 */
+.gm-av.px, .ph-av.px, .ig-av.px, .ig-cav.px, .xp-av.px, .xp-rav.px { background-size: 88% auto; background-position: center 70%; background-repeat: no-repeat; background-color: #F6E8DA; image-rendering: auto; }
+.ph-av.img, .ig-av.img, .ig-cav.img, .xp-av.img, .xp-rav.img { background-size: cover; background-position: center; }
+.room-main { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
+.room-main > :not(.room-hide) { grid-column: 2; }
+.room-hide { grid-column: 1; grid-row: 1 / span 4; width: 56px; height: auto; align-self: center; }
+/* 대화 목록: 좁은 화면에서는 바로가기 줄을 아래로 */
+@media (max-width: 640px) {
+  .room-row { flex-wrap: wrap; padding: 8px 10px 6px 12px; }
+  .room-row .room-main { flex: 1 1 100%; }
+  .room-row .room-links { flex: 1 1 100%; justify-content: flex-end; border-top: 1.5px dashed var(--line); padding-top: 4px; }
+  .room-hide { width: 48px; }
+}
+.room-main b { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.hits[hidden], .gm-bar[hidden] { display: none !important; }

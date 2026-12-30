@@ -482,7 +482,7 @@ function openChatSearch(chatId, onPick) {
 }
 
 // 그룹 멤버 얼굴 (사진 없으면 첫 글자)
-const faceOf = (m, cls = 'gm-av') => `<span class="${cls}" ${m.has_avatar ? `style="background-image:url('/api/characters/${esc(m.id)}/avatar')"` : ''}>${m.has_avatar ? '' : esc((m.name || '?').slice(0, 1))}</span>`;
+const faceOf = (m, cls = 'gm-av') => `<span class="${cls}${m.has_avatar ? '' : ' px'}" style="background-image:url('${m.has_avatar ? `/api/characters/${esc(m.id)}/avatar` : hashPick(ART.breeds, m.id || m.name)}')"></span>`;
 
 // 캐릭터 여럿 고르기 시트 (그룹 만들기·멤버 편집 공용). 고른 순서가 곧 순서.
 async function openMemberSheet({ title, members = [], withTitle = false, onSave }) {
@@ -580,13 +580,13 @@ function helperDraw() {
   const h = location.hash || '#/';
   const hideFab = /^#\/(chat|tower\/hamdoku)\//.test(h) || !document.querySelector('.shell, .chat');
   if (!helper.open) {
-    root.innerHTML = hideFab ? '' : `<button class="h-fab" id="hFab" aria-label="숨숨집 도우미 열기"><img src="${hashPick(ART.cats, 'helper')}" alt=""><span>도우미</span></button>`;
+    root.innerHTML = hideFab ? '' : `<button class="h-fab" id="hFab" aria-label="숨숨집 도우미 열기"><img src="${ART.HELPER}" alt=""><span>도우미</span></button>`;
     return;
   }
   root.innerHTML = `<div class="h-panel" role="dialog" aria-label="숨숨집 도우미">
-    <div class="h-head"><img src="${hashPick(ART.cats, 'helper')}" alt=""><div><b>숨숨이</b><span>숨숨집 도우미 · 고칠 땐 꼭 물어봐요</span></div>
+    <div class="h-head"><img src="${ART.HELPER}" alt=""><div><b>숨숨이</b><span>숨숨집 도우미 · 고칠 땐 꼭 물어봐요</span></div>
       <button class="icon-btn" data-hclear aria-label="대화 지우기">${ICON.trash}</button><button class="icon-btn" data-hclose aria-label="도우미 닫기">${ICON.close}</button></div>
-    <div class="h-msgs" id="hMsgs">${helper.msgs.length ? helper.msgs.map((m, mi) => `<div class="h-msg ${m.role}">${m.role === 'assistant' ? `<img src="${hashPick(ART.cats, 'helper')}" alt="">` : ''}<div class="h-bubble"><div class="h-text">${md(m.content)}</div>${(m.actions || []).map((a, ai) => helperActionHtml(a, mi, ai)).join('')}</div></div>`).join('')
+    <div class="h-msgs" id="hMsgs">${helper.msgs.length ? helper.msgs.map((m, mi) => `<div class="h-msg ${m.role}">${m.role === 'assistant' ? `<img src="${ART.HELPER}" alt="">` : ''}<div class="h-bubble"><div class="h-text">${md(m.content)}</div>${(m.actions || []).map((a, ai) => helperActionHtml(a, mi, ai)).join('')}</div></div>`).join('')
       : `<div class="h-hello"><img src="/art/st-cat-box.webp" alt=""><p>안녕하세요, 숨숨이에요! 캐릭터 설정 다듬기, 로어북 만들기, 설정 추천, 캐시가 안 맞는 이유 같은 걸 도와드려요.</p></div>`}
       ${helper.busy ? '<div class="h-msg assistant"><div class="h-bubble muted">생각하는 중… <img class="paw-i" src="/art/st-paw-pink.webp" alt=""></div></div>' : ''}</div>
     <div class="h-quick">${['캐시가 왜 덜 맞아?', '이 캐릭터 설정 다듬어 줘', '로어북 항목 만들어 줘', '소설용 추천 설정 알려 줘'].map((q) => `<button class="chip" data-hq="${esc(q)}">${q}</button>`).join('')}</div>
@@ -657,7 +657,7 @@ async function viewList() {
         <label class="btn" style="display:inline-flex;align-items:center;gap:6px">카드 가져오기<input id="importFile" type="file" accept=".png,.json,image/png,application/json" multiple class="sr"></label>
         <a class="btn primary" href="#/make/new" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">${ICON.plus}캐릭터 만들기</a>
       </div>
-      <section class="welcome" style="--wc:url('${randPick(ART.wide)}')"><img class="welcome-px" src="${randPick([...ART.pairs, '/art/st-cat-box.webp'])}" alt=""><div><b>오늘은 누구랑 숨어 볼까요?</b><span>${chars.length ? `숨숨집에 ${chars.length}명이 기다리고 있어요` : '첫 식구를 데려와 주세요'}</span></div></section>
+      <section class="welcome"><img class="welcome-wc" src="${randPick(ART.wide)}" alt=""><img class="welcome-px" src="${randPick([...ART.pairs, '/art/st-cat-box.webp'])}" alt=""><div><b>오늘은 누구랑 숨어 볼까요?</b><span>${chars.length ? `숨숨집에 ${chars.length}명이 기다리고 있어요` : '첫 식구를 데려와 주세요'}</span></div></section>
       ${recent ? `<section style="display:flex;flex-direction:column;gap:10px"><div class="muted" style="font-size:12px;letter-spacing:.06em">이어 읽기</div>
         <a class="continue" href="#/chat/${esc(recent.last_chat_id)}"><div class="thumb" ${avatarStyle(recent)}>${initial(recent)}</div>
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><div class="who">${esc(recent.name)}</div><div class="ch" id="recentTitle"></div><div class="line" id="recentLine"></div></div></a></section>` : ''}
@@ -1082,7 +1082,7 @@ async function viewChats() {
   $app.innerHTML = shell('chats', `<div class="page"><div class="page-head"><h1>대화</h1><button class="btn" id="newGroup" style="margin-left:auto">${ICON.paw} 그룹 대화 만들기</button></div>
     <label class="srch">${ICON.search}<span class="sr">모든 대화에서 찾기</span><input id="allQ" placeholder="모든 대화에서 찾기" autocomplete="off"></label>
     <div class="hits" id="allHits" hidden></div>
-    ${chats.length ? `<div class="room-list">${chats.map((ch) => `<div class="room-row"><a class="room-main" href="#/chat/${esc(ch.id)}">
+    ${chats.length ? `<div class="room-list">${chats.map((ch) => `<div class="room-row"><a class="room-main" href="#/chat/${esc(ch.id)}"><img class="room-hide" src="${hashPick(ART.hideouts, ch.id)}" alt="">
       <b>${ch.unread ? `<span class="unread" aria-label="안 읽은 메시지 ${ch.unread}개">${ch.unread}</span>` : ''}${ch.members ? `<span class="gm-faces">${ch.members.slice(0, 4).map((m) => faceOf(m, 'gm-av sm')).join('')}</span>${esc(ch.members.map((m) => m.name).join(' · '))}` : esc(ch.character_name)}</b><span class="muted">${esc(ch.title)} · ${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a>
       <div class="room-links">${ROOM_TABS.filter(([k]) => k !== 'chat').map(([k, l, ic]) => `<a href="${roomHref(k, esc(ch.id))}" aria-label="${esc(ch.character_name)} ${esc(ch.title)} ${l}" title="${l}">${ICON[ic]}</a>`).join('')}</div></div>`).join('')}</div>`
       : '<div class="empty">아직 대화가 없어요.</div>'}</div>`);
@@ -1743,13 +1743,13 @@ async function viewSettings() {
 
 // ---------- 캣타워 (영수증·햄도쿠 같은 놀거리 모음) ----------
 const TOWER = [
-  { key: 'hamdoku', title: '햄도쿠', desc: '캐릭터와 함께 햄스터 찾기 퍼즐 · 협동·대결·구경', art: '/art/ham-happy.png', needChat: true, href: (id) => `#/tower/hamdoku/${id}` },
-  { key: 'phone', title: '숨숨폰', desc: '이야기 속 휴대폰 · 문자·X·인스타·일정, 캐릭터 폰 훔쳐보기', art: '/art/st-cat-box.webp', needChat: true, href: (id) => `#/phone/${id}` },
-  { key: 'place', title: '장소 도안', desc: '캐릭터가 있는 곳을 도면으로 · 누가 어디서 뭘 하는지', art: '/art/st-house-8.webp', needChat: true, href: (id) => `#/place/${id}` },
-  { key: 'receipts', title: '영수증', desc: '답변마다 모델·토큰·캐시·비용 · 이번 달 합계', art: '/art/st-pair-eat.webp', href: () => '#/receipts' },
-  { key: 'community', title: '익명 커뮤니티', desc: '이야기를 본 그 세계 사람들의 게시판', art: '/art/st-heads.webp', needChat: true, href: (id) => `#/community/${id}` },
-  { key: 'pet', title: '우리의 작은 가족', desc: '대화방마다 함께 키우는 반려동물', art: '/art/st-dog-play.webp', needChat: true, href: (id) => `#/pet/${id}` },
-  { key: 'helper', title: '도우미 숨숨이', desc: '설정·캐릭터·로어북을 같이 다듬어요', art: '/art/st-cat-lick.webp', run: () => { helper.open = true; helperDraw(); } }
+  { key: 'hamdoku', title: '햄도쿠', desc: '캐릭터와 함께 햄스터 찾기 퍼즐 · 협동·대결·구경', art: '/art/hide-strawberry.webp', needChat: true, href: (id) => `#/tower/hamdoku/${id}` },
+  { key: 'phone', title: '숨숨폰', desc: '이야기 속 휴대폰 · 문자·X·인스타·일정, 캐릭터 폰 훔쳐보기', art: '/art/hide-shark.webp', needChat: true, href: (id) => `#/phone/${id}` },
+  { key: 'place', title: '장소 도안', desc: '캐릭터가 있는 곳을 도면으로 · 누가 어디서 뭘 하는지', art: '/art/hide-tent.webp', needChat: true, href: (id) => `#/place/${id}` },
+  { key: 'receipts', title: '영수증', desc: '답변마다 모델·토큰·캐시·비용 · 이번 달 합계', art: '/art/hide-library.webp', href: () => '#/receipts' },
+  { key: 'community', title: '익명 커뮤니티', desc: '이야기를 본 그 세계 사람들의 게시판', art: '/art/hide-cake.webp', needChat: true, href: (id) => `#/community/${id}` },
+  { key: 'pet', title: '우리의 작은 가족', desc: '대화방마다 함께 키우는 반려동물', art: '/art/hide-cat.webp', needChat: true, href: (id) => `#/pet/${id}` },
+  { key: 'helper', title: '도우미 숨숨이', desc: '설정·캐릭터·로어북을 같이 다듬어요', art: '/art/hide-bear.webp', run: () => { helper.open = true; helperDraw(); } }
 ];
 async function viewTower(sub = '') {
   const [key, chatId] = sub.split('/');

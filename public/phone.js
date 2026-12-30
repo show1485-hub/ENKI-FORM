@@ -1,5 +1,7 @@
 // 숨숨폰: 이야기 속 휴대폰 (내 폰 + 캐릭터 폰 훔쳐보기)
 // 메시지 · 연락처 · 메모 · X · 인스타그램 · 일정 · 갤러리 · 날씨 · 설정
+import { ART, hashPick } from '/art.js';
+
 export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   let data = null;          // /phone 응답
   let owner = 'me';         // 'me' 또는 캐릭터 연락처 id
@@ -19,7 +21,12 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   const ownerName = () => (isMe() ? data.user_name : contact(owner)?.name || '');
   const hhmm = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); if (m < 1) return '방금'; if (m < 60) return `${m}분`; if (m < 1440) return `${Math.round(m / 60)}시간`; return `${Math.round(m / 1440)}일`; };
-  const face = (id, cls = 'ph-av') => { const c = id === 'me' ? { name: data.user_name, color: '#D86A8C' } : contact(id) || { name: '?', color: '#999' }; return `<span class="${cls}" style="background:${c.color || '#999'}">${esc((c.name || '?').slice(0, 1))}</span>`; };
+  const face = (id, cls = 'ph-av') => {
+    const c = id === 'me' ? { name: data.user_name, color: '#D86A8C' } : contact(id) || { name: '?', color: '#999' };
+    if (c.has_avatar) return `<span class="${cls} img" style="background-image:url('/api/characters/${esc(c.character_id)}/avatar')"></span>`;
+    if (id === 'me') return `<span class="${cls}" style="background:${c.color}">${esc((c.name || '?').slice(0, 1))}</span>`;
+    return `<span class="${cls} px" style="background-color:${c.color || '#999'}33;background-image:url('${hashPick(ART.breeds, c.name)}')"></span>`;
+  };
   const fail = (e) => { busy = ''; toast(e.message); draw(); };
 
   async function refresh() { data = await api(`/api/chats/${chatId}/phone?owner=${encodeURIComponent(owner)}`); }
@@ -156,8 +163,9 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   const snsFace = (who, cid, mine, cls) => {
     const ct = cid ? contact(cid) : null;
     if (ct?.has_avatar) return `<span class="${cls} img" style="background-image:url('/api/characters/${esc(ct.character_id)}/avatar')"></span>`;
+    if (mine) return `<span class="${cls}" style="background:#D86A8C">${esc(String(data.user_name || '나').slice(0, 1))}</span>`;
     const hue = [...String(who || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-    return `<span class="${cls}" style="background:${mine ? '#D86A8C' : ct?.color || `hsl(${hue} 28% 52%)`}">${esc(String(who || '?').replace(/^@/, '').slice(0, 1))}</span>`;
+    return `<span class="${cls} px" style="background-color:hsl(${hue} 45% 90%);background-image:url('${hashPick(ART.breeds, who)}')"></span>`;
   };
   const ko = (orig, k) => (k && k.trim() && k.trim() !== String(orig).trim() ? `<div class="sn-ko">${esc(k)}</div>` : '');
   function postImg(p) {
