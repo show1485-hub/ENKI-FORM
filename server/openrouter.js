@@ -100,7 +100,8 @@ export async function complete({ apiKey, body, signal, receipt, base = BASE, kin
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error) throw new Error(`${label(kind)} 오류 ${res.status}: ${data.error?.message || JSON.stringify(data).slice(0, 300)}`);
   const u = data.usage ? { ...data.usage, model: data.model || body.model, provider: data.provider || null, service_tier: data.service_tier || null } : null;
-  return { text: String(data.choices?.[0]?.message?.content || '').trim(), usage: u, receipt: receiptOf(receipt, body.model, u, t0) };
+  const ch = data.choices?.[0] || {};
+  return { text: String(ch.message?.content || '').trim(), finish: ch.finish_reason || ch.native_finish_reason || '', thought: !!ch.message?.reasoning, usage: u, receipt: receiptOf(receipt, body.model, u, t0) };
 }
 
 export function cacheRatio(usage) {

@@ -37,11 +37,37 @@ export function cleanPlace(j) {
   };
 }
 
-function pickJson(text) {
-  const t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
-  const a = t.indexOf('{'); const b = t.lastIndexOf('}');
-  if (a < 0 || b <= a) throw new Error('AI가 도안 JSON을 돌려주지 않았어요. 다시 해 주세요.');
-  return JSON.parse(t.slice(a, b + 1));
+// AI가 준 글에서 JSON 하나를 꺼낸다. 끝이 잘렸거나 쉼표가 남은 것도 최대한 고쳐서 읽는다
+export function pickJson(text) {
+  let t = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const fence = t.match(/```(?:json)?\s*([\s\S]*?)(```|$)/i); if (fence && fence[1].includes('{')) t = fence[1];
+  const a = t.indexOf('{');
+  if (a < 0) return null;
+  t = t.slice(a);
+  const tryParse = (x) => { try { return JSON.parse(x); } catch { return undefined; } };
+  const clean = (x) => x.replace(/\/\/[^\n"]*$/gm, '').replace(/,\s*([}\]])/g, '$1');
+  const b = t.lastIndexOf('}');
+  let j = b > 0 ? tryParse(t.slice(0, b + 1)) ?? tryParse(clean(t.slice(0, b + 1))) : undefined;
+  if (j !== undefined) return j;
+  // 잘린 JSON: 열린 따옴표·괄호를 닫아 본다 (마지막 미완성 항목은 버림)
+  let s = clean(t); const stack = []; let inStr = false; let esc = false; let lastSafe = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === '{' || c === '[') stack.push(c === '{' ? '}' : ']');
+    else if (c === '}' || c === ']') { stack.pop(); lastSafe = i + 1; }
+    else if (c === ',') lastSafe = i;
+  }
+  for (let cut = lastSafe; cut > 0; cut = s.lastIndexOf(',', cut - 1)) {
+    let x = s.slice(0, cut).replace(/,\s*$/, '');
+    const st = []; let q = false; let e = false;
+    for (const c of x) { if (q) { if (e) e = false; else if (c === '\\') e = true; else if (c === '"') q = false; continue; } if (c === '"') q = true; else if (c === '{') st.push('}'); else if (c === '[') st.push(']'); else if (c === '}' || c === ']') st.pop(); }
+    if (q) continue;
+    j = tryParse(x + st.reverse().join(''));
+    if (j !== undefined) return j;
+  }
+  return null;
 }
 
 const FOCUS = {
@@ -77,9 +103,18 @@ JSON 형식:
  "items":[{"name":"소파","icon":"🛋️","x":2,"y":3}],
  "people":[{"name":"${ctx.charName}","role":"char","x":3,"y":2,"doing":"지금 하는 일","mood":"기분","note":""}],
  "notes":["이 장소에 대해 알아 둘 것"]}`;
-  const { text: out } = await complete({ apiKey: conn.apiKey, base: conn.base, kind: conn.kind, receipt: { chatId, kind: 'place' },
-    body: { model: conn.model, temperature: 0.7, max_tokens: 4000, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] } });
-  const data = cleanPlace(pickJson(out));
+  // 생각하는 모델은 생각에 토큰을 다 써 버려 답이 비거나 잘리기 쉬워서, 생각은 가볍게·넉넉한 길이로 묻고 한 번 더 시도한다
+  let data = null; let why = '';
+  for (let tryNo = 0; tryNo < 2 && !data; tryNo++) {
+    const r = await complete({ apiKey: conn.apiKey, base: conn.base, kind: conn.kind, receipt: { chatId, kind: 'place' },
+      body: { model: conn.model, temperature: 0.7, max_tokens: 12000, ...(conn.kind === 'openai' ? {} : { reasoning: { effort: 'low', exclude: true } }),
+        messages: [{ role: 'system', content: sys }, { role: 'user', content: tryNo ? `${user}\n\n(앞선 답이 JSON이 아니었다. 설명 없이 JSON 하나만, 짧게.)` : user }] } });
+    const j = pickJson(r.text);
+    if (j && Array.isArray(j.rooms) && j.rooms.length) { data = cleanPlace(j); break; }
+    why = !r.text ? (r.finish === 'length' ? '모델이 생각하느라 글자 한도를 다 써서 답이 비었어요' : '모델이 빈 답을 돌려줬어요')
+      : r.finish === 'length' ? '답이 너무 길어서 중간에 잘렸어요' : j ? '방이 하나도 없는 도안이 왔어요' : '모델이 도안 JSON 대신 다른 글을 돌려줬어요';
+  }
+  if (!data) throw new Error(`도안을 못 그렸어요: ${why}. 「설정 → 연결」의 장소 도안 모델을 생각 안 하는 빠른 모델로 바꾸면 잘 돼요.`);
   if (!data.rooms.length) throw new Error('방이 하나도 없는 도안이 왔어요. 다시 해 주세요.');
   const id = newId();
   db.prepare('INSERT INTO places(id, chat_id, request, data, created_at) VALUES(?,?,?,?,?)').run(id, chatId, target, JSON.stringify(data), now());
