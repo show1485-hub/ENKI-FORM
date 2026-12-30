@@ -52,6 +52,7 @@ import * as Ph from './phone.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
 import { impersonateRule, cutImpersonation, lengthRule } from './imperson.js';
+import { makeStatus, listStatus, saveStatus, deleteStatus, latestStatus, statusTail, cleanStatus, getStatus } from './status.js';
 import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
 const msgRow = (r) => {
   const swipes = parse(r.swipes, ['']);
@@ -399,13 +400,14 @@ app.get('/api/chats/:id', async (req, res) => {
   const rec = db.prepare("SELECT message_id, model, tier, prompt_tokens, cached_tokens, completion_tokens, reasoning_tokens, cost FROM receipts WHERE chat_id = ? AND kind IN ('chat', 'proactive') AND message_id IS NOT NULL ORDER BY created_at").all(chat.id);
   const st = getSettings(); const cat = await priceCatalog();
   const byMsg = new Map(rec.map((x) => [x.message_id, { ...x, final: priceReceipt(x, st, cat).final }]));
-  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, members: listMembers(chat.id), scenes: listScenes(chat.id).map((x) => ({ id: x.id, message_id: x.message_id, caption: x.prompt.caption || '' })), branch_points: branchPoints(chat.id), branched: !!chat.parent_id || Object.keys(branchPoints(chat.id)).length > 0, messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
+  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, members: listMembers(chat.id), scenes: listScenes(chat.id).map((x) => ({ id: x.id, message_id: x.message_id, caption: x.prompt.caption || '' })), branch_points: branchPoints(chat.id), branched: !!chat.parent_id || Object.keys(branchPoints(chat.id)).length > 0, status: listStatus(chat.id), messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
 });
 
 app.patch('/api/chats/:id', (req, res) => {
   if ('persona_id' in (req.body || {})) db.prepare('UPDATE chats SET persona_id = ? WHERE id = ?').run(req.body.persona_id || null, req.params.id);
   if ('connection_id' in (req.body || {})) db.prepare('UPDATE chats SET connection_id = ?, model = NULL WHERE id = ?').run(req.body.connection_id && getConnection(req.body.connection_id) ? req.body.connection_id : null, req.params.id);
   if ('model' in (req.body || {})) db.prepare('UPDATE chats SET model = ? WHERE id = ?').run(String(req.body.model || '').trim().slice(0, 120) || null, req.params.id);
+  if ('status_on' in (req.body || {})) db.prepare('UPDATE chats SET status_on = ? WHERE id = ?').run(req.body.status_on ? 1 : 0, req.params.id);
   if ('impersonate' in (req.body || {})) db.prepare('UPDATE chats SET impersonate = ? WHERE id = ?').run(req.body.impersonate ? 1 : 0, req.params.id);
   if (typeof req.body?.title === 'string') db.prepare('UPDATE chats SET title = ? WHERE id = ?').run(req.body.title.slice(0, 100), req.params.id);
   res.json({ ok: true });
@@ -718,6 +720,7 @@ function assemble(chatId, history, sem = null, speakerId = null) {
       ...placeTail(chatId),
       ...Ph.phoneTail(chatId, s.user_name || '나'),
       impersonateRule(chat.impersonate, s.user_name || '나'),
+      ...(chat.status_on ? [statusTail(latestStatus(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)), s.user_name || '나')].filter(Boolean) : []),
       ...(lengthRule(s) ? [lengthRule(s)] : [])
     ],
     // !카톡 같은 명령어로 시작하는 내 메시지면 그 턴에만 형식 지시를 맨 끝에 붙인다
@@ -820,6 +823,8 @@ async function generate(req, res, { chatId, targetId, history, speakerId = null,
         reply = await writeOne({ chatId, targetId: tid, history: historyFor(chatId).slice(0, -1), speakerId: next, send, ctrl, live });
       }
     }
+    // 상태창이 켜진 방이면 마지막 답변의 상태를 뒤에서 만든다
+    if (!ctrl.signal.aborted) kickStatus(chatId);
     // 답변이 끝나면 밀린 기억을 뒤에서 만든다 (화면은 기다리지 않음)
     catchUp(chatId, orKey()).then((made) => { if (made.length) console.log(`기억 생성 ${chatId}: ${made.join(', ')}`); })
       .catch((e) => console.warn(`기억 생성 실패 ${chatId}: ${e.message}`));
@@ -830,6 +835,49 @@ async function generate(req, res, { chatId, targetId, history, speakerId = null,
   }
   if (!res.destroyed && !res.writableEnded) res.end();
 }
+
+// ---------- 상태창 ----------
+const STATUS_BUSY = new Set();
+function lastAssistantId(chatId) { return [...listMessages(chatId)].reverse().find((m) => m.role === 'assistant' && m.content.trim())?.id || null; }
+async function runStatus(chatId, messageId) {
+  const msgs = listMessages(chatId);
+  const idx = msgs.findIndex((m) => m.id === messageId);
+  if (idx < 0) throw new Error('메시지가 없어요.');
+  const P = phoneCtx(chatId);
+  const hist = historyFor(chatId, msgs.slice(0, idx + 1));
+  const one = P.cast.length === 1 ? P.cast[0].name : null;
+  const recent = hist.slice(-8).map((h) => `${h.role === 'user' ? P.ctx.userName : one || ''}${h.role === 'user' || one ? ': ' : ''}${h.content.trim().slice(0, 2500)}`).join('\n\n');
+  const prev = latestStatus(chatId, msgs.slice(0, idx).map((m) => m.id));
+  const st = await makeStatus({ conn: resolveAux(P.s.status_model, P.chat), chatId, ctx: { ...P.ctx, recent }, prev });
+  return saveStatus(chatId, messageId, st);
+}
+function kickStatus(chatId, messageId = null) {
+  const chat = db.prepare('SELECT status_on FROM chats WHERE id = ?').get(chatId);
+  if (!chat?.status_on || STATUS_BUSY.has(chatId)) return false;
+  const mid = messageId || lastAssistantId(chatId); if (!mid) return false;
+  STATUS_BUSY.add(chatId);
+  runStatus(chatId, mid).catch((e) => console.warn(`상태창 실패 ${chatId}: ${e.message}`)).finally(() => STATUS_BUSY.delete(chatId));
+  return true;
+}
+app.get('/api/chats/:id/status', (req, res) => {
+  const chat = db.prepare('SELECT status_on FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  res.json({ on: !!chat.status_on, busy: STATUS_BUSY.has(req.params.id), list: listStatus(req.params.id) });
+});
+app.post('/api/chats/:id/status/refresh', async (req, res) => {
+  const chatId = req.params.id;
+  if (STATUS_BUSY.has(chatId)) return res.status(409).json({ error: '상태창을 만드는 중이에요.' });
+  const mid = req.body?.message_id || lastAssistantId(chatId);
+  if (!mid) return res.status(400).json({ error: '아직 캐릭터의 답이 없어요.' });
+  STATUS_BUSY.add(chatId);
+  try { res.json(await runStatus(chatId, mid)); } catch (e) { res.status(400).json({ error: e.message }); } finally { STATUS_BUSY.delete(chatId); }
+});
+app.put('/api/status/:mid', (req, res) => {
+  const cur = getStatus(req.params.mid); if (!cur) return res.status(404).json({ error: '상태창이 없어요.' });
+  const row = db.prepare('SELECT chat_id FROM status WHERE message_id = ?').get(req.params.mid);
+  res.json(saveStatus(row.chat_id, req.params.mid, cleanStatus(req.body || {}), true));
+});
+app.delete('/api/status/:mid', (req, res) => { deleteStatus(req.params.mid); res.json({ ok: true }); });
 
 function newAnswer(chatId, speakerId) {
   const id = newId();

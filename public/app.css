@@ -1155,3 +1155,28 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .pl-art-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pl-plan > summary { cursor: pointer; font-weight: 700; color: var(--muted); padding: 4px 0; }
 .pl-plan[open] > summary { margin-bottom: 8px; }
+
+/* 상태창 카드 */
+.st-card { margin: 14px 0 4px; border: 1.5px solid #ead9c6; background: linear-gradient(180deg, #fffaf3, #fdf3e7); border-radius: 16px; font-family: var(--ui-font, inherit); font-size: 13.5px; line-height: 1.55; color: #5a4636; }
+.st-card > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
+.st-card > summary::-webkit-details-marker { display: none; }
+.st-card > summary::after { content: '▾'; margin-left: auto; color: #b49478; transition: transform .2s; }
+.st-card[open] > summary::after { transform: rotate(180deg); }
+.st-card > summary b { font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.st-card > summary small { font-size: 11px; color: #b4785a; background: #f8e3d6; border-radius: 999px; padding: 0 7px; }
+.st-body { padding: 0 14px 12px; display: grid; gap: 10px; }
+.st-who, .st-rumor { background: #fffdf9; border: 1px solid #f1e4d4; border-radius: 12px; padding: 9px 12px; }
+.st-who.me { background: #f6f8fd; border-color: #dde5f3; }
+.st-name { font-weight: 800; font-size: 13px; margin-bottom: 4px; color: #a2532a; }
+.st-who.me .st-name { color: #4a6fa8; }
+.st-row { display: grid; grid-template-columns: 38px 1fr; gap: 8px; }
+.st-row span { color: #a8907a; font-size: 12px; padding-top: 1px; }
+.st-row b { font-weight: 500; }
+.st-thought { margin-top: 6px; padding: 7px 10px; background: #fdeef0; border-radius: 10px; color: #8a4a58; font-style: italic; }
+.st-rel { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.st-rel span { background: #f7ecdf; border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+.st-rumor p { margin: 2px 0; padding-left: 10px; position: relative; }
+.st-rumor p::before { content: '·'; position: absolute; left: 0; }
+.st-tools { display: flex; gap: 6px; justify-content: flex-end; }
+.st-wait { padding: 10px 14px; color: #a8907a; animation: stPulse 1.4s ease-in-out infinite; }
+@keyframes stPulse { 50% { opacity: .5; } }

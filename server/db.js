@@ -182,6 +182,7 @@ const DEFAULT_SETTINGS = {
   nai_quality: true, nai_quality_tags: 'very aesthetic, masterpiece, no text',
   nai_negative: 'lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, jpeg artifacts, signature, watermark, username, blurry',
   nai_style: '', nai_user_tags: '',
+  status_model: '',          // 상태창 모델 (비우면 대화 연결)
   place_model: '',           // 장소 도안 모델 (비우면 대화 연결)          // 도우미 봇 모델 (비우면 대화 모델)       // 익명 커뮤니티용 모델 (비우면 대화 모델)
   mem_short_guide: '최근 대화를 3인칭 과거형으로 정리해. 일어난 일, 감정 변화, 새로 알게 된 사실만 남기고 대사는 꼭 필요할 때만 짧게 인용해. 추측은 쓰지 마.',
   mem_long_guide: '단기 기억 여러 개를 하나로 합쳐 정리해. 관계 변화와 앞으로 이어질 약속·떡밥을 먼저 남기고, 겹치는 내용은 한 번만 써.',

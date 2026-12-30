@@ -1276,7 +1276,7 @@ async function viewSettings() {
       ${editing ? '' : '<button class="btn" type="button" data-cnew style="align-self:flex-start">+ 새 연결</button>'}
     </section>
     <section class="set-card"><h2>보조 작업 연결</h2><p class="hint">비워 두면 그 대화에서 쓰는 연결을 그대로 따라요. 싼 모델을 골라 두면 비용을 아낄 수 있어요.</p>
-      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}${auxSel('scene_model', '장면 → 그림 태그')}${auxSel('phone_model', '숨숨폰')}</div></section>
+      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}${auxSel('scene_model', '장면 → 그림 태그')}${auxSel('phone_model', '숨숨폰')}${auxSel('status_model', '상태창')}</div></section>
     <section class="set-card"><h2>장면 이미지 <small>NovelAI</small></h2><p class="hint">채팅에서 메시지의 🎨 버튼을 누르면 그 장면을 NAI로 그려요. 먼저 보조 모델이 장면을 영어 태그로 바꾸고(영수증에 「장면 태그」), 그 태그로 NAI가 그림을 그려요. NAI 비용은 NAI 구독·Anlas에서 나가요.</p>
       <div class="mk-field"><span class="lbl">NAI 토큰</span><small>NovelAI 웹 → 설정 → 계정 → 「Get Persistent API Token」. 암호화해서 저장하고 화면에는 끝 4자리만 보여요.</small>
         ${nai.token?.has ? `<div class="row" style="gap:8px"><span class="mono">••••${esc(nai.token.last4)}</span>${nai.token.from_env ? '<small class="muted">서버 .env의 NAI_TOKEN</small>' : '<button type="button" class="btn" data-naitok-del>지우기</button>'}</div>` : ''}
@@ -2111,6 +2111,59 @@ async function viewChat(chatId, focusId = null) {
   let members = data.members || [];
   let branchPts = data.branch_points || {};
   let scenes = data.scenes || [];
+  let statusMap = Object.fromEntries((data.status || []).map((x) => [x.message_id, x])); let statusBusy = false;
+  // 상태창 카드 (답변 아래, 기록에는 안 남는다)
+  function statusCard(st, open) {
+    const row = (k, v) => (v ? `<div class="st-row"><span>${k}</span><b>${esc(v)}</b></div>` : '');
+    const chars = (st.chars || []).map((c) => `<div class="st-who"><div class="st-name">${esc(c.name)}</div>
+        ${row('위치', c.location)}${row('복장', c.outfit)}${row('자세', c.pose)}
+        ${c.thought ? `<div class="st-thought">💭 ${esc(c.thought)}</div>` : ''}
+        ${c.relation || c.met || c.extra?.length ? `<div class="st-rel">${c.relation ? `<span>💞 ${esc(c.relation)}</span>` : ''}${c.met ? `<span>만난 지 <b>${esc(c.met)}</b></span>` : ''}${(c.extra || []).map((e) => `<span>${esc(e.label)} <b>${esc(e.value)}</b></span>`).join('')}</div>` : ''}</div>`).join('');
+    const u = st.user || {};
+    const user = u.location || u.outfit || u.pose ? `<div class="st-who me"><div class="st-name">${esc(u.name || settings.user_name || '나')}</div>${row('위치', u.location)}${row('복장', u.outfit)}${row('자세', u.pose)}</div>` : '';
+    return `<details class="st-card" ${open ? 'open' : ''}><summary><span class="st-ic">📋</span><b>${esc(st.time || '상태창')}</b>${st.edited ? '<small>고침</small>' : ''}</summary>
+      <div class="st-body">${chars}${user}
+      ${st.rumors?.length ? `<div class="st-rumor"><div class="st-name">📢 주변 소식</div>${st.rumors.map((r) => `<p>${esc(r)}</p>`).join('')}</div>` : ''}
+      <div class="st-tools"><button type="button" class="txt-btn gray" data-act="stedit" data-id="${st.message_id}">고치기</button><button type="button" class="txt-btn gray" data-act="stredo" data-id="${st.message_id}">다시 적기</button></div></div></details>`;
+  }
+  async function pollStatus() {
+    if (!chat.status_on) return;
+    const last = [...messages].reverse().find((m) => m.role === 'assistant');
+    if (!last) return;
+    statusBusy = true; drawMessages();
+    for (let i = 0; i < 40 && document.body.contains($story); i++) {
+      await sleep(i ? 2500 : 1500);
+      const r = await api(`/api/chats/${chatId}/status`).catch(() => null); if (!r) continue;
+      const mine = r.list.find((x) => x.message_id === last.id);
+      if (mine && (!statusMap[last.id] || mine.created_at !== statusMap[last.id].created_at) || !r.busy) { statusMap = Object.fromEntries(r.list.map((x) => [x.message_id, x])); break; }
+    }
+    statusBusy = false; if (document.body.contains($story)) { const f = view.autoScroll && atBottom(); drawMessages(); if (f) toBottom(); }
+  }
+  async function openStatusEdit(mid) {
+    const st = JSON.parse(JSON.stringify(statusMap[mid]));
+    const f = (k, l, v, ta) => `<label class="mk-field"><span class="lbl">${l}</span>${ta ? `<textarea class="field" data-sf="${k}" rows="2">${esc(v || '')}</textarea>` : `<input class="field" data-sf="${k}" value="${esc(v || '')}">`}</label>`;
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="상태창 고치기"><div class="vhead"><b>상태창 고치기</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+      ${f('time', '시간', st.time)}
+      ${(st.chars || []).map((c, i) => `<h3 class="pl-h3">${esc(c.name)}</h3>${f(`c${i}.location`, '위치', c.location)}${f(`c${i}.outfit`, '복장', c.outfit)}${f(`c${i}.pose`, '자세', c.pose)}${f(`c${i}.thought`, '속마음', c.thought, true)}${f(`c${i}.relation`, '관계', c.relation)}${f(`c${i}.met`, '만난 지 (D+n)', c.met)}${f(`c${i}.extra`, '추가 기록 (한 줄에 하나, 「사귄 지=D+3」)', (c.extra || []).map((e) => `${e.label}=${e.value}`).join('\n'), true)}`).join('')}
+      <h3 class="pl-h3">${esc(st.user?.name || '나')}</h3>${f('u.location', '위치', st.user?.location)}${f('u.outfit', '복장', st.user?.outfit)}${f('u.pose', '자세', st.user?.pose)}
+      ${f('rumors', '주변 소식 (한 줄에 하나)', (st.rumors || []).join('\n'), true)}
+      <button class="btn primary" data-stsave>저장</button><p class="note">고친 상태는 다음 답변부터 반영돼요.</p></div>`;
+    const close = () => bg.remove();
+    bg.addEventListener('click', async (e) => {
+      if (e.target === bg || e.target.closest('.close')) return close();
+      if (!e.target.closest('[data-stsave]')) return;
+      for (const el of bg.querySelectorAll('[data-sf]')) {
+        const k = el.dataset.sf; const v = el.value.trim();
+        if (k === 'time') st.time = v;
+        else if (k === 'rumors') st.rumors = v.split('\n').map((x) => x.trim()).filter(Boolean);
+        else if (k.startsWith('u.')) { st.user = st.user || {}; st.user[k.slice(2)] = v; }
+        else { const [ci, key] = k.slice(1).split('.'); const c = st.chars[Number(ci)]; if (key === 'extra') c.extra = v.split('\n').map((x) => x.split('=')).filter((p) => p[0]?.trim() && p[1]?.trim()).map(([l, ...r]) => ({ label: l.trim(), value: r.join('=').trim() })); else c[key] = v; }
+      }
+      try { statusMap[mid] = await api(`/api/status/${mid}`, { method: 'PUT', body: st }); close(); drawMessages(); toast('상태창을 고쳤어요.'); } catch (err) { toast(err.message); }
+    });
+    document.body.appendChild(bg);
+  }
   const reloadScenes = async () => { scenes = (await api(`/api/chats/${chatId}/scenes`)).map((x) => ({ id: x.id, message_id: x.message_id, caption: x.prompt.caption || '' })); const keep = atBottom(); drawMessages(); if (keep) toBottom(); };
   const scenePeople = () => (isGrp() ? members : [{ id: character.id, name: character.name, has_avatar: character.has_avatar }]);
   const isGrp = () => members.length >= 2;
@@ -2178,6 +2231,12 @@ async function viewChat(chatId, focusId = null) {
   };
   $imp.onclick = toggleImp; drawImp();
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
+    { key: 'status', label: chat.status_on ? '상태창 ON → 끄기' : '상태창 OFF → 켜기', icon: '<b style="font-size:16px">📋</b>', run: async () => {
+      const on = !chat.status_on;
+      await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { status_on: on } }); chat.status_on = on ? 1 : 0;
+      toast(on ? '상태창을 켰어요. 답변이 끝날 때마다 아래에 붙어요.' : '상태창을 껐어요.');
+      if (on && !busy && messages.some((m) => m.role === 'assistant')) { api(`/api/chats/${chatId}/status/refresh`, { method: 'POST', body: {} }).catch(() => {}); pollStatus(); } else drawMessages();
+    } },
     { key: 'imp', label: chat.impersonate ? '사칭 ON → 끄기' : '사칭 OFF → 켜기', icon: ICON.paw, run: toggleImp },
     { key: 'members', label: isGrp() ? '그룹 멤버' : '그룹으로', icon: ICON.paw, run: editMembers },
     { key: 'pvars', label: '문체 모드', icon: ICON.gear, run: () => openPromptVars(chatId) },
@@ -2275,7 +2334,8 @@ async function viewChat(chatId, focusId = null) {
       const brMark = bp ? `<button class="br-mark" data-act="brlist" data-id="${m.id}">${ICON.branch} 여기서 갈라진 이야기 ${bp.length}개</button>` : '';
       const pics = scenes.filter((x) => x.message_id === m.id);
       const scn = pics.length ? `<div class="scn-row">${pics.map((x) => `<button class="scn" data-act="scnview" data-sid="${esc(x.id)}" aria-label="${esc(x.caption || '장면 그림')} 크게 보기"><img src="/api/scenes/${esc(x.id)}/image" loading="lazy" alt=""></button>`).join('')}</div>` : '';
-      return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}" id="m-${m.id}">${tag}${think}<div class="turn-body"></div>${scn}${foot}${brMark}${tools}</div>`;
+      const stc = m.role !== 'assistant' ? '' : statusMap[m.id] ? statusCard(statusMap[m.id], isLast) : isLast && statusBusy ? '<div class="st-card st-wait">📋 상태창 적는 중…</div>' : '';
+      return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}" id="m-${m.id}">${tag}${think}<div class="turn-body"></div>${scn}${stc}${foot}${brMark}${tools}</div>`;
     }).join('');
     for (const m of messages) {
       const body = document.querySelector(`#m-${CSS.escape(m.id)} .turn-body`);
@@ -2321,6 +2381,7 @@ async function viewChat(chatId, focusId = null) {
     try { messages = (await api(`/api/chats/${chatId}`)).messages; drawMessages(); } catch { /* 무시 */ }
     if (view.autoScroll) toBottom();
     setTimeout(refreshCache, 400);
+    pollStatus();
   }
   // 다른 앱 갔다 오면: 끊겼을지 모르는 연결은 놓고 서버를 따라간다
   let detach = null;
@@ -2397,6 +2458,7 @@ async function viewChat(chatId, focusId = null) {
     if (errBox.textContent) $inner.appendChild(errBox);
     if (view.autoScroll) toBottom();
     setTimeout(refreshCache, 400);
+    if (!errBox.textContent) pollStatus();
   }
 
   async function send() {
@@ -2438,6 +2500,12 @@ async function viewChat(chatId, focusId = null) {
       }
       case 'regen': await run(`/api/chats/${chatId}/regenerate`); break;
       case 'brlist': openBranches(chatId); break;
+      case 'stedit': openStatusEdit(id); break;
+      case 'stredo': {
+        b.textContent = '적는 중…'; b.disabled = true;
+        try { statusMap[id] = await api(`/api/chats/${chatId}/status/refresh`, { method: 'POST', body: { message_id: id } }); drawMessages(); } catch (err) { toast(err.message); b.textContent = '다시 적기'; b.disabled = false; }
+        break;
+      }
       case 'scene': openSceneMaker(chatId, { messageId: id, people: scenePeople(), onDone: async (sc) => { await reloadScenes(); openSceneView(chatId, sc.id, { onChange: reloadScenes }); } }); break;
       case 'scnview': openSceneView(chatId, b.dataset.sid, { onChange: reloadScenes }); break;
       case 'branch': {

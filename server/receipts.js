@@ -30,7 +30,7 @@ CREATE INDEX IF NOT EXISTS receipts_time ON receipts(created_at);
   if (!have.includes('tier')) db.exec('ALTER TABLE receipts ADD COLUMN tier TEXT');
 }
 
-export const KIND_LABEL = { chat: '대화', memory: '기억 정리', jsx: '컴포넌트 만들기', community: '커뮤니티', embed: '임베딩', helper: '도우미', hamdoku: '햄도쿠', place: '장소 도안', proactive: '먼저 말 걸기', scene: '장면 태그', phone: '숨숨폰' };
+export const KIND_LABEL = { chat: '대화', memory: '기억 정리', jsx: '컴포넌트 만들기', community: '커뮤니티', embed: '임베딩', helper: '도우미', hamdoku: '햄도쿠', place: '장소 도안', proactive: '먼저 말 걸기', scene: '장면 태그', phone: '숨숨폰', status: '상태창' };
 export const CACHE_MIN = 4096; // Gemini 암시적 캐시가 붙기 시작하는 대략적인 입력 크기
 
 export const hashText = (t) => crypto.createHash('sha256').update(String(t || '')).digest('hex').slice(0, 16);
