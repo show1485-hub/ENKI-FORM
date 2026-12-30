@@ -47,7 +47,7 @@ const getChar = (id) => {
 import { searchMessages, exportChat } from './export.js';
 import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
 import { getConfig as proConfig, saveConfig as proSave, dueChats, markTry, agoText, localNow } from './proactive.js';
-import { hasNaiToken, NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, scenePrompt, placeArtPrompt, PLACE_ART_STYLE, naiGenerate, saveScene, listScenes, sceneImage, deleteScene } from './scene.js';
+import { hasNaiToken, NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, scenePrompt, placeArtPrompt, PLACE_ART_STYLE, countTags, stripCounts, naiGenerate, saveScene, listScenes, sceneImage, deleteScene } from './scene.js';
 import * as Ph from './phone.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
@@ -1321,16 +1321,21 @@ app.post('/api/places/:pid/art', async (req, res) => {
   try {
     const s = settingsFor(chat.id); const userName = s.user_name || '나';
     const mem = listMembers(chat.id);
-    const people = (mem.length >= 2 ? mem : [{ id: chat.character_id, name: getChar(chat.character_id).name }]).map((m) => ({ id: m.id, name: m.name, ...getArt(m.id) }));
+    const people = [...(mem.length >= 2 ? mem : [{ id: chat.character_id, name: getChar(chat.character_id).name }]).map((m) => ({ id: m.id, name: m.name, desc: getChar(m.id)?.card?.description || '', ...getArt(m.id) })),
+      { id: 'user', name: userName, desc: s.user_persona || '', tags: s.nai_user_tags || '' }];
+    // 도면의 NPC도 이름·하는 일만으로 구별되게 설명을 넘긴다
+    for (const o of place.people) if (o.role === 'npc' && !people.some((p) => p.name === o.name)) people.push({ id: '', name: o.name, desc: [o.note, o.doing].filter(Boolean).join(' / '), tags: '' });
     const tp = await placeArtPrompt({ conn: resolveAux(s.scene_model, chat), chatId: chat.id, place, people, userName });
     const chars = tp.chars.map((c) => {
       const p = people.find((x) => x.name === c.name || (c.name && x.name.includes(c.name)));
-      const look = p ? p.tags : c.name === userName ? s.nai_user_tags : '';
-      return { name: c.name, x: c.x, y: c.y, prompt: [look, c.tags].filter(Boolean).join(', '), uc: p?.negative || '' };
+      const look = p?.tags || c.look;
+      const sexTag = c.sex === 'girl' ? '1girl' : c.sex === 'boy' ? '1boy' : '';
+      return { name: c.name, x: c.x, y: c.y, look, prompt: [sexTag, stripCounts(look), 'chibi', stripCounts(c.tags)].filter(Boolean).join(', '), uc: p?.negative || '' };
     });
+    tp.scene = [countTags(tp.chars), stripCounts(tp.scene)].filter(Boolean).join(', ');
     const size = place.width >= place.height * 1.2 ? 'landscape' : place.height >= place.width * 1.2 ? 'portrait' : 'square';
-    const { png, used } = await naiGenerate({ s: { ...s, nai_style: s.place_art_style || PLACE_ART_STYLE }, base: tp.scene, chars, size });
-    res.json(savePlaceArt(place.id, png, { ...used, caption: tp.caption }));
+    const { png, used } = await naiGenerate({ s: { ...s, nai_style: s.place_art_style || PLACE_ART_STYLE }, base: tp.scene, chars, size, negative: 'clone, duplicate, extra people, multiple views, same face' });
+    res.json(savePlaceArt(place.id, png, { ...used, caption: tp.caption, who: chars.map((c) => ({ name: c.name, look: c.look })) }));
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.get('/api/places/:pid/art', (req, res) => { const b = placeArt(req.params.pid); if (!b) return res.status(404).end(); res.type('png').set('Cache-Control', 'private, max-age=86400').send(b); });

@@ -1911,6 +1911,7 @@ async function viewPlace(chatId) {
           <button class="btn ${p.pinned ? 'primary' : ''}" data-pin="${p.id}" aria-pressed="${p.pinned}">${p.pinned ? '📌 대화에 반영 중' : '대화에 반영'}</button></div>
         ${p.summary ? `<p class="pl-sum">${esc(p.summary)}</p>` : ''}
         ${p.has_art ? `<button class="pl-art" data-artview="${p.id}" aria-label="방 그림 크게 보기"><img src="/api/places/${esc(p.id)}/art?v=${artVer}" alt="${esc(p.name)} 그림"></button>` : ''}
+        ${p.has_art && p.art_who?.length ? `<div class="pl-who">${p.art_who.map((w) => `<span><b>${esc(w.name)}</b>${w.look ? ` ${esc(w.look.split(',').slice(0, 4).join(','))}` : ' <em>외모 태그 없음</em>'}</span>`).join('')}</div>` : ''}
         <div class="pl-art-bar"><button class="btn ${p.has_art ? '' : 'primary'}" data-art="${p.id}" ${artBusy ? 'disabled' : ''}>${artBusy === p.id ? '🎨 그리는 중… (30초쯤)' : p.has_art ? '🎨 방 그림 다시 그리기' : '🎨 귀여운 방 그림으로 보기 (NAI)'}</button><small class="muted">도안의 가구·사람 위치와 캐릭터 외모 태그로 그려요. NAI 생성 1장이 들어가요.</small></div>
         <details class="pl-plan" ${p.has_art ? '' : 'open'}><summary>도면 보기</summary><div class="pl-map">${placeSvg(p, sel)}</div></details>
         <div class="pl-legend">${Object.entries(ROLE_KO).map(([k, l]) => `<span><i style="background:${ROLE_COLOR[k]}"></i>${l}</span>`).join('')}</div>

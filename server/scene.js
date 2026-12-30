@@ -81,19 +81,35 @@ export async function placeArtPrompt({ conn, chatId, place, people, userName }) 
 규칙:
 - scene: 인원수 태그(예: 1girl 1boy, 2boys, no humans)를 맨 앞에. 그다음 공간 종류, 바닥·벽 재질, 창문·문, 가구와 물건(도면의 items를 영어 태그로), 시간대·조명·분위기. 실외면 실외 태그. 사람 외모는 쓰지 않는다.
 - 방이 여럿이면 사람이 있는 가장 중요한 방 하나를 중심으로 그린다.
-- chars: 도면의 people 중 사람마다 하나 (동물은 scene 태그에). tags 에는 지금 하는 일·자세·표정·손에 든 것만, 그리고 맨 앞에 chibi. 외모는 쓰지 않는다 (내가 붙인다).
+- chars: 도면의 people 중 사람마다 정확히 하나 (동물은 scene 태그에). 도면에 없는 사람은 넣지 않는다.
+  - sex: girl | boy | other
+  - look: 외모 태그. [등장인물]에 「외모 태그」가 있으면 빈칸. 없으면 설명을 읽고 머리색·머리 모양·눈 색·뿔/귀/꼬리 같은 특징·지금 옷을 영어 태그로 (예: "silver hair, long hair, red eyes, dragon horns, black shirt"). 사람들끼리 한눈에 구별되게 특징을 꼭 넣는다.
+  - tags: 지금 하는 일·자세·표정·손에 든 것만.
 - 성적인 내용은 순화한다.
-JSON만 출력: {"scene":"...","chars":[{"name":"...","tags":"..."}],"caption":"한국어 한 줄 설명"}`;
+JSON만 출력: {"scene":"...","chars":[{"name":"...","sex":"girl","look":"...","tags":"..."}],"caption":"한국어 한 줄 설명"}`;
   const brief = { name: place.name, kind: place.kind, time: place.time, summary: place.summary, rooms: place.rooms.map((r) => ({ name: r.name, floor: r.floor, note: r.note })), items: place.items.map((i) => ({ name: i.name, icon: i.icon })), people: place.people.map((p) => ({ name: p.name, role: p.role, doing: p.doing, mood: p.mood, note: p.note })) };
-  const who = people.map((p) => `- ${p.name}${p.tags ? ` (외모 태그: ${p.tags})` : ''}`).join('\n');
+  const who = people.map((p) => `- ${p.name}${p.tags ? ` (외모 태그: ${p.tags})` : p.desc ? `\n  설명: ${String(p.desc).replace(/\s+/g, ' ').slice(0, 700)}` : ''}`).join('\n');
   const r = await complete({ apiKey: conn.apiKey, base: conn.base, kind: conn.kind, receipt: { chatId, kind: 'scene' },
-    body: { model: conn.model, temperature: 0.5, max_tokens: 6000, ...(conn.kind === 'openai' ? {} : { reasoning: { effort: 'low', exclude: true } }), messages: [{ role: 'system', content: sys }, { role: 'user', content: `[등장인물]\n${who}\n- ${userName}\n\n[도면]\n${JSON.stringify(brief)}` }] } });
+    body: { model: conn.model, temperature: 0.5, max_tokens: 6000, ...(conn.kind === 'openai' ? {} : { reasoning: { effort: 'low', exclude: true } }), messages: [{ role: 'system', content: sys }, { role: 'user', content: `[등장인물]\n${who}\n\n[도면]\n${JSON.stringify(brief)}` }] } });
   const j = pickJson(r.text);
   // 화면 위치: 도면 좌표 (가장자리는 살짝 안쪽으로)
   const pos = (n) => { const p = place.people.find((x) => x.name === n); if (!p) return { x: 0.5, y: 0.6 }; return { x: Math.min(0.85, Math.max(0.15, (p.x + 0.5) / place.width)), y: Math.min(0.85, Math.max(0.2, (p.y + 0.5) / place.height)) }; };
-  return { scene: clean(j.scene), caption: String(j.caption || '').slice(0, 200), chars: (Array.isArray(j.chars) ? j.chars : []).slice(0, 5).map((c) => ({ name: String(c.name || '').slice(0, 40), tags: clean(c.tags), ...pos(c.name) })) };
+  // 도면에 있는 사람만, 이름당 하나씩 (분신 방지)
+  const seen = new Set(); const humans = new Set(place.people.filter((p) => p.role !== 'animal').map((p) => p.name));
+  const chars = (Array.isArray(j.chars) ? j.chars : []).filter((c) => c?.name && (humans.has(c.name) || !humans.size) && !seen.has(c.name) && seen.add(c.name)).slice(0, 5)
+    .map((c) => ({ name: String(c.name).slice(0, 40), sex: ['girl', 'boy', 'other'].includes(c.sex) ? c.sex : 'other', look: clean(c.look), tags: clean(c.tags), ...pos(c.name) }));
+  return { scene: clean(j.scene), caption: String(j.caption || '').slice(0, 200), chars };
 }
-
+// 인원수 태그는 직접 센다: 1girl 1boy 처럼, 사람이 없으면 no humans
+export function countTags(chars) {
+  const n = { girl: 0, boy: 0, other: 0 }; for (const c of chars) n[c.sex || 'other']++;
+  const t = [];
+  if (n.girl) t.push(`${n.girl}girl${n.girl > 1 ? 's' : ''}`);
+  if (n.boy) t.push(`${n.boy}boy${n.boy > 1 ? 's' : ''}`);
+  if (n.other) t.push(`${n.other}other${n.other > 1 ? 's' : ''}`);
+  return t.length ? t.join(', ') : 'no humans';
+}
+export const stripCounts = (s) => String(s || '').split(',').map((x) => x.trim()).filter((x) => x && !/^(\d+\+?(girl|boy|other)s?|no humans|solo|multiple (girls|boys)|group)$/i.test(x)).join(', ');
 // ---------- 2) NAI 생성 ----------
 // 응답은 zip 안의 PNG 하나. 의존성 없이 첫 파일만 꺼낸다.
 function firstFileFromZip(buf) {

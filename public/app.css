@@ -1205,3 +1205,8 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .cap-prev { max-height: 60dvh; overflow: auto; border-radius: 14px; border: 1.5px solid var(--line); }
 .cap-prev img { display: block; width: 100%; }
 .cap-bar { position: relative; z-index: 30; }
+
+.pl-who { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; }
+.pl-who span { background: var(--field); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--muted); }
+.pl-who b { color: var(--ink); }
+.pl-who em { color: #b4785a; font-style: normal; }
