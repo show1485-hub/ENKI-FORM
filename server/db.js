@@ -109,6 +109,7 @@ const DEFAULT_SETTINGS = {
   flex_pct: 50,              // flex 할인율 (%)
   flex_models: {},           // { '모델 이름': true } 이 모델은 flex로 계산
   max_tokens: 1200,
+  conn_folder_order: [],     // 연결 폴더 순서
   out_len_on: false,         // 출력량(글자 수) 지시
   out_len_min: 1500,
   out_len_max: 2000,

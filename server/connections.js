@@ -69,7 +69,13 @@ export function orderConnections(ids) {
   const set = db.prepare('UPDATE connections SET sort = ? WHERE id = ?');
   db.transaction(() => (ids || []).forEach((id, i) => set.run(i, String(id))))();
 }
-export const listConnections = () => db.prepare('SELECT * FROM connections ORDER BY folder, sort, created_at').all();
+// 폴더 순서는 설정의 conn_folder_order 를 따르고, 거기 없는 폴더는 뒤에 이름순으로 (미분류는 맨 뒤)
+export function listConnections() {
+  const rows = db.prepare('SELECT * FROM connections ORDER BY folder, sort, created_at').all();
+  const order = Array.isArray(getSettings().conn_folder_order) ? getSettings().conn_folder_order : [];
+  const rank = (f) => { const i = order.indexOf(f); return i >= 0 ? i : f ? 1000 : 2000; };
+  return rows.map((r, i) => [r, i]).sort((a, b) => rank(a[0].folder) - rank(b[0].folder) || a[1] - b[1]).map(([r]) => r);
+}
 export const getConnection = (id) => (id ? db.prepare('SELECT * FROM connections WHERE id = ?').get(id) : null);
 
 export function saveConnection(id, body) {

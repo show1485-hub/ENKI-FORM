@@ -223,11 +223,19 @@ function openModelPicker({ settings, current, onPick, personas, personaId, onPer
   bg.className = 'sheet-bg';
   const conns = settings.connections || [];
   const def = conns.find((c) => c.id === settings.default_connection) || conns[0];
+  // 폴더 탭: 지금 쓰는 연결의 폴더 → 지난번에 본 폴더 → 전체
+  const folders = [...new Set(conns.map((c) => c.folder || ''))];
+  let tab = '*';
+  const curF = conns.find((c) => c.id === current);
+  let last = null; try { last = localStorage.getItem('sumsum.connFolder'); } catch { /* */ }
+  if (curF && folders.length > 1) tab = curF.folder || '';
+  else if (last != null && (last === '*' || folders.includes(last))) tab = last;
   bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="이 대화의 모델">
     <img src="/art/st-heads.webp" alt="" style="width:120px;align-self:center">
     <div class="vhead"><b>이 대화의 연결</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
     <button class="model-opt" data-pick="" aria-pressed="${!current}"><b>기본 연결 따르기</b><span>${esc(def ? `${def.name} · ${def.model}` : '')}</span></button>
-    ${conns.map((c) => `<button class="model-opt" data-pick="${esc(c.id)}" aria-pressed="${current === c.id}"><b>${esc(c.name)}${c.folder ? ` <small class="muted">${esc(c.folder)}</small>` : ''}</b><span>${esc(c.model)}</span></button>`).join('')}
+    ${folders.length > 1 ? `<div class="cf-tabs" role="tablist" aria-label="연결 폴더">${['*', ...folders].map((f) => `<button type="button" role="tab" data-ctab="${esc(f)}" aria-selected="${f === tab}">${f === '*' ? '전체' : f === '' ? '폴더 없음' : esc(f)}</button>`).join('')}</div>` : ''}
+    ${conns.map((c) => `<button class="model-opt" data-pick="${esc(c.id)}" data-f="${esc(c.folder || '')}" aria-pressed="${current === c.id}" ${tab !== '*' && (c.folder || '') !== tab ? 'hidden' : ''}><b>${esc(c.name)}${c.folder && tab === '*' ? ` <small class="muted">${esc(c.folder)}</small>` : ''}</b><span>${esc(c.model)}</span></button>`).join('')}
     <p class="note">연결을 바꾸면 캐시가 처음부터 다시 쌓여요. 연결은 「설정 → 연결」에서 만들어요.</p>
     ${personas?.list?.length ? `<div class="vhead" style="margin-top:6px"><b>이 대화의 페르소나</b></div>
       <button class="model-opt" data-persona="" aria-pressed="${!personaId}"><b>기본 페르소나 따르기</b><span>${esc(personas.list.find((p) => p.id === personas.default)?.name || '')}</span></button>
@@ -237,6 +245,16 @@ function openModelPicker({ settings, current, onPick, personas, personaId, onPer
   const close = () => bg.remove();
   bg.addEventListener('click', (e) => {
     if (e.target === bg || e.target.closest('.close')) return close();
+    const tb = e.target.closest('[data-ctab]');
+    if (tb) {
+      tab = tb.dataset.ctab; try { localStorage.setItem('sumsum.connFolder', tab); } catch { /* */ }
+      for (const x of bg.querySelectorAll('[data-ctab]')) x.setAttribute('aria-selected', String(x.dataset.ctab === tab));
+      for (const x of bg.querySelectorAll('[data-f]')) {
+        x.hidden = tab !== '*' && x.dataset.f !== tab;
+        const sm = x.querySelector('b small'); if (sm) sm.hidden = tab !== '*';
+      }
+      return;
+    }
     const b = e.target.closest('[data-pick]'); if (b) { close(); onPick(b.dataset.pick); }
     const pb = e.target.closest('[data-persona]'); if (pb && onPersona) { close(); onPersona(pb.dataset.persona); }
   });
@@ -1189,7 +1207,8 @@ async function viewSettings() {
   function connGroups() {
     const groups = {};
     for (const c of conns.list) (groups[c.folder || '미분류'] ||= []).push(c);
-    return Object.entries(groups).map(([f, list]) => `<div class="conn-group"><div class="conn-folder">${esc(f)}</div>${list.map((c) => editing === c.id ? connEditor() : `<div class="conn-row">
+    const keys = Object.keys(groups); const named = keys.filter((f) => f !== '미분류');
+    return Object.entries(groups).map(([f, list]) => `<div class="conn-group"><div class="conn-folder"><span>${esc(f)}</span>${f !== '미분류' && named.length > 1 ? `<span class="conn-move"><button type="button" class="icon-btn" data-fup="${esc(f)}" aria-label="${esc(f)} 폴더 위로" ${named[0] === f ? 'disabled' : ''}>▲</button><button type="button" class="icon-btn" data-fdown="${esc(f)}" aria-label="${esc(f)} 폴더 아래로" ${named[named.length - 1] === f ? 'disabled' : ''}>▼</button></span>` : ''}</div>${list.map((c) => editing === c.id ? connEditor() : `<div class="conn-row">
         <button type="button" class="radio" data-cdef="${c.id}" aria-pressed="${c.id === conns.default}" aria-label="${esc(c.name)}을 기본 연결로"></button>
         <div class="conn-info"><b>${esc(c.name)}</b><span>${esc(conns.providers[c.provider] || c.provider)} · ${esc(c.model || '모델 없음')}</span><span>${c.key_set ? `키 ${esc(c.key_hint)}` : c.provider === 'openrouter' ? (conns.env_key ? '서버 키 사용' : '키 없음') : '키 없음'}${c.reasoning_effort ? ` · 추론 ${esc(c.reasoning_effort)}` : ''}</span></div>
         <span class="conn-move"><button type="button" class="icon-btn" data-cup="${c.id}" aria-label="${esc(c.name)} 위로" ${list[0] === c ? 'disabled' : ''}>▲</button><button type="button" class="icon-btn" data-cdown="${c.id}" aria-label="${esc(c.name)} 아래로" ${list[list.length - 1] === c ? 'disabled' : ''}>▼</button></span>
@@ -1672,6 +1691,20 @@ async function viewSettings() {
       return;
     }
     if (d.cdef) { await api(`/api/connections/${d.cdef}`, { method: 'PUT', body: { make_default: true } }); conns = await api('/api/connections'); toast('기본 연결로 정했어요.'); draw(); return; }
+    if (d.fup || d.fdown) {
+      // 폴더 통째로 한 칸 옮기기 (미분류는 늘 맨 뒤)
+      const f = d.fup || d.fdown;
+      const named = [...new Set(conns.list.map((x) => x.folder).filter(Boolean))];
+      const i = named.indexOf(f); const j = d.fup ? i - 1 : i + 1;
+      if (i < 0 || j < 0 || j >= named.length) return;
+      [named[i], named[j]] = [named[j], named[i]];
+      const rank = (x) => (x.folder ? named.indexOf(x.folder) : named.length);
+      conns.list = conns.list.map((x, k) => [x, k]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([x]) => x);
+      s.conn_folder_order = named; draw();
+      await api('/api/settings', { method: 'PUT', body: { conn_folder_order: named } });
+      s.connections = (await api('/api/settings')).connections;
+      return;
+    }
     if (d.cup || d.cdown) {
       // 같은 폴더 안에서 한 칸 옮기고, 보이는 순서 그대로 저장
       const id = d.cup || d.cdown; const c = conns.list.find((x) => x.id === id);

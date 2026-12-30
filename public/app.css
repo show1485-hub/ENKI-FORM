@@ -1135,3 +1135,16 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .len-tag { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 1px 7px; border-radius: 999px; }
 .len-tag.ok { background: #e6f2e4; color: #3d6b3a; }
 .len-tag.short, .len-tag.long { background: #fbe9dc; color: #a2532a; }
+
+/* 연결 고르기: 폴더 탭 */
+.cf-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; position: sticky; top: -16px; background: var(--panel, #fff8f0); z-index: 1; scrollbar-width: none; }
+.cf-tabs::-webkit-scrollbar { display: none; }
+.cf-tabs button { flex: none; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; }
+.cf-tabs button[aria-selected='true'] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.model-opt[hidden] { display: none !important; }
+
+.conn-folder { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cf-tabs { flex-shrink: 0; }
+.cf-tabs button { flex-shrink: 0; min-height: 34px; }
+.conn-folder .conn-move { flex-direction: row; gap: 2px; }
+.conn-folder .conn-move .icon-btn { width: 30px; height: 30px; }
