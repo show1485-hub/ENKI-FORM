@@ -45,13 +45,15 @@ const getChar = (id) => {
   return r ? { ...r, card: parse(r.card, {}) } : null;
 };
 import { searchMessages, exportChat } from './export.js';
+import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
+import { getConfig as proConfig, saveConfig as proSave, dueChats, markTry, agoText, localNow } from './proactive.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
 import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
 const msgRow = (r) => {
   const swipes = parse(r.swipes, ['']);
   const th = parse(r.thinking, []);
-  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', thinking: th[r.swipe_idx] || '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at, speaker_id: r.speaker_id || null };
+  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', thinking: th[r.swipe_idx] || '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at, speaker_id: r.speaker_id || null, proactive: !!r.proactive };
 };
 const listMessages = (chatId) => db.prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY seq').all(chatId).map(msgRow);
 // 모델에 보낼 대화 기록. 그룹이면 답변 앞에 【이름】을 붙여 누가 말했는지 알려 준다.
@@ -331,7 +333,8 @@ app.get('/api/chats', (req, res) => {
   const where = req.query.character_id ? 'WHERE ch.character_id = ?' : '';
   const args = req.query.character_id ? [req.query.character_id] : [];
   const rows = db.prepare(`SELECT ch.id, ch.title, ch.character_id, ch.updated_at, c.name AS character_name FROM chats ch JOIN characters c ON c.id = ch.character_id ${where} ORDER BY ch.updated_at DESC LIMIT 200`).all(...args);
-  res.json(rows.map((r) => { const mem = listMembers(r.id); return mem.length >= 2 ? { ...r, members: mem.map((m) => ({ id: m.id, name: m.name, has_avatar: m.has_avatar })) } : r; }));
+  const unreadQ = db.prepare('SELECT COUNT(*) AS n FROM messages m JOIN chats c ON c.id = m.chat_id WHERE m.chat_id = ? AND m.proactive = 1 AND m.created_at > c.seen_at');
+  res.json(rows.map((r0) => { const r = { ...r0, unread: unreadQ.get(r0.id).n }; const mem = listMembers(r.id); return mem.length >= 2 ? { ...r, members: mem.map((m) => ({ id: m.id, name: m.name, has_avatar: m.has_avatar })) } : r; }));
 });
 
 app.post('/api/chats', (req, res) => {
@@ -372,10 +375,11 @@ function makeGroupChat(ids, body) {
 app.get('/api/chats/:id', async (req, res) => {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  if (req.query.seen === '1') db.prepare('UPDATE chats SET seen_at = ? WHERE id = ?').run(now(), chat.id); // 채팅 화면을 열었을 때만 읽음
   const c = getChar(chat.character_id);
   const msgs = listMessages(chat.id);
   // 답변마다 영수증 요약을 붙여 준다 (토큰·캐시·비용)
-  const rec = db.prepare("SELECT message_id, model, tier, prompt_tokens, cached_tokens, completion_tokens, reasoning_tokens, cost FROM receipts WHERE chat_id = ? AND kind = 'chat' AND message_id IS NOT NULL ORDER BY created_at").all(chat.id);
+  const rec = db.prepare("SELECT message_id, model, tier, prompt_tokens, cached_tokens, completion_tokens, reasoning_tokens, cost FROM receipts WHERE chat_id = ? AND kind IN ('chat', 'proactive') AND message_id IS NOT NULL ORDER BY created_at").all(chat.id);
   const st = getSettings(); const cat = await priceCatalog();
   const byMsg = new Map(rec.map((x) => [x.message_id, { ...x, final: priceReceipt(x, st, cat).final }]));
   res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, members: listMembers(chat.id), branch_points: branchPoints(chat.id), branched: !!chat.parent_id || Object.keys(branchPoints(chat.id)).length > 0, messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
@@ -722,7 +726,7 @@ async function semanticFor(chatId, history) {
 }
 
 // 답변 하나를 써서 저장한다. 그룹이면 speakerId 캐릭터로.
-async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live }) {
+async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live, kind = 'chat' }) {
   const sem = await semanticFor(chatId, history);
   const { s, conn, model, lore, messages, dropped, speaker } = assemble(chatId, history, sem, speakerId);
   // 연결마다 정한 추론 세기·공급자 순서가 있으면 그걸 쓴다
@@ -757,7 +761,7 @@ async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live
       },
       onDelta: (d) => { text += d; live.text = text; send('delta', { t: d }); if (Date.now() - lastSave > 2000) { lastSave = Date.now(); save(null); } },
       onThink: (d) => { think += d; live.think = think; send('think', { t: d }); },
-      receipt: { chatId, messageId: targetId, kind: 'chat', prefixHash: hashText(messages[0]?.content), dropped, tier: conn.kind === 'openrouter' && /\/flex$/i.test(String((sp.provider_order || [])[0] || '')) ? 'flex' : null }
+      receipt: { chatId, messageId: targetId, kind, prefixHash: hashText(messages[0]?.content), dropped, tier: conn.kind === 'openrouter' && /\/flex$/i.test(String((sp.provider_order || [])[0] || '')) ? 'flex' : null }
     });
     text = applyRegex(out.text || text, s.regex_scripts, 'output');
     if (speaker) text = stripName(text, speaker.name);
@@ -881,6 +885,58 @@ app.get('/api/update', async (req, res) => {
 app.post('/api/update/apply', async (req, res) => {
   try { updCache = null; res.json(await updateApply()); } catch (e) { res.status(400).json({ error: e.message }); }
 });
+
+// ---------- 캐릭터가 먼저 말 걸기 · 휴대폰 알림 ----------
+const plain = (t) => String(t || '').replace(/\*[^*\n]*\*/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+async function speakFirst(chatId, { idleMs = null, sent = 0 } = {}) {
+  if (LIVE.has(chatId)) throw new Error('지금 답을 쓰는 중이에요.');
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
+  if (!chat) throw new Error('채팅이 없어요.');
+  const cfg = proConfig(chatId);
+  const msgs = listMessages(chatId);
+  if (!msgs.length) throw new Error('먼저 이야기를 시작해 주세요.');
+  const idle = idleMs ?? Date.now() - msgs[msgs.length - 1].created_at;
+  const mem = listMembers(chatId);
+  let history = historyFor(chatId, msgs);
+  const speakerId = mem.length >= 2 ? pickFirst({ members: mem, history, userText: '' }) : null;
+  const name = speakerId ? mem.find((m) => m.id === speakerId).name : getChar(chat.character_id).name;
+  const user = settingsFor(chatId).user_name || '나';
+  const note = `(시스템 안내: ${user}에게서 ${agoText(idle)} 동안 답이 없다. 지금은 ${localNow()}. ${sent ? '이미 먼저 연락했지만 아직 답이 없다. ' : ''}이번에는 ${name}가 먼저 ${user}에게 말을 건다. 지금까지의 이야기·관계·지금 시간대에 어울리게, 먼저 보내는 메시지처럼 자연스럽고 너무 길지 않게 쓴다.${cfg.hint ? ` 참고: ${cfg.hint}` : ''})`;
+  const last = history[history.length - 1];
+  history = last.role === 'user' ? [...history.slice(0, -1), { role: 'user', content: `${last.content}\n\n${note}` }] : [...history, { role: 'user', content: note }];
+  const targetId = newAnswer(chatId, speakerId);
+  db.prepare('UPDATE messages SET proactive = 1 WHERE id = ?').run(targetId);
+  const live = { ctrl: new AbortController(), id: targetId, text: '', think: '' };
+  LIVE.set(chatId, live);
+  let text = '';
+  try { text = await writeOne({ chatId, targetId, history, speakerId, send: () => {}, ctrl: live.ctrl, live, kind: 'proactive' }); }
+  catch (e) { if (!live.text.trim()) db.prepare('DELETE FROM messages WHERE id = ?').run(targetId); throw e; } // 실패하면 빈 메시지는 지운다
+  finally { if (LIVE.get(chatId) === live) LIVE.delete(chatId); }
+  if (cfg.notify && text) pushAll({ title: name, body: plain(text).slice(0, 140) || '새 메시지가 왔어요', url: `/#/chat/${chatId}`, tag: `chat-${chatId}` }).catch(() => {});
+  return { id: targetId, name, text };
+}
+// 5분마다 살펴본다
+let proBusy = false;
+setInterval(async () => {
+  if (proBusy) return; proBusy = true;
+  try {
+    for (const d of dueChats()) {
+      markTry(d.chatId, Date.now());
+      try { const r = await speakFirst(d.chatId, { idleMs: d.idleMs, sent: d.sent }); console.log(`먼저 말 걸기 ${d.chatId}: ${r.name}`); }
+      catch (e) { console.warn(`먼저 말 걸기 실패 ${d.chatId}: ${e.message}`); }
+    }
+  } finally { proBusy = false; }
+}, Number(process.env.PROACTIVE_TICK_MS) || 5 * 60_000).unref();
+
+app.get('/api/chats/:id/proactive', (req, res) => res.json({ config: proConfig(req.params.id), devices: pushCount() }));
+app.put('/api/chats/:id/proactive', (req, res) => res.json({ config: proSave(req.params.id, req.body || {}) }));
+app.post('/api/chats/:id/proactive/test', async (req, res) => {
+  try { res.json(await speakFirst(req.params.id)); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.get('/api/push/key', (req, res) => res.json({ key: PUSH_PUBLIC, devices: pushCount() }));
+app.post('/api/push/subscribe', (req, res) => { try { subscribe(req.body?.sub, req.get('user-agent') || ''); res.json({ ok: true, devices: pushCount() }); } catch (e) { res.status(400).json({ error: e.message }); } });
+app.post('/api/push/unsubscribe', (req, res) => { unsubscribe(String(req.body?.endpoint || '')); res.json({ ok: true, devices: pushCount() }); });
+app.post('/api/push/test', async (req, res) => res.json(await pushAll({ title: '숨숨집', body: '알림이 잘 와요! 🐾', url: '/#/chats', tag: 'test' })));
 
 // ---------- 그룹 멤버 ----------
 app.get('/api/chats/:id/members', (req, res) => res.json(listMembers(req.params.id)));

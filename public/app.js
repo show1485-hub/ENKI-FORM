@@ -31,6 +31,7 @@ const ICON = {
   search: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>',
   download: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>',
   branch: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg>',
+  bell: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
   tower: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="9" height="3" rx="1.2"/><rect x="10" y="10" width="10" height="3" rx="1.2"/><path d="M8.5 6v15M15 13v8M4 21h16"/><path d="M8.5 9h-.01M8.5 12h-.01M8.5 15h-.01"/></svg>',
   ham: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 8.5 5 4.5l4 2M17.5 8.5 19 4.5l-4 2"/><path d="M4 15c0-4.4 3.6-8 8-8s8 3.6 8 8c0 2.8-3.6 4.5-8 4.5S4 17.8 4 15z"/><circle cx="9.3" cy="13" r=".9" fill="currentColor" stroke="none"/><circle cx="14.7" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>',
   talk: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M17 9h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-3"/></svg>',
@@ -251,6 +252,70 @@ function openExport(chatId) {
     if (e.target === bg || e.target.closest('.close')) { bg.remove(); return; }
     const b = e.target.closest('[data-fmt]'); if (b) { fmt = b.dataset.fmt; draw(); return; }
     if (e.target.closest('a[download]')) setTimeout(() => bg.remove(), 300);
+  });
+  draw(); document.body.appendChild(bg);
+}
+
+// ---------- 휴대폰 알림 ----------
+const b64key = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
+async function pushState() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.isSecureContext) return 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = reg && await reg.pushManager.getSubscription();
+  return sub && Notification.permission === 'granted' ? 'on' : 'off';
+}
+async function enablePush() {
+  if (!window.isSecureContext) throw new Error('알림은 https 주소에서만 돼요. (tailscale serve 로 연 주소)');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('이 브라우저는 알림을 못 받아요. 아이폰은 먼저 「홈 화면에 추가」로 설치한 앱에서 켜 주세요.');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('알림이 허용되지 않았어요. 브라우저나 휴대폰 설정에서 숨숨집 알림을 허용해 주세요.');
+  const reg = await navigator.serviceWorker.ready;
+  const { key } = await api('/api/push/key');
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64key(key) });
+  return api('/api/push/subscribe', { method: 'POST', body: { sub: sub.toJSON() } });
+}
+async function disablePush() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = reg && await reg.pushManager.getSubscription();
+  if (sub) { await api('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
+}
+
+// 먼저 말 걸기 설정 (대화방마다)
+async function openProactive(chatId, onSpoke) {
+  const d = await api(`/api/chats/${chatId}/proactive`);
+  let c = d.config; let dev = await pushState(); let busy = false;
+  const IDLE = [[0.5, '30분'], [1, '1시간'], [2, '2시간'], [3, '3시간'], [6, '6시간'], [12, '12시간'], [24, '하루'], [48, '이틀'], [72, '사흘'], [168, '일주일']];
+  const H = Array.from({ length: 24 }, (_, i) => [i, `${i < 12 ? '오전' : '오후'} ${i % 12 || 12}시`]);
+  const opt = (list, v) => list.map(([k, l]) => `<option value="${k}" ${Number(v) === k ? 'selected' : ''}>${l}</option>`).join('');
+  const DEV = { on: '🔔 이 기기에서 알림 받는 중', off: '🔕 이 기기는 아직 알림을 안 받아요', denied: '🚫 알림이 막혀 있어요 (휴대폰·브라우저 설정에서 허용)', unsupported: '⚠️ 여기서는 알림을 못 받아요 (https 주소, 아이폰은 설치한 앱에서)' };
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  const save = async () => { c = (await api(`/api/chats/${chatId}/proactive`, { method: 'PUT', body: c })).config; };
+  const draw = () => {
+    bg.innerHTML = `<div class="model-sheet gm-sheet" role="dialog" aria-modal="true" aria-label="먼저 말 걸기"><div class="vhead"><b>먼저 말 걸기</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+    <div class="gm-sheet-body">
+      <div class="row"><div class="lab"><b>캐릭터가 먼저 말 걸기</b><small>한동안 답이 없으면 캐릭터가 먼저 메시지를 보내요</small></div><button type="button" class="switch" data-pro="on" aria-pressed="${c.on}" aria-label="먼저 말 걸기"></button></div>
+      <label class="mk-field"><span class="lbl">얼마나 답이 없으면</span><select class="field" data-pf="idle_h">${opt(IDLE, c.idle_h)}</select></label>
+      <div class="mk-field"><span class="lbl">조용한 시간 <small>이때는 말 걸지 않아요</small></span><div style="display:flex;gap:8px;align-items:center"><select class="field" data-pf="quiet_from">${opt(H, c.quiet_from)}</select><span>부터</span><select class="field" data-pf="quiet_to">${opt(H, c.quiet_to)}</select><span>까지</span></div></div>
+      <label class="mk-field"><span class="lbl">답이 없을 때 몇 번까지</span><small>내가 답하면 다시 처음부터 세요</small><select class="field" data-pf="max_n">${opt([[1, '한 번만'], [2, '두 번'], [3, '세 번']], c.max_n)}</select></label>
+      <label class="mk-field"><span class="lbl">어떻게 말 걸지 메모 <small>(선택)</small></span><textarea class="field" data-pf="hint" rows="2" placeholder="예: 카톡처럼 짧게. 투덜대면서 걱정하는 티 내기.">${esc(c.hint)}</textarea></label>
+      <div class="row"><div class="lab"><b>휴대폰 알림 보내기</b><small>먼저 말 걸면 알림으로 알려 줘요</small></div><button type="button" class="switch" data-pro="notify" aria-pressed="${c.notify}" aria-label="휴대폰 알림"></button></div>
+      <div class="note">${DEV[dev]}${d.devices ? ` · 알림 받는 기기 ${d.devices}대` : ''}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${dev === 'on' ? '<button class="btn" data-push="test">시험 알림</button><button class="btn" data-push="off">이 기기 알림 끄기</button>' : dev === 'off' ? '<button class="btn primary" data-push="on">이 기기에서 알림 받기</button>' : ''}</div>
+      <button class="btn" data-pro-test ${busy ? 'disabled' : ''}>${busy ? '쓰는 중…' : '💌 지금 한 번 먼저 말 걸어 보기'}</button>
+      <p class="muted" style="font-size:12px;margin:0">먼저 말 걸 때마다 답변 하나만큼 요금이 들어요 (영수증에 「먼저 말 걸기」로 남아요). 서버는 5분마다 살펴봐요.</p>
+    </div></div>`;
+  };
+  bg.addEventListener('change', async (e) => { const k = e.target.dataset.pf; if (!k) return; c[k] = k === 'hint' ? e.target.value : Number(e.target.value); await save(); });
+  bg.addEventListener('click', async (e) => {
+    if (e.target === bg || e.target.closest('.close')) { bg.remove(); return; }
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pro) { c[b.dataset.pro] = !c[b.dataset.pro]; await save(); if (b.dataset.pro === 'on' && c.on && dev === 'off') toast('알림도 받으려면 「이 기기에서 알림 받기」를 눌러 주세요.'); draw(); return; }
+    if (b.dataset.push === 'on') { try { const r = await enablePush(); d.devices = r.devices; dev = await pushState(); toast('이 기기에서 알림을 받아요.'); } catch (err) { toast(err.message); } draw(); return; }
+    if (b.dataset.push === 'off') { await disablePush().catch(() => {}); dev = await pushState(); d.devices = Math.max(0, (d.devices || 1) - 1); draw(); return; }
+    if (b.dataset.push === 'test') { const r = await api('/api/push/test', { method: 'POST' }); toast(r.sent ? '알림을 보냈어요.' : '보낼 기기가 없어요.'); return; }
+    if ('proTest' in b.dataset) { busy = true; draw(); try { const r = await api(`/api/chats/${chatId}/proactive/test`, { method: 'POST' }); toast(`${r.name}가 먼저 말을 걸었어요.`); bg.remove(); onSpoke?.(); } catch (err) { toast(err.message); busy = false; draw(); } }
   });
   draw(); document.body.appendChild(bg);
 }
@@ -891,7 +956,7 @@ async function viewChats() {
     <label class="srch">${ICON.search}<span class="sr">모든 대화에서 찾기</span><input id="allQ" placeholder="모든 대화에서 찾기" autocomplete="off"></label>
     <div class="hits" id="allHits" hidden></div>
     ${chats.length ? `<div class="room-list">${chats.map((ch) => `<div class="room-row"><a class="room-main" href="#/chat/${esc(ch.id)}">
-      <b>${ch.members ? `<span class="gm-faces">${ch.members.slice(0, 4).map((m) => faceOf(m, 'gm-av sm')).join('')}</span>${esc(ch.members.map((m) => m.name).join(' · '))}` : esc(ch.character_name)}</b><span class="muted">${esc(ch.title)} · ${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a>
+      <b>${ch.unread ? `<span class="unread" aria-label="안 읽은 메시지 ${ch.unread}개">${ch.unread}</span>` : ''}${ch.members ? `<span class="gm-faces">${ch.members.slice(0, 4).map((m) => faceOf(m, 'gm-av sm')).join('')}</span>${esc(ch.members.map((m) => m.name).join(' · '))}` : esc(ch.character_name)}</b><span class="muted">${esc(ch.title)} · ${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a>
       <div class="room-links">${ROOM_TABS.filter(([k]) => k !== 'chat').map(([k, l, ic]) => `<a href="${roomHref(k, esc(ch.id))}" aria-label="${esc(ch.character_name)} ${esc(ch.title)} ${l}" title="${l}">${ICON[ic]}</a>`).join('')}</div></div>`).join('')}</div>`
       : '<div class="empty">아직 대화가 없어요.</div>'}</div>`);
   let qt = null;
@@ -1765,7 +1830,7 @@ async function viewReceipts(chatId = '') {
 
 // ---------- 채팅 ----------
 async function viewChat(chatId, focusId = null) {
-  const [data, settings] = await Promise.all([api(`/api/chats/${chatId}`), api('/api/settings')]);
+  const [data, settings] = await Promise.all([api(`/api/chats/${chatId}?seen=1`), api('/api/settings')]);
   const { chat, character } = data;
   let messages = data.messages;
   let members = data.members || [];
@@ -1819,6 +1884,7 @@ async function viewChat(chatId, focusId = null) {
     } });
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'members', label: isGrp() ? '그룹 멤버' : '그룹으로', icon: ICON.paw, run: editMembers },
+    { key: 'proactive', label: '먼저 말 걸기', icon: ICON.bell, run: () => openProactive(chatId, async () => { messages = (await api(`/api/chats/${chatId}`)).messages; drawMessages(); toBottom(); }) },
     { key: 'branches', label: '갈림길', icon: ICON.branch, run: () => openBranches(chatId) },
     { key: 'search', label: '검색', icon: ICON.search, run: () => openChatSearch(chatId, (id) => focusTurn(id)) },
     { key: 'export', label: '내보내기', icon: ICON.download, run: () => openExport(chatId) },
@@ -1897,7 +1963,7 @@ async function viewChat(chatId, focusId = null) {
       const think = m.role === 'assistant' && m.thinking ? `<details class="think" ${settings.reasoning_collapsed === false ? 'open' : ''}><summary>💭 생각 과정 <small>${n0(m.thinking.length)}자</small></summary><div class="think-body">${esc(m.thinking)}</div></details>` : '';
       const foot = m.role === 'assistant' ? `<div class="turn-foot"><button class="rc-btn" data-act="receipt" data-id="${m.id}" aria-label="이 답변의 영수증">${ICON.receipt}</button></div>` : '';
       const spk = isGrp() && m.role === 'assistant' ? memberOf(m.speaker_id || character.id) || { id: m.speaker_id, name: '(나간 캐릭터)' } : null;
-      const tag = spk ? `<div class="spk">${faceOf(spk)}<b>${esc(spk.name)}</b></div>` : '';
+      const tag = (spk ? `<div class="spk">${faceOf(spk)}<b>${esc(spk.name)}</b>${m.proactive ? '<span class="pro-tag">💌 먼저 말 걸었어요</span>' : ''}</div>` : '') + (!spk && m.proactive ? '<div class="pro-tag solo">💌 먼저 말 걸었어요</div>' : '');
       const bp = branchPts[m.id];
       const brMark = bp ? `<button class="br-mark" data-act="brlist" data-id="${m.id}">${ICON.branch} 여기서 갈라진 이야기 ${bp.length}개</button>` : '';
       return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}" id="m-${m.id}">${tag}${think}<div class="turn-body"></div>${foot}${brMark}${tools}</div>`;
@@ -1951,7 +2017,14 @@ async function viewChat(chatId, focusId = null) {
   let detach = null;
   const onVisible = () => {
     if (!document.body.contains($story)) { document.removeEventListener('visibilitychange', onVisible); return; }
-    if (document.visibilityState === 'visible' && detach) detach();
+    if (document.visibilityState !== 'visible') return;
+    if (detach) { detach(); return; }
+    // 그동안 캐릭터가 먼저 말을 걸었을 수 있다
+    if (!busy) api(`/api/chats/${chatId}/live`).then(async (lv) => {
+      if (lv.busy) { follow(); return; }
+      const fresh = (await api(`/api/chats/${chatId}?seen=1`)).messages;
+      if (fresh.length !== messages.length || fresh[fresh.length - 1]?.content !== messages[messages.length - 1]?.content) { messages = fresh; drawMessages(); if (view.autoScroll) toBottom(); }
+    }).catch(() => {});
   };
   document.addEventListener('visibilitychange', onVisible);
   api(`/api/chats/${chatId}/live`).then((lv) => { if (lv.busy && !busy) follow(); }).catch(() => {});
