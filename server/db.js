@@ -182,6 +182,8 @@ const DEFAULT_SETTINGS = {
   nai_quality: true, nai_quality_tags: 'very aesthetic, masterpiece, no text',
   nai_negative: 'lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, jpeg artifacts, signature, watermark, username, blurry',
   nai_style: '', nai_user_tags: '',
+  translate_model: '',       // 번역 모델 (비우면 대화 연결)
+  translate_lang: '한국어',   // 번역할 언어
   status_model: '',          // 상태창 모델 (비우면 대화 연결)
   place_model: '',           // 장소 도안 모델 (비우면 대화 연결)          // 도우미 봇 모델 (비우면 대화 모델)       // 익명 커뮤니티용 모델 (비우면 대화 모델)
   mem_short_guide: '최근 대화를 3인칭 과거형으로 정리해. 일어난 일, 감정 변화, 새로 알게 된 사실만 남기고 대사는 꼭 필요할 때만 짧게 인용해. 추측은 쓰지 마.',

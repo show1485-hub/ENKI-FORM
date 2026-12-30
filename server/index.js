@@ -52,6 +52,7 @@ import * as Ph from './phone.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
 import { impersonateRule, cutImpersonation, lengthRule } from './imperson.js';
+import { translateLines, getTranslations, TRANS_MODES } from './translate.js';
 import { makeStatus, listStatus, saveStatus, deleteStatus, latestStatus, statusTail, cleanStatus, getStatus } from './status.js';
 import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
 const msgRow = (r) => {
@@ -400,13 +401,14 @@ app.get('/api/chats/:id', async (req, res) => {
   const rec = db.prepare("SELECT message_id, model, tier, prompt_tokens, cached_tokens, completion_tokens, reasoning_tokens, cost FROM receipts WHERE chat_id = ? AND kind IN ('chat', 'proactive') AND message_id IS NOT NULL ORDER BY created_at").all(chat.id);
   const st = getSettings(); const cat = await priceCatalog();
   const byMsg = new Map(rec.map((x) => [x.message_id, { ...x, final: priceReceipt(x, st, cat).final }]));
-  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, members: listMembers(chat.id), scenes: listScenes(chat.id).map((x) => ({ id: x.id, message_id: x.message_id, caption: x.prompt.caption || '' })), branch_points: branchPoints(chat.id), branched: !!chat.parent_id || Object.keys(branchPoints(chat.id)).length > 0, status: listStatus(chat.id), messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
+  res.json({ chat, character: { id: c.id, name: c.name, has_avatar: !!c.avatar_type, tags: c.card.tags || [] }, members: listMembers(chat.id), scenes: listScenes(chat.id).map((x) => ({ id: x.id, message_id: x.message_id, caption: x.prompt.caption || '' })), branch_points: branchPoints(chat.id), branched: !!chat.parent_id || Object.keys(branchPoints(chat.id)).length > 0, status: listStatus(chat.id), translations: getTranslations(chat.id, settingsFor(chat.id).translate_lang || '한국어'), messages: msgs.map((m) => (byMsg.has(m.id) ? { ...m, receipt: byMsg.get(m.id) } : m)) });
 });
 
 app.patch('/api/chats/:id', (req, res) => {
   if ('persona_id' in (req.body || {})) db.prepare('UPDATE chats SET persona_id = ? WHERE id = ?').run(req.body.persona_id || null, req.params.id);
   if ('connection_id' in (req.body || {})) db.prepare('UPDATE chats SET connection_id = ?, model = NULL WHERE id = ?').run(req.body.connection_id && getConnection(req.body.connection_id) ? req.body.connection_id : null, req.params.id);
   if ('model' in (req.body || {})) db.prepare('UPDATE chats SET model = ? WHERE id = ?').run(String(req.body.model || '').trim().slice(0, 120) || null, req.params.id);
+  if (TRANS_MODES.includes(req.body?.trans_mode)) db.prepare('UPDATE chats SET trans_mode = ? WHERE id = ?').run(req.body.trans_mode, req.params.id);
   if ('status_on' in (req.body || {})) db.prepare('UPDATE chats SET status_on = ? WHERE id = ?').run(req.body.status_on ? 1 : 0, req.params.id);
   if ('impersonate' in (req.body || {})) db.prepare('UPDATE chats SET impersonate = ? WHERE id = ?').run(req.body.impersonate ? 1 : 0, req.params.id);
   if (typeof req.body?.title === 'string') db.prepare('UPDATE chats SET title = ? WHERE id = ?').run(req.body.title.slice(0, 100), req.params.id);
@@ -871,6 +873,17 @@ app.post('/api/chats/:id/status/refresh', async (req, res) => {
   if (!mid) return res.status(400).json({ error: '아직 캐릭터의 답이 없어요.' });
   STATUS_BUSY.add(chatId);
   try { res.json(await runStatus(chatId, mid)); } catch (e) { res.status(400).json({ error: e.message }); } finally { STATUS_BUSY.delete(chatId); }
+});
+// 번역·병기
+app.post('/api/messages/:id/translate', async (req, res) => {
+  const m = db.prepare('SELECT id, chat_id FROM messages WHERE id = ?').get(req.params.id);
+  if (!m) return res.status(404).json({ error: '메시지가 없어요.' });
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(m.chat_id);
+  const s = settingsFor(chat.id);
+  const mem = listMembers(chat.id);
+  const names = [...(mem.length >= 2 ? mem.map((x) => x.name) : [getChar(chat.character_id)?.name]), s.user_name].filter(Boolean);
+  try { res.json(await translateLines({ conn: resolveAux(s.translate_model, chat), chatId: chat.id, messageId: m.id, lines: req.body?.lines, hash: String(req.body?.hash || ''), lang: s.translate_lang || '한국어', names })); }
+  catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.put('/api/status/:mid', (req, res) => {
   const cur = getStatus(req.params.mid); if (!cur) return res.status(404).json({ error: '상태창이 없어요.' });

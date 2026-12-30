@@ -1,5 +1,5 @@
 // SUMSUM HOUSE(숨숨집) 화면. 빌드 과정 없이 브라우저에서 그대로 돈다.
-import { renderInto, renderStory, proseLength } from './story.js';
+import { renderInto, renderStory, proseLength, textLines, linesHash, withTranslation } from './story.js';
 import { createRunner, previewInto } from './jsx/runner.js';
 import { VIEW_DEFAULT, PRESETS, loadView, saveView, applyView } from './view.js';
 import { ART, hashPick, randPick } from './art.js';
@@ -32,6 +32,8 @@ const ICON = {
   download: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>',
   branch: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg>',
   bell: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
+  globe2: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M8.5 4v2M6 6c.6 3 2.6 5.4 5 6.6M11 6c-.6 3-2.8 5.6-6 7"/><path d="m12.5 20 3.5-8 3.5 8M13.8 17h4.4"/></svg>',
+  camera: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.4-2h5l1.4 2h1.6A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.3"/></svg>',
   art: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5L20 17"/></svg>',
   phone: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>',
   tower: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="9" height="3" rx="1.2"/><rect x="10" y="10" width="10" height="3" rx="1.2"/><path d="M8.5 6v15M15 13v8M4 21h16"/><path d="M8.5 9h-.01M8.5 12h-.01M8.5 15h-.01"/></svg>',
@@ -1276,7 +1278,8 @@ async function viewSettings() {
       ${editing ? '' : '<button class="btn" type="button" data-cnew style="align-self:flex-start">+ 새 연결</button>'}
     </section>
     <section class="set-card"><h2>보조 작업 연결</h2><p class="hint">비워 두면 그 대화에서 쓰는 연결을 그대로 따라요. 싼 모델을 골라 두면 비용을 아낄 수 있어요.</p>
-      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}${auxSel('scene_model', '장면 → 그림 태그')}${auxSel('phone_model', '숨숨폰')}${auxSel('status_model', '상태창')}</div></section>
+      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}${auxSel('scene_model', '장면 → 그림 태그')}${auxSel('phone_model', '숨숨폰')}${auxSel('status_model', '상태창')}${auxSel('translate_model', '번역·병기')}</div>
+      <label class="mk-field"><span class="lbl">번역할 언어</span><small>번역·병기를 켠 방에서 이 언어로 옮겨요</small><input class="field" data-text="translate_lang" value="${esc(s.translate_lang || '한국어')}" placeholder="한국어" style="max-width:220px"></label></section>
     <section class="set-card"><h2>장면 이미지 <small>NovelAI</small></h2><p class="hint">채팅에서 메시지의 🎨 버튼을 누르면 그 장면을 NAI로 그려요. 먼저 보조 모델이 장면을 영어 태그로 바꾸고(영수증에 「장면 태그」), 그 태그로 NAI가 그림을 그려요. NAI 비용은 NAI 구독·Anlas에서 나가요.</p>
       <div class="mk-field"><span class="lbl">NAI 토큰</span><small>NovelAI 웹 → 설정 → 계정 → 「Get Persistent API Token」. 암호화해서 저장하고 화면에는 끝 4자리만 보여요.</small>
         ${nai.token?.has ? `<div class="row" style="gap:8px"><span class="mono">••••${esc(nai.token.last4)}</span>${nai.token.from_env ? '<small class="muted">서버 .env의 NAI_TOKEN</small>' : '<button type="button" class="btn" data-naitok-del>지우기</button>'}</div>` : ''}
@@ -2111,6 +2114,131 @@ async function viewChat(chatId, focusId = null) {
   let members = data.members || [];
   let branchPts = data.branch_points || {};
   let scenes = data.scenes || [];
+  // 번역·병기
+  let transMap = Object.fromEntries((data.translations || []).map((x) => [x.message_id, x]));
+  const transShow = new Set(); const transBusy = new Set();
+  const transMode = () => chat.trans_mode || 'off';
+  function displayText(m) {
+    if (m.role !== 'assistant') return m.content;
+    const on = transMode() !== 'off' || transShow.has(m.id);
+    if (!on) return m.content;
+    const t = transMap[m.id]; const lines = textLines(m.content);
+    if (!t || t.hash !== linesHash(lines)) return m.content;
+    return withTranslation(m.content, t.lines, transMode() === 'only' ? 'only' : 'both');
+  }
+  async function translateMsg(m, quiet = false) {
+    const lines = textLines(m.content); if (!lines.length || transBusy.has(m.id)) return;
+    const hash = linesHash(lines);
+    if (transMap[m.id]?.hash === hash) return;
+    transBusy.add(m.id); drawMessages();
+    try { transMap[m.id] = await api(`/api/messages/${m.id}/translate`, { method: 'POST', body: { lines, hash } }); }
+    catch (err) { if (!quiet) toast(err.message); }
+    transBusy.delete(m.id); if (document.body.contains($story)) drawMessages();
+  }
+  function autoTrans() {
+    if (transMode() === 'off') return;
+    const last = [...messages].reverse().find((m) => m.role === 'assistant' && m.content.trim());
+    if (last) translateMsg(last, true);
+  }
+  function openTransMenu() {
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    const opts = [['off', '끄기', '원문만 보여요. 답변의 🌐 버튼으로 그 답변만 병기할 수 있어요.'], ['both', '병기', '원문 줄 아래에 번역 줄을 함께 보여요.'], ['only', '번역만', '번역문만 보여요.']];
+    bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="번역·병기"><div class="vhead"><b>번역·병기</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+      ${opts.map(([k, l, d]) => `<button class="model-opt" data-tm="${k}" aria-pressed="${transMode() === k}"><b>${l}</b><span>${d}</span></button>`).join('')}
+      <p class="note">「${esc(settings.translate_lang || '한국어')}」로 번역해요. 켜 두면 새 답변이 올 때마다 자동으로 번역해요. 언어와 번역 모델은 「설정 → 연결」에서 바꿔요. JSX·HTML 코드는 번역하지 않아요.</p></div>`;
+    bg.addEventListener('click', async (e) => {
+      if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      const b = e.target.closest('[data-tm]'); if (!b) return;
+      await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { trans_mode: b.dataset.tm } }); chat.trans_mode = b.dataset.tm; bg.remove(); drawMessages();
+      if (b.dataset.tm !== 'off') autoTrans();
+    });
+    document.body.appendChild(bg);
+  }
+  // 대화 캡처: 시작 메시지를 누르고, 다른 메시지를 누르면 거기까지 범위가 잡힌다
+  let cap = null; // { a, b, status, title }
+  function capIds() {
+    if (!cap) return [];
+    const ia = messages.findIndex((m) => m.id === cap.a); const ib = messages.findIndex((m) => m.id === cap.b);
+    const [lo, hi] = ia <= ib ? [ia, ib] : [ib, ia];
+    return messages.slice(lo, hi + 1).map((m) => m.id);
+  }
+  function drawCapBar() {
+    document.getElementById('capBar')?.remove();
+    for (const t of $inner.querySelectorAll('.turn')) t.classList.remove('cap-on', 'cap-pick');
+    if (!cap) { $story.classList.remove('capturing'); return; }
+    $story.classList.add('capturing');
+    const ids = capIds();
+    for (const id of ids) document.getElementById(`m-${id}`)?.classList.add('cap-on');
+    const bar = document.createElement('div'); bar.id = 'capBar'; bar.className = 'cap-bar';
+    bar.innerHTML = `<div class="cap-info"><b>${ids.length}개 메시지</b><small>다른 메시지를 누르면 거기까지 잡혀요</small></div>
+      <label class="cap-opt"><input type="checkbox" data-capst ${cap.status ? 'checked' : ''}> 상태창</label>
+      <button class="btn" data-capx>취소</button><button class="btn primary" data-capgo>캡처</button>`;
+    document.querySelector('.composer')?.before(bar) || $story.after(bar);
+    bar.addEventListener('click', (e) => {
+      if (e.target.closest('[data-capx]')) { cap = null; drawCapBar(); }
+      else if (e.target.closest('[data-capgo]')) doCapture();
+    });
+    bar.querySelector('[data-capst]').onchange = (e) => { cap.status = e.target.checked; };
+  }
+  let capBound = false;
+  function startCapture(id) {
+    if (!capBound) {
+      capBound = true;
+      $inner.addEventListener('click', (e) => {
+        if (!cap || e.target.closest('button, a, summary, details, iframe')) return;
+        const t = e.target.closest('.turn'); if (!t) return;
+        e.stopPropagation(); cap.b = t.id.slice(2); drawCapBar();
+      }, true);
+    }
+    cap = { a: id, b: id, status: false }; drawCapBar(); toast('캡처할 마지막 메시지를 눌러 주세요.');
+  }
+  async function doCapture() {
+    const ids = capIds(); if (!ids.length) return;
+    const go = document.querySelector('[data-capgo]'); if (go) { go.disabled = true; go.textContent = '만드는 중…'; }
+    const wrap = document.createElement('div'); wrap.className = 'cap-stage';
+    const names = isGrp() ? members.map((m) => m.name).join(' · ') : character.name;
+    const day = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+    wrap.innerHTML = `<div class="cap-paper"><div class="cap-head"><img src="/art/st-heads.webp" alt=""><div><b>${esc(names)}</b><span>${esc(chat.title)} · ${day}</span></div></div><div class="story-inner cap-inner"></div><div class="cap-foot">🐾 SUMSUM HOUSE</div></div>`;
+    const inner = wrap.querySelector('.cap-inner');
+    for (const id of ids) {
+      const src = document.getElementById(`m-${id}`); if (!src) continue;
+      const t = src.cloneNode(true);
+      t.classList.remove('cap-on', 'last', 'streaming'); t.removeAttribute('id');
+      t.querySelectorAll('.tools, .turn-foot, .br-mark, details.think, .st-wait').forEach((x) => x.remove());
+      if (!cap.status) t.querySelectorAll('.st-card').forEach((x) => x.remove());
+      else t.querySelectorAll('.st-card').forEach((x) => { x.open = true; x.querySelector('.st-tools')?.remove(); });
+      t.querySelectorAll('.jsx-slot').forEach((x) => { x.innerHTML = '<div class="cap-jsx">[ UI 컴포넌트 ]</div>'; });
+      t.querySelectorAll('iframe').forEach((x) => x.replaceWith(Object.assign(document.createElement('div'), { className: 'cap-jsx', textContent: '[ UI 컴포넌트 ]' })));
+      inner.appendChild(t);
+    }
+    document.body.appendChild(wrap);
+    try {
+      const { domToBlob } = await import('/vendor/modern-screenshot.mjs');
+      await Promise.all([...wrap.querySelectorAll('img')].map((im) => (im.complete ? 0 : new Promise((ok) => { im.onload = im.onerror = ok; }))));
+      const paper = wrap.querySelector('.cap-paper');
+      const scale = paper.offsetHeight > 7000 ? 1 : 2;
+      const blob = await domToBlob(paper, { scale, type: 'image/png', backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#fffaf3' });
+      showCapture(blob, `${names}-${ids.length}.png`.replace(/[^\p{L}\p{N} ._-]/gu, ''));
+      cap = null; drawCapBar();
+    } catch (err) { toast(`캡처를 못 만들었어요: ${err.message}`); if (go) { go.disabled = false; go.textContent = '캡처'; } }
+    wrap.remove();
+  }
+  function showCapture(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const file = new File([blob], name, { type: 'image/png' });
+    const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="model-sheet cap-sheet" role="dialog" aria-modal="true" aria-label="대화 캡처"><div class="vhead"><b>대화 캡처</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+      <div class="cap-prev"><img src="${url}" alt="캡처 미리보기"></div>
+      <div style="display:flex;gap:8px"><a class="btn primary" href="${url}" download="${esc(name)}">저장</a>${canShare ? '<button class="btn" data-share>공유</button>' : ''}</div>
+      <p class="note">휴대폰에서는 이미지를 길게 눌러 사진에 저장할 수도 있어요.</p></div>`;
+    const close = () => { bg.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+    bg.addEventListener('click', async (e) => {
+      if (e.target === bg || e.target.closest('.close')) return close();
+      if (e.target.closest('[data-share]')) { try { await navigator.share({ files: [file], title: name }); } catch { /* 취소 */ } }
+    });
+    document.body.appendChild(bg);
+  }
   let statusMap = Object.fromEntries((data.status || []).map((x) => [x.message_id, x])); let statusBusy = false;
   // 상태창 카드 (답변 아래, 기록에는 안 남는다)
   function statusCard(st, open) {
@@ -2231,6 +2359,7 @@ async function viewChat(chatId, focusId = null) {
   };
   $imp.onclick = toggleImp; drawImp();
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
+    { key: 'trans', label: '번역·병기', icon: ICON.globe2, run: openTransMenu },
     { key: 'status', label: chat.status_on ? '상태창 ON → 끄기' : '상태창 OFF → 켜기', icon: '<b style="font-size:16px">📋</b>', run: async () => {
       const on = !chat.status_on;
       await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { status_on: on } }); chat.status_on = on ? 1 : 0;
@@ -2323,6 +2452,8 @@ async function viewChat(chatId, focusId = null) {
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
           <button class="icon-btn" data-act="branch" data-id="${m.id}" aria-label="여기서 갈림길 만들기">${ICON.branch}</button>
           <button class="icon-btn" data-act="scene" data-id="${m.id}" aria-label="이 장면 그리기">${ICON.art}</button>
+          ${m.role === 'assistant' ? `<button class="icon-btn${transShow.has(m.id) || transMode() !== 'off' ? ' on' : ''}" data-act="trans" data-id="${m.id}" aria-label="${transBusy.has(m.id) ? '번역하는 중' : '번역 병기'}">${transBusy.has(m.id) ? '…' : ICON.globe2}</button>` : ''}
+          <button class="icon-btn" data-act="capture" data-id="${m.id}" aria-label="여기서부터 캡처">${ICON.camera}</button>
           <button class="icon-btn" data-act="rewind" data-id="${m.id}" aria-label="여기서부터 지우기">${ICON.trash}</button>
         </div>`;
       // 생각 과정(추론 모델)은 접힌 상자로, 영수증 아이콘은 답변마다 늘 보이게
@@ -2337,9 +2468,10 @@ async function viewChat(chatId, focusId = null) {
       const stc = m.role !== 'assistant' ? '' : statusMap[m.id] ? statusCard(statusMap[m.id], isLast) : isLast && statusBusy ? '<div class="st-card st-wait">📋 상태창 적는 중…</div>' : '';
       return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}" id="m-${m.id}">${tag}${think}<div class="turn-body"></div>${scn}${stc}${foot}${brMark}${tools}</div>`;
     }).join('');
+    if (cap) setTimeout(drawCapBar, 0);
     for (const m of messages) {
       const body = document.querySelector(`#m-${CSS.escape(m.id)} .turn-body`);
-      if (body) paintBody(body, m.content);
+      if (body) paintBody(body, displayText(m));
     }
     runner.changed();
   }
@@ -2381,7 +2513,7 @@ async function viewChat(chatId, focusId = null) {
     try { messages = (await api(`/api/chats/${chatId}`)).messages; drawMessages(); } catch { /* 무시 */ }
     if (view.autoScroll) toBottom();
     setTimeout(refreshCache, 400);
-    pollStatus();
+    pollStatus(); autoTrans();
   }
   // 다른 앱 갔다 오면: 끊겼을지 모르는 연결은 놓고 서버를 따라간다
   let detach = null;
@@ -2458,7 +2590,7 @@ async function viewChat(chatId, focusId = null) {
     if (errBox.textContent) $inner.appendChild(errBox);
     if (view.autoScroll) toBottom();
     setTimeout(refreshCache, 400);
-    if (!errBox.textContent) pollStatus();
+    if (!errBox.textContent) { pollStatus(); autoTrans(); }
   }
 
   async function send() {
@@ -2501,6 +2633,13 @@ async function viewChat(chatId, focusId = null) {
       case 'regen': await run(`/api/chats/${chatId}/regenerate`); break;
       case 'brlist': openBranches(chatId); break;
       case 'stedit': openStatusEdit(id); break;
+      case 'trans': {
+        if (transMode() !== 'off') { if (transMap[id]?.hash !== linesHash(textLines(m.content))) translateMsg(m); else openTransMenu(); break; }
+        if (transShow.has(id)) { transShow.delete(id); drawMessages(); break; }
+        transShow.add(id); if (transMap[id]?.hash === linesHash(textLines(m.content))) drawMessages(); else translateMsg(m);
+        break;
+      }
+      case 'capture': startCapture(id); break;
       case 'stredo': {
         b.textContent = '적는 중…'; b.disabled = true;
         try { statusMap[id] = await api(`/api/chats/${chatId}/status/refresh`, { method: 'POST', body: { message_id: id } }); drawMessages(); } catch (err) { toast(err.message); b.textContent = '다시 적기'; b.disabled = false; }

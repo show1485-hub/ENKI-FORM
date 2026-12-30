@@ -20,7 +20,7 @@ export function renderLine(line) {
 
 function renderText(text) {
   const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
-  return lines.map((l) => (/^\*[^*]+\*$/.test(l) ? `<p class="s">${esc(l.slice(1, -1))}</p>` : `<p>${renderLine(l)}</p>`)).join('');
+  return lines.map((l) => (l[0] === '\u2063' ? `<p class="tr">${renderLine(l.slice(1).trim())}</p>` : /^\*[^*]+\*$/.test(l) ? `<p class="s">${esc(l.slice(1, -1))}</p>` : `<p>${renderLine(l)}</p>`)).join('');
 }
 
 // 본문을 글 조각과 코드 블록 조각으로 나눈다. 아직 닫히지 않은 블록(스트리밍 중)도 블록으로 본다.
@@ -110,4 +110,27 @@ export function proseLength(text, { spaces = true } = {}) {
   if (!spaces) t = t.replace(/\s/g, '');
   else t = t.replace(/[ \t]+/g, ' ').trim();
   return [...t].length;
+}
+
+// 번역·병기용: 코드 블록을 뺀 글 줄들 (화면에 <p>로 그려지는 줄과 같은 단위)
+export function textLines(text) {
+  return parseSegments(text).filter((s) => s.type === 'text').flatMap((s) => s.text.split('\n').map((l) => l.trim()).filter(Boolean));
+}
+export function linesHash(lines) {
+  let h = 5381; const t = lines.join('\n');
+  for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0;
+  return `${(h >>> 0).toString(36)}-${lines.length}`;
+}
+// mode: both = 원문 줄 아래 번역 줄, only = 번역만
+export function withTranslation(text, tl, mode = 'both') {
+  let k = 0;
+  return parseSegments(text).map((s) => {
+    if (s.type !== 'text') return `\n\`\`\`${s.lang}\n${s.code}\n\`\`\`\n`;
+    return s.text.split('\n').map((l) => {
+      const t = l.trim(); if (!t) return l;
+      const tr = (tl[k++] || '').trim();
+      if (mode === 'only') return tr || t;
+      return tr && tr !== t ? `${t}\n\u2063${tr}` : t;
+    }).join('\n');
+  }).join('');
 }
