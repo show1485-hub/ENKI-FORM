@@ -28,6 +28,8 @@ const ICON = {
   code: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="M5 8.5c4-1 8 .5 11.5 4M4.2 12.5c4.5-1.5 9 .5 11 5M9 3.8c-1 4 .5 9.5 5.5 14"/><path d="M17 16.5c1.5 1.5 3 2 4 1.5"/></svg>',
   menu: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>',
   place: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h7v8M10 4v5M14 12h7M14 12v-3"/><circle cx="17" cy="16.5" r="1.3"/></svg>',
+  search: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>',
+  download: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>',
   tower: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="9" height="3" rx="1.2"/><rect x="10" y="10" width="10" height="3" rx="1.2"/><path d="M8.5 6v15M15 13v8M4 21h16"/><path d="M8.5 9h-.01M8.5 12h-.01M8.5 15h-.01"/></svg>',
   ham: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 8.5 5 4.5l4 2M17.5 8.5 19 4.5l-4 2"/><path d="M4 15c0-4.4 3.6-8 8-8s8 3.6 8 8c0 2.8-3.6 4.5-8 4.5S4 17.8 4 15z"/><circle cx="9.3" cy="13" r=".9" fill="currentColor" stroke="none"/><circle cx="14.7" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>',
   talk: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M17 9h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-3"/></svg>',
@@ -226,6 +228,52 @@ const roomHref = (k, id) => (k === 'chat' ? `#/chat/${id}` : k === 'receipts' ? 
 function roomTabs(chatId, active) {
   return `<nav class="room-tabs" aria-label="이 대화방 메뉴">${ROOM_TABS.map(([k, l, ic]) => `<a href="${roomHref(k, esc(chatId))}" ${k === active ? 'aria-current="page"' : ''}>${ICON[ic]}${l}</a>`).join('')}</nav>`;
 }
+// ---------- 검색 · 내보내기 ----------
+const hlText = (t, q) => { const e = esc(t); if (!q) return e; const k = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return e.replace(new RegExp(k, 'gi'), (x) => `<mark>${x}</mark>`); };
+const hitRow = (h, q, showChat) => `<a class="hit" href="#/chat/${esc(h.chat_id)}?m=${esc(h.id)}" data-hit="${esc(h.id)}">
+  <div class="hit-top">${showChat ? `<b>${esc(h.chat_name)}</b><span>${esc(h.chat_title)}</span>` : ''}<i class="${h.role === 'user' ? 'u' : 'c'}">${esc(h.who)}</i><small>${new Date(h.at).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })}</small></div>
+  <p>${hlText(h.snippet, q)}</p></a>`;
+
+function openExport(chatId) {
+  const FMT = [['txt', '텍스트 (.txt)', '어디서나 열려요'], ['md', '마크다운 (.md)', '노션·옵시디언에 붙여 넣기 좋아요'], ['html', '웹페이지 (.html)', '브라우저로 소설처럼 보기'], ['epub', '전자책 (.epub)', '리디·구글 북스·애플 북스에서 읽기'], ['json', 'JSON', '다른 프로그램으로 옮길 때']];
+  let fmt = 'txt'; let thinking = false; let times = false;
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  const draw = () => {
+    bg.innerHTML = `<div class="model-sheet gm-sheet" role="dialog" aria-modal="true" aria-label="대화 내보내기"><div class="vhead"><b>대화 내보내기</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+      <div class="gm-sheet-body"><div class="ex-fmts">${FMT.map(([k, l, d]) => `<button data-fmt="${k}" aria-pressed="${fmt === k}"><b>${l}</b><small>${d}</small></button>`).join('')}</div>
+      ${fmt !== 'json' ? `<label class="tog"><input type="checkbox" id="exTh" ${thinking ? 'checked' : ''}> 생각 과정도 넣기</label><label class="tog"><input type="checkbox" id="exTm" ${times ? 'checked' : ''}> 보낸 시각 넣기</label>` : ''}
+      <a class="btn primary" style="text-decoration:none;display:inline-flex;justify-content:center" href="/api/chats/${esc(chatId)}/export?format=${fmt}&thinking=${thinking ? 1 : 0}&times=${times ? 1 : 0}" download>${ICON.download} 받기</a>
+      <p class="muted" style="font-size:12px;margin:0">지금 보이는 답변(넘겨 본 답 중 고른 것)으로 내보내요.</p></div></div>`;
+  };
+  bg.addEventListener('change', (e) => { if (e.target.id === 'exTh') thinking = e.target.checked; if (e.target.id === 'exTm') times = e.target.checked; draw(); });
+  bg.addEventListener('click', (e) => {
+    if (e.target === bg || e.target.closest('.close')) { bg.remove(); return; }
+    const b = e.target.closest('[data-fmt]'); if (b) { fmt = b.dataset.fmt; draw(); return; }
+    if (e.target.closest('a[download]')) setTimeout(() => bg.remove(), 300);
+  });
+  draw(); document.body.appendChild(bg);
+}
+
+// 채팅방 안에서 찾기: 찾은 줄을 누르면 그 대사로 이동
+function openChatSearch(chatId, onPick) {
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="model-sheet gm-sheet" role="dialog" aria-modal="true" aria-label="이 대화에서 찾기"><div class="vhead"><b>이 대화에서 찾기</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+    <div class="gm-sheet-body"><label class="srch">${ICON.search}<span class="sr">찾을 말</span><input id="csQ" placeholder="찾을 말 (예: 금화, 약속)" autocomplete="off"></label><div class="hits" id="csHits"></div></div></div>`;
+  let t = null; let q = '';
+  const go = async () => {
+    const box = bg.querySelector('#csHits');
+    if (!q.trim()) { box.innerHTML = ''; return; }
+    const hits = await api(`/api/search?chat=${encodeURIComponent(chatId)}&q=${encodeURIComponent(q)}`).catch(() => []);
+    box.innerHTML = hits.length ? `<div class="muted" style="font-size:12px">${hits.length}${hits.length >= 100 ? '+' : ''}개 찾았어요</div>${hits.map((h) => hitRow(h, q, false)).join('')}` : '<div class="muted" style="font-size:13px">찾지 못했어요.</div>';
+  };
+  bg.addEventListener('input', (e) => { if (e.target.id === 'csQ') { q = e.target.value; clearTimeout(t); t = setTimeout(go, 250); } });
+  bg.addEventListener('click', (e) => {
+    if (e.target === bg || e.target.closest('.close')) { bg.remove(); return; }
+    const a = e.target.closest('[data-hit]'); if (a) { e.preventDefault(); bg.remove(); onPick(a.dataset.hit); }
+  });
+  document.body.appendChild(bg); bg.querySelector('#csQ').focus();
+}
+
 // 그룹 멤버 얼굴 (사진 없으면 첫 글자)
 const faceOf = (m, cls = 'gm-av') => `<span class="${cls}" ${m.has_avatar ? `style="background-image:url('/api/characters/${esc(m.id)}/avatar')"` : ''}>${m.has_avatar ? '' : esc((m.name || '?').slice(0, 1))}</span>`;
 
@@ -825,10 +873,23 @@ async function viewComponentEdit(charId, compId) {
 async function viewChats() {
   const chats = await api('/api/chats');
   $app.innerHTML = shell('chats', `<div class="page"><div class="page-head"><h1>대화</h1><button class="btn" id="newGroup" style="margin-left:auto">${ICON.paw} 그룹 대화 만들기</button></div>
+    <label class="srch">${ICON.search}<span class="sr">모든 대화에서 찾기</span><input id="allQ" placeholder="모든 대화에서 찾기" autocomplete="off"></label>
+    <div class="hits" id="allHits" hidden></div>
     ${chats.length ? `<div class="room-list">${chats.map((ch) => `<div class="room-row"><a class="room-main" href="#/chat/${esc(ch.id)}">
       <b>${ch.members ? `<span class="gm-faces">${ch.members.slice(0, 4).map((m) => faceOf(m, 'gm-av sm')).join('')}</span>${esc(ch.members.map((m) => m.name).join(' · '))}` : esc(ch.character_name)}</b><span class="muted">${esc(ch.title)} · ${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a>
       <div class="room-links">${ROOM_TABS.filter(([k]) => k !== 'chat').map(([k, l, ic]) => `<a href="${roomHref(k, esc(ch.id))}" aria-label="${esc(ch.character_name)} ${esc(ch.title)} ${l}" title="${l}">${ICON[ic]}</a>`).join('')}</div></div>`).join('')}</div>`
       : '<div class="empty">아직 대화가 없어요.</div>'}</div>`);
+  let qt = null;
+  document.getElementById('allQ').oninput = (e) => {
+    const q = e.target.value; clearTimeout(qt);
+    qt = setTimeout(async () => {
+      const box = document.getElementById('allHits'); const list = document.querySelector('.room-list');
+      if (!q.trim()) { box.hidden = true; if (list) list.hidden = false; return; }
+      const hits = await api(`/api/search?q=${encodeURIComponent(q)}`).catch(() => []);
+      box.hidden = false; if (list) list.hidden = true;
+      box.innerHTML = hits.length ? `<div class="muted" style="font-size:12px">${hits.length}${hits.length >= 100 ? '+' : ''}개 찾았어요</div>${hits.map((h) => hitRow(h, q, true)).join('')}` : '<div class="empty" style="padding:24px">찾지 못했어요.</div>';
+    }, 250);
+  };
   document.getElementById('newGroup').onclick = () => openMemberSheet({ title: '그룹 대화 만들기', withTitle: true,
     onSave: async ({ members, title, greetings }) => { const r = await api('/api/chats', { method: 'POST', body: { members: members.map((m) => m.id), title, greetings } }); if (members.some((m) => m.muted)) await api(`/api/chats/${r.id}/members`, { method: 'PUT', body: { members } }); location.hash = `#/chat/${r.id}`; } });
 }
@@ -1688,7 +1749,7 @@ async function viewReceipts(chatId = '') {
 }
 
 // ---------- 채팅 ----------
-async function viewChat(chatId) {
+async function viewChat(chatId, focusId = null) {
   const [data, settings] = await Promise.all([api(`/api/chats/${chatId}`), api('/api/settings')]);
   const { chat, character } = data;
   let messages = data.messages;
@@ -1740,6 +1801,8 @@ async function viewChat(chatId) {
     } });
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'members', label: isGrp() ? '그룹 멤버' : '그룹으로', icon: ICON.paw, run: editMembers },
+    { key: 'search', label: '검색', icon: ICON.search, run: () => openChatSearch(chatId, (id) => focusTurn(id)) },
+    { key: 'export', label: '내보내기', icon: ICON.download, run: () => openExport(chatId) },
     { key: 'ham', label: '햄도쿠', icon: ICON.ham, run: () => { location.hash = `#/tower/hamdoku/${chatId}`; } },
     { key: 'conn', label: '연결·페르소나', icon: ICON.gear, run: () => $modelBtn.click() },
     { key: 'view', label: '보기 설정', icon: '<b style="font-size:15px">Aa</b>', run: () => document.getElementById('aa').click() }
@@ -2058,7 +2121,13 @@ async function viewChat(chatId) {
   document.getElementById('aa').onclick = () => { viewerOpen = !viewerOpen; $viewer.hidden = !viewerOpen; if (viewerOpen) drawViewer(); };
 
   drawMessages();
-  toBottom();
+  // 찾은 대사로 이동해서 잠깐 반짝
+  const focusTurn = (id) => {
+    const el = document.getElementById(`m-${id}`); if (!el) { toast('그 대사를 찾지 못했어요.'); return; }
+    programmatic = true; el.scrollIntoView({ block: 'center' }); requestAnimationFrame(() => { programmatic = false; });
+    el.classList.remove('hl'); void el.offsetWidth; el.classList.add('hl');
+  };
+  if (focusId) { setTimeout(() => focusTurn(focusId), 60); history.replaceState(null, '', `#/chat/${chatId}`); } else toBottom();
   refreshCache();
   // 캐릭터 컴포넌트를 다 불러오면, 그 블록들이 그려지도록 한 번 더 그린다.
   runner.ready.then(() => { if (!busy && !editing) { const keep = atBottom(); drawMessages(); if (keep) toBottom(); } });
@@ -2494,7 +2563,7 @@ async function route() {
   if (!h.startsWith('/chat/')) applyView(loadView(null));
   try {
     await api('/api/me');
-    if (h.startsWith('/chat/')) await viewChat(decodeURIComponent(h.slice(6)));
+    if (h.startsWith('/chat/')) { const [cid, qs] = h.slice(6).split('?'); await viewChat(decodeURIComponent(cid), new URLSearchParams(qs || '').get('m')); }
     else if (h.startsWith('/make/')) await viewMaker(decodeURIComponent(h.slice(6)));
     else if (h.startsWith('/char/')) await viewChar(decodeURIComponent(h.slice(6)));
     else if (h === '/chats') await viewChats();

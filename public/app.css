@@ -768,3 +768,24 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .upd-list small { color: var(--muted); flex-shrink: 0; font-size: 11px; }
 .upd-cmd, .upd-log pre { margin: 0; padding: 10px 12px; border-radius: 12px; background: #3A2C23; color: #FCEBDD; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .upd-log summary { cursor: pointer; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+
+/* 검색 · 내보내기 */
+.srch { display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 2px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); }
+.srch input { flex: 1; border: 0; background: transparent; padding: 11px 0; font: inherit; color: var(--ink); outline: none; min-width: 0; }
+.page > .srch { margin-bottom: 12px; }
+.hits { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.hit { display: block; padding: 10px 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; }
+.hit-top { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.hit-top b { font-size: 13px; }
+.hit-top span { color: var(--muted); }
+.hit-top i { font-style: normal; font-weight: 800; color: var(--accent); }
+.hit-top i.u { color: #5B8BD6; }
+.hit-top small { margin-left: auto; color: var(--muted); }
+.hit p { margin: 4px 0 0; font-size: 13px; line-height: 1.6; }
+.hit mark, .hits mark { background: #FBE08A; color: inherit; border-radius: 3px; padding: 0 1px; }
+.turn.hl { animation: hlTurn 2.4s ease; border-radius: 14px; }
+@keyframes hlTurn { 0%, 40% { background: #FBE9A8; box-shadow: 0 0 0 8px #FBE9A8; } 100% { background: transparent; box-shadow: 0 0 0 8px transparent; } }
+.ex-fmts { display: flex; flex-direction: column; gap: 6px; }
+.ex-fmts button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); text-align: left; color: var(--ink); }
+.ex-fmts button[aria-pressed="true"] { border-color: var(--accent); background: var(--panel); }
+.ex-fmts small { font-size: 12px; color: var(--muted); }

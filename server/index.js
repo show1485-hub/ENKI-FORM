@@ -44,6 +44,7 @@ const getChar = (id) => {
   const r = db.prepare('SELECT id, name, card, avatar_type, created_at, updated_at FROM characters WHERE id = ?').get(id);
   return r ? { ...r, card: parse(r.card, {}) } : null;
 };
+import { searchMessages, exportChat } from './export.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
 import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
 const msgRow = (r) => {
@@ -849,6 +850,17 @@ app.post('/api/chats/:id/regenerate', async (req, res) => {
   if (!last || last.role !== 'assistant' || msgs.length < 2) return res.status(400).json({ error: '다시 쓸 답변이 없어요.' });
   const history = historyFor(req.params.id, msgs.slice(0, -1));
   await generate(req, res, { chatId: req.params.id, targetId: last.id, history, speakerId: last.speaker_id || null });
+});
+
+// ---------- 검색 · 내보내기 ----------
+app.get('/api/search', (req, res) => res.json(searchMessages({ q: req.query.q, chatId: req.query.chat || null, userName: getSettings().user_name || '나' })));
+app.get('/api/chats/:id/export', (req, res) => {
+  try {
+    const f = exportChat(req.params.id, { format: String(req.query.format || 'txt'), thinking: req.query.thinking === '1', times: req.query.times === '1', userName: settingsFor(req.params.id).user_name || '나' });
+    res.setHeader('Content-Type', f.type);
+    res.setHeader('Content-Disposition', `attachment; filename="sumsum.${f.name.split('.').pop()}"; filename*=UTF-8''${encodeURIComponent(f.name)}`);
+    res.send(f.body);
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 // ---------- 숨숨집 업데이트 ----------
