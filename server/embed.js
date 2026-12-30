@@ -56,6 +56,12 @@ export async function vectorsFor({ apiKey, model, kind, items, chatId }) {
   return out;
 }
 
+// Qwen 임베딩은 검색하는 쪽 문장에만 지시문을 붙이면 더 정확하다 (저장된 기억·로어 쪽은 그대로).
+export function queryText(model, q) {
+  if (!/qwen.*embed/i.test(String(model || ''))) return q;
+  return `Instruct: Given recent lines from a roleplay story, retrieve the memories and world lore entries that are relevant to them\nQuery:${q}`;
+}
+
 export function cosine(a, b) {
   let d = 0; let na = 0; let nb = 0;
   const n = Math.min(a.length, b.length);
@@ -73,7 +79,7 @@ export async function semanticPick({ apiKey, s, chatId, characterId, history, us
   if (!query.trim()) return out;
   const topK = Math.max(1, Math.min(20, Number(s.embed_top_k) || 4));
   const th = Math.max(0, Math.min(1, Number(s.embed_threshold) || 0.35));
-  const [qv] = await embedTexts({ apiKey, model, texts: [query], chatId });
+  const [qv] = await embedTexts({ apiKey, model, texts: [queryText(model, query)], chatId });
   if (!qv) return out;
   const q = new Float32Array(qv);
 
