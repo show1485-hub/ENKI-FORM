@@ -1246,3 +1246,68 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .ghost-turn.ai { padding-left: 10px; border-left: 2px solid #cfc3ef; }
 .composer-inner .ghost-btn { flex: none; width: 38px; height: 38px; margin-right: -4px; }
 .composer-inner .send { flex: none; }
+
+/* 숨숨폰: 너튜브 */
+.yt-card { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 0; margin: 0 0 12px; color: inherit; }
+.yt-thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; background: linear-gradient(135deg, #3b3340, #6b5560); display: flex; align-items: center; justify-content: center; padding: 10px; overflow: hidden; }
+.yt-thumb span { color: #f4e9e1; font-size: 12px; text-align: center; line-height: 1.4; opacity: .9; }
+.yt-thumb em { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.75); color: #fff; font-style: normal; font-size: 11px; padding: 1px 5px; border-radius: 4px; }
+.yt-meta { padding: 6px 2px 0; display: flex; flex-direction: column; gap: 2px; }
+.yt-meta b { font-size: 13.5px; line-height: 1.35; }
+.yt-meta small { font-size: 11.5px; color: #8a7d76; }
+.yt-rep { color: #d0453c; font-weight: 800; }
+.yt-player { position: relative; aspect-ratio: 16 / 9; margin: -4px -12px 10px; background: #141114; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #fff; padding: 12px; }
+.yt-player > span { width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.yt-player small { font-size: 11.5px; opacity: .75; text-align: center; }
+.yt-player em { position: absolute; left: 10px; bottom: 8px; font-size: 11px; font-style: normal; opacity: .8; }
+.yt-title { font-size: 15px; margin: 0 0 4px; line-height: 1.35; }
+.yt-sub { font-size: 11.5px; color: #8a7d76; margin-bottom: 10px; }
+.yt-ch { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.yt-ch div { flex: 1; display: flex; flex-direction: column; }
+.yt-ch small { font-size: 11px; color: #8a7d76; }
+.yt-ch em { font-style: normal; background: #2b2426; color: #fff; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 700; }
+.yt-av { width: 34px; height: 34px; border-radius: 50%; background: #e7c9b8; color: #6b4a3a; display: flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
+.yt-av.sm { width: 26px; height: 26px; font-size: 12px; }
+.yt-pills { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.yt-pills span { background: #f1e9e3; border-radius: 999px; padding: 5px 11px; font-size: 12px; }
+.yt-desc { background: #f4eee9; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; white-space: pre-wrap; line-height: 1.5; margin-bottom: 6px; }
+.yt-scenes { margin: 0 0 6px; padding-left: 20px; font-size: 12.5px; line-height: 1.6; }
+.yt-cmt { display: flex; gap: 8px; margin: 0 0 10px; }
+.yt-cmt b { font-size: 11.5px; color: #6f625b; }
+.yt-cmt p { margin: 2px 0; font-size: 13px; line-height: 1.45; }
+.yt-cmt small { font-size: 11px; color: #9a8d86; }
+/* 너튜브 뮤직 */
+.ym-trk { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 7px 2px; text-align: left; color: inherit; }
+.ym-trk div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ym-trk b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ym-trk small { font-size: 11.5px; color: #8a7d76; }
+.ym-trk em { font-style: normal; font-size: 11.5px; color: #9a8d86; }
+.ym-art { width: 40px; height: 40px; border-radius: 8px; background: linear-gradient(135deg, #4b3c46, #b57a86); color: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
+.ym-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 6px; }
+.ym-chips button { flex: none; border: 1px solid #e3d6cc; background: #fff; border-radius: 999px; padding: 5px 11px; font-size: 12px; }
+.ym-chips button.on { background: #3a3236; color: #fff; border-color: #3a3236; }
+.ym-head { display: flex; align-items: center; gap: 12px; margin: 6px 0 8px; }
+.ym-head div { display: flex; flex-direction: column; }
+.ym-head small { font-size: 11.5px; color: #8a7d76; }
+.ym-cover { width: 58px; height: 58px; border-radius: 10px; background: linear-gradient(135deg, #3a3236, #d9825b); color: #fff; font-size: 24px; display: flex; align-items: center; justify-content: center; }
+.ym-now { text-align: center; }
+.ym-disc { width: 62%; aspect-ratio: 1; margin: 6px auto 14px; border-radius: 16px; background: linear-gradient(135deg, #3a3236, #b57a86 60%, #f0c3a6); display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 26px rgba(60,40,40,.25); }
+.ym-disc span { font-size: 46px; color: rgba(255,255,255,.9); }
+.ym-now h3 { margin: 0; font-size: 17px; }
+.ym-artist { color: #8a7d76; font-size: 13px; margin: 2px 0 12px; }
+.ym-bar { height: 4px; background: #eadfd7; border-radius: 4px; overflow: hidden; }
+.ym-bar i { display: block; width: 22%; height: 100%; background: #3a3236; }
+.ym-time { display: flex; justify-content: space-between; font-size: 11px; color: #9a8d86; margin: 4px 0 6px; }
+.ym-ctrl { display: flex; justify-content: center; align-items: center; gap: 26px; font-size: 22px; margin-bottom: 10px; }
+.ym-ctrl b { width: 52px; height: 52px; border-radius: 50%; background: #3a3236; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.ym-about { font-size: 12.5px; color: #6f625b; background: #f4eee9; border-radius: 10px; padding: 8px 10px; text-align: left; }
+.ym-lyr { text-align: left; font-size: 13.5px; line-height: 1.75; }
+.ym-lyr p { margin: 0; }
+/* 클롸드 */
+.cl-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 10px 0 14px; font-size: 15px; }
+.cl-chat { display: flex; flex-direction: column; gap: 10px; }
+.cl-msg { display: flex; gap: 8px; max-width: 92%; font-size: 13.5px; line-height: 1.55; }
+.cl-msg.me { align-self: flex-end; }
+.cl-msg.me > div { background: #efe3d8; border-radius: 14px 14px 4px 14px; padding: 8px 12px; }
+.cl-msg.ai > div { padding: 2px 0; }
+.cl-dot { color: #D9825B; font-size: 16px; flex: none; line-height: 1.4; }

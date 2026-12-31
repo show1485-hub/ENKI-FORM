@@ -40,6 +40,9 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
       if (c.s === 'events') cache.events = await api(`/api/chats/${chatId}/phone/events`);
       if (c.s === 'gallery') cache.gallery = await api(`/api/chats/${chatId}/phone/gallery`);
       if (c.s === 'browser') cache.browse = await api(`/api/chats/${chatId}/phone/browser?owner=${encodeURIComponent(owner)}`);
+      if (c.s === 'tube' || c.s === 'music' || c.s === 'claude') cache[c.s] = await api(`/api/chats/${chatId}/phone/media/${c.s}?owner=${encodeURIComponent(owner)}`);
+      if ((c.s === 'video' || c.s === 'song' || c.s === 'cthread') && c.id) cache.media = await api(`/api/phone/media/${c.id}`);
+      if (c.s === 'cthread' && !c.id) cache.media = null;
       if (c.s === 'web') { cache.web = await api(`/api/phone/browse/${c.id}`); if (cache.web.kind === 'search' && !cache.web.data.results) { busy = 'fill'; draw(); try { cache.web = await api(`/api/phone/browse/${c.id}/fill`, { method: 'POST' }); } catch (e) { toast(e.message); } busy = ''; } }
     } catch (e) { toast(e.message); }
     if (alive) draw();
@@ -50,8 +53,11 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   const ICO_X = '<svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><text x="20" y="30.5" text-anchor="middle" font-size="30" font-weight="900" font-family="Pretendard, system-ui, sans-serif" fill="#fff">X</text></svg>';
   const ICO_IG = '<svg viewBox="0 0 40 40" width="44" height="44" aria-hidden="true"><rect x="9" y="7" width="22" height="26" rx="3" fill="#fff"/><rect x="12" y="10" width="16" height="14" rx="1.5" fill="#F6B39C"/><path d="M20 21.5s-4.2-2.6-4.2-5.2a2.2 2.2 0 0 1 4.2-.9 2.2 2.2 0 0 1 4.2.9c0 2.6-4.2 5.2-4.2 5.2z" fill="#fff"/></svg>';
   const ICO_WEB = '<svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><circle cx="20" cy="20" r="12" fill="none" stroke="#fff" stroke-width="2.6"/><ellipse cx="20" cy="20" rx="5.5" ry="12" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M8.5 16h23M8.5 24h23" stroke="#fff" stroke-width="2.2"/></svg>';
-  const APPS_ME = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '메모', '📝', '#F3D27A'], ['sns:chirp', 'X', ICO_X, '#2B2B2E'], ['sns:nyang', '인스타그램', ICO_IG, 'linear-gradient(135deg,#F7A07A,#E9739B 55%,#B27BD6)'], ['browser', '브라우저', ICO_WEB, '#5FA8D8'], ['events', '일정', '📅', '#F29C7A'], ['gallery', '갤러리', '🖼️', '#B9A3E3'], ['weather', '날씨', '⛅', '#9DD3E8'], ['settings', '설정', '⚙️', '#B8AFA6']];
-  const APPS_CHAR = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '비밀 일기', '📔', '#F3D27A'], ['sns:chirp', 'X', ICO_X, '#2B2B2E'], ['sns:nyang', '인스타그램', ICO_IG, 'linear-gradient(135deg,#F7A07A,#E9739B 55%,#B27BD6)'], ['browser', '브라우저', ICO_WEB, '#5FA8D8'], ['weather', '날씨', '⛅', '#9DD3E8']];
+  const ICO_TUBE = '<svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><path d="M16 13.5v13l11-6.5z" fill="#fff"/></svg>';
+  const ICO_MUSIC = '<svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><circle cx="20" cy="20" r="11" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M17.5 15v10.5M17.5 15l6-1.6v8.6" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="15.8" cy="25.5" r="2.2" fill="#fff"/><circle cx="21.8" cy="22" r="2.2" fill="#fff"/></svg>';
+  const ICO_CLAUDE = '<svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><g stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M20 9v22M9 20h22M12.5 12.5l15 15M27.5 12.5l-15 15"/></g><circle cx="20" cy="20" r="3.4" fill="#fff"/></svg>';
+  const APPS_ME = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '메모', '📝', '#F3D27A'], ['sns:chirp', 'X', ICO_X, '#2B2B2E'], ['sns:nyang', '인스타그램', ICO_IG, 'linear-gradient(135deg,#F7A07A,#E9739B 55%,#B27BD6)'], ['browser', '브라우저', ICO_WEB, '#5FA8D8'], ['tube', '너튜브', ICO_TUBE, '#E8574F'], ['music', '너튜브 뮤직', ICO_MUSIC, '#3A3236'], ['claude', '클롸드', ICO_CLAUDE, '#D9825B'], ['events', '일정', '📅', '#F29C7A'], ['gallery', '갤러리', '🖼️', '#B9A3E3'], ['weather', '날씨', '⛅', '#9DD3E8'], ['settings', '설정', '⚙️', '#B8AFA6']];
+  const APPS_CHAR = [['msgs', '메시지', '💬', '#7FC8A9'], ['contacts', '연락처', '👥', '#8FB7E8'], ['notes', '비밀 일기', '📔', '#F3D27A'], ['sns:chirp', 'X', ICO_X, '#2B2B2E'], ['sns:nyang', '인스타그램', ICO_IG, 'linear-gradient(135deg,#F7A07A,#E9739B 55%,#B27BD6)'], ['browser', '브라우저', ICO_WEB, '#5FA8D8'], ['tube', '너튜브', ICO_TUBE, '#E8574F'], ['music', '너튜브 뮤직', ICO_MUSIC, '#3A3236'], ['claude', '클롸드', ICO_CLAUDE, '#D9825B'], ['weather', '날씨', '⛅', '#9DD3E8']];
   const head = (title, right = '') => `<header class="ph-head"><button class="ph-back" data-back aria-label="뒤로">‹</button><b>${title}</b><span class="ph-right">${right}</span></header>`;
   const spin = (t) => `<span class="ph-spin"></span> ${t}`;
 
@@ -216,6 +222,84 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   // ---------- 브라우저 ----------
   const KIND = { news: '📰', wiki: '📚', forum: '💬', blog: '✏️', shop: '🛍️', video: '▶️', etc: '🔗' };
   const searchBar = (q = '') => `<form class="wb-bar" id="wbForm"><span>🔍</span><input id="wbQ" value="${esc(q)}" placeholder="${isMe() ? '검색어 또는 주소' : `${esc(ownerName())}의 브라우저`}" ${isMe() ? '' : 'disabled'} autocomplete="off"></form>`;
+  // ---------- 너튜브 ----------
+  const vidCard = (v, attr, extra = '') => `<button class="yt-card" ${attr} ${busy ? 'disabled' : ''}><div class="yt-thumb"><span>${esc(v.thumb || v.title)}</span>${v.dur ? `<em>${esc(v.dur)}</em>` : ''}</div><div class="yt-meta"><b>${esc(v.title)}</b><small>${esc(v.channel)}${v.views ? ` · ${esc(v.views)}` : ''}${v.ago ? ` · ${esc(v.ago)}` : ''}${extra}</small></div></button>`;
+  function screenTube() {
+    const list = cache.tube || [];
+    if (!isMe()) {
+      const w = list.filter((m) => m.kind === 'watched');
+      return `${head(`${esc(ownerName())}의 너튜브`)}<div class="ph-body yt">
+        <button class="ph-btn wide" data-mpeek ${busy ? 'disabled' : ''}>${busy === 'mpeek' ? spin('몰래 보는 중…') : '👀 시청 기록 훔쳐보기'}</button>
+        ${w.length ? `<div class="ph-sub">시청 기록</div>${w.map((m) => vidCard(m.data.video, `data-vopen="${m.id}"`, `${m.data.times > 1 ? ` · <b class="yt-rep">${m.data.times}번 봄</b>` : ''} · ${ago(m.created_at)}`)).join('')}` : '<div class="ph-empty">아직 기록을 못 봤어요.</div>'}</div>`;
+    }
+    const sel = list.find((m) => m.id === cur().mid) || list.find((m) => m.kind === 'feed' || m.kind === 'search');
+    const seen = list.filter((m) => m.kind === 'video').slice(0, 6);
+    return `${head('너튜브', list.length ? '<button data-mclear aria-label="기록 지우기">🗑</button>' : '')}<div class="ph-body yt">
+      <form class="wb-bar" id="ytForm"><span>🔍</span><input id="ytQ" placeholder="너튜브 검색" autocomplete="off" value="${esc(sel?.kind === 'search' ? sel.title : '')}"></form>
+      <button class="ph-btn wide" data-mfeed ${busy ? 'disabled' : ''}>${busy === 'mfeed' ? spin('불러오는 중…') : '🏠 홈 추천 새로 불러오기'}</button>
+      ${busy === 'msearch' ? `<div class="ph-empty">${spin('검색하는 중…')}</div>` : ''}
+      ${sel ? `<div class="ph-sub">${sel.kind === 'search' ? `「${esc(sel.title)}」 검색 결과` : '홈 추천'}</div>${sel.data.videos.map((v, i) => vidCard(v, `data-vpick="${sel.id}:${i}"`)).join('')}` : '<div class="ph-empty">세계관 속 너튜브예요.<br>추천을 불러오거나 검색해 보세요.</div>'}
+      ${seen.length ? `<div class="ph-sub">최근 본 영상</div>${seen.map((m) => vidCard(m.data.video, `data-vopen="${m.id}"`)).join('')}` : ''}</div>`;
+  }
+  function screenVideo() {
+    const m = cache.media; if (!m) return head('너튜브');
+    const d = m.data; const v = d.video || {};
+    if (!d.desc && !d.comments) return `${head('너튜브')}<div class="ph-body yt"><div class="yt-player"><span>▶</span><small>${esc(v.thumb || v.title)}</small></div><h3 class="yt-title">${esc(v.title)}</h3><div class="ph-empty">${busy === 'vopen' ? spin('영상 불러오는 중…') : `<button class="ph-btn" data-vload>▶ 영상 보기</button>`}</div></div>`;
+    return `${head('너튜브')}<div class="ph-body yt">
+      <div class="yt-player"><span>▶</span><small>${esc(v.thumb || v.title)}</small>${v.dur ? `<em>0:00 / ${esc(v.dur)}</em>` : ''}</div>
+      <h3 class="yt-title">${esc(v.title)}</h3><div class="yt-sub">${esc(v.views || '')}${v.ago ? ` · ${esc(v.ago)}` : ''}</div>
+      <div class="yt-ch"><span class="yt-av">${esc((v.channel || '?')[0])}</span><div><b>${esc(v.channel)}</b><small>${esc(d.subs || '')}</small></div><em>구독</em></div>
+      <div class="yt-pills"><span>👍 ${esc(d.likes || '')}</span><span>↗ 공유</span><span>⬇ 저장</span></div>
+      ${d.desc ? `<div class="yt-desc">${esc(d.desc)}</div>` : ''}
+      ${d.scenes?.length ? `<div class="ph-sub">영상 속 장면</div><ol class="yt-scenes">${d.scenes.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+      ${d.comments?.length ? `<div class="ph-sub">댓글 ${d.comments.length}</div>${d.comments.map((c) => `<div class="yt-cmt"><span class="yt-av sm">${esc((c.author || '?')[0])}</span><div><b>@${esc(c.author)}</b><p>${esc(c.text)}</p><small>👍 ${kn(c.likes)}</small></div></div>`).join('')}` : ''}
+      ${d.next?.length && isMe() ? `<div class="ph-sub">다음 동영상</div>${d.next.map((x, i) => vidCard(x, `data-vnext="${i}"`)).join('')}` : ''}
+      ${busy === 'vopen' ? `<div class="ph-empty">${spin('영상 불러오는 중…')}</div>` : ''}</div>`;
+  }
+  // ---------- 너튜브 뮤직 ----------
+  const trk = (t, attr, extra = '') => `<button class="ym-trk" ${attr} ${busy ? 'disabled' : ''}><span class="ym-art">♪</span><div><b>${esc(t.title)}</b><small>${esc(t.artist)}${t.mood ? ` · ${esc(t.mood)}` : ''}${extra}</small></div><em>${esc(t.dur || '')}</em></button>`;
+  function screenMusic() {
+    const list = cache.music || [];
+    const lists = list.filter((m) => m.kind === 'list'); const played = list.filter((m) => m.kind === 'played'); const songs = list.filter((m) => m.kind === 'song').slice(0, 5);
+    const sel = lists.find((m) => m.id === cur().mid) || lists[0];
+    return `${head(isMe() ? '너튜브 뮤직' : `${esc(ownerName())}의 뮤직`, isMe() && list.length ? '<button data-mclear aria-label="기록 지우기">🗑</button>' : '')}<div class="ph-body ym">
+      ${isMe() ? `<form class="wb-bar" id="ymForm"><span>🔍</span><input id="ymQ" placeholder="노래·가수·분위기 검색" autocomplete="off"></form>
+        <button class="ph-btn wide" data-mfeed ${busy ? 'disabled' : ''}>${busy === 'mfeed' ? spin('고르는 중…') : '🎧 지금 어울리는 플레이리스트'}</button>`
+        : `<button class="ph-btn wide" data-mpeek ${busy ? 'disabled' : ''}>${busy === 'mpeek' ? spin('몰래 보는 중…') : '👀 재생 기록 훔쳐보기'}</button>`}
+      ${busy === 'msearch' ? `<div class="ph-empty">${spin('찾는 중…')}</div>` : ''}
+      ${lists.length > 1 ? `<div class="ym-chips">${lists.slice(0, 8).map((m) => `<button data-mlist="${m.id}" class="${m.id === sel?.id ? 'on' : ''}">${m.data.own ? '📁 ' : ''}${esc(m.title)}</button>`).join('')}</div>` : ''}
+      ${sel ? `<div class="ym-head"><span class="ym-cover">♫</span><div><b>${esc(sel.title)}</b><small>${sel.data.own ? `${esc(ownerName())}이 만든 플레이리스트` : '추천'} · ${sel.data.tracks.length}곡</small></div></div>${sel.data.tracks.map((t, i) => trk(t, `data-tpick="${sel.id}:${i}"`)).join('')}` : ''}
+      ${played.length ? `<div class="ph-sub">최근 재생</div>${played.map((m) => trk(m.data.track, `data-tpick="p:${m.id}"`, `${m.data.plays > 1 ? ` · <b class="yt-rep">${m.data.plays}회 재생</b>` : ''} · ${ago(m.created_at)}`)).join('')}` : ''}
+      ${songs.length ? `<div class="ph-sub">최근 들은 곡</div>${songs.map((m) => trk(m.data.track, `data-sopen="${m.id}"`)).join('')}` : ''}
+      ${!list.length && !busy ? `<div class="ph-empty">${isMe() ? '세계관 속 노래를 들어 보세요.' : '아직 기록을 못 봤어요.'}</div>` : ''}</div>`;
+  }
+  function screenSong() {
+    const m = cache.media; if (!m) return head('재생 중');
+    const t = m.data.track || {};
+    return `${head('재생 중')}<div class="ph-body ym ym-now">
+      <div class="ym-disc"><span>♫</span></div>
+      <h3>${esc(t.title)}</h3><div class="ym-artist">${esc(t.artist)}</div>
+      <div class="ym-bar"><i></i></div><div class="ym-time"><span>0:42</span><span>${esc(t.dur || '')}</span></div>
+      <div class="ym-ctrl"><span>⏮</span><b>⏸</b><span>⏭</span></div>
+      ${m.data.about ? `<div class="ym-about">${esc(m.data.about)}</div>` : ''}
+      ${m.data.lyrics?.length ? `<div class="ph-sub">가사</div><div class="ym-lyr">${m.data.lyrics.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : ''}</div>`;
+  }
+  // ---------- 클롸드 ----------
+  function screenClaude() {
+    const list = cache.claude || [];
+    return `${head(isMe() ? '클롸드' : `${esc(ownerName())}의 클롸드`, isMe() && list.length ? '<button data-mclear aria-label="기록 지우기">🗑</button>' : '')}<div class="ph-body cl">
+      <div class="cl-hero">${ICO_CLAUDE.replace('#fff', '#D9825B').replace('#fff', '#D9825B').replace('width="38" height="38"', 'width="46" height="46"')}<b>${isMe() ? '무엇을 도와드릴까요?' : '대화 기록'}</b></div>
+      ${isMe() ? '<button class="ph-btn wide" data-cnew>✏️ 새 대화</button>' : `<button class="ph-btn wide" data-mpeek ${busy ? 'disabled' : ''}>${busy === 'mpeek' ? spin('몰래 보는 중…') : '👀 대화 기록 훔쳐보기'}</button>`}
+      ${list.length ? `<div class="ph-sub">최근 대화</div><ul class="wb-hist">${list.map((m) => `<li><button data-copen="${m.id}"><span>💬</span><div><b>${esc(m.title)}</b><small>${esc((m.data.msgs || []).find((x) => x.role === 'ai')?.text?.slice(0, 40) || '')}</small></div><em>${ago(m.created_at)}</em></button></li>`).join('')}</ul>` : `<div class="ph-empty">${isMe() ? '세계관 속 AI 비서예요. 뭐든 물어보세요.' : '아직 기록을 못 봤어요.'}</div>`}</div>`;
+  }
+  function screenCThread() {
+    const m = cache.media; const msgs = m?.data?.msgs || [];
+    return `${head(esc(m?.title || '새 대화'))}<div class="ph-body cl cl-chat" id="phChat">
+      ${msgs.map((x) => `<div class="cl-msg ${x.role === 'user' ? 'me' : 'ai'}">${x.role === 'ai' ? '<span class="cl-dot">✳</span>' : ''}<div>${esc(x.text).replace(/\n/g, '<br>')}</div></div>`).join('') || '<div class="ph-empty">무엇이든 물어보세요.</div>'}
+      ${busy === 'csend' ? `<div class="cl-msg ai"><span class="cl-dot">✳</span><div>${spin('생각하는 중…')}</div></div>` : ''}</div>
+      ${isMe() ? `<form class="ph-compose" id="clForm"><input id="clIn" placeholder="클롸드에게 물어보기" autocomplete="off" ${busy ? 'disabled' : ''}><button class="ph-send" aria-label="보내기">↑</button></form>` : ''}`;
+  }
+
   function screenBrowser() {
     const list = cache.browse || [];
     return `${head(isMe() ? '브라우저' : `${esc(ownerName())}의 브라우저`, list.length && isMe() ? '<button data-wbclear aria-label="기록 지우기">🗑</button>' : '')}
@@ -288,7 +372,7 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   function draw() {
     if (!alive || !data) return;
     const c = cur();
-    const sc = { home: screenHome, msgs: screenMsgs, thread: screenThread, contacts: screenContacts, contact: screenContact, pick: screenPick, notes: screenNotes, note: screenNote, sns: screenSns, events: screenEvents, gallery: screenGallery, browser: screenBrowser, web: screenWeb, weather: screenWeather, settings: screenSettings }[c.s] || screenHome;
+    const sc = { home: screenHome, msgs: screenMsgs, thread: screenThread, contacts: screenContacts, contact: screenContact, pick: screenPick, notes: screenNotes, note: screenNote, sns: screenSns, events: screenEvents, gallery: screenGallery, browser: screenBrowser, web: screenWeb, tube: screenTube, video: screenVideo, music: screenMusic, song: screenSong, claude: screenClaude, cthread: screenCThread, weather: screenWeather, settings: screenSettings }[c.s] || screenHome;
     const keepIn = document.getElementById('phIn')?.value || '';
     const chatEl = document.getElementById('phChat'); const nearBottom = !chatEl || chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 80;
     root.innerHTML = `<div class="ph-stage"><a class="ph-exit" href="${esc(backHref)}">‹ 이야기로</a>
@@ -322,6 +406,30 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
     if (d.spy) { owner = d.spy; stack.length = 1; await load(); return; }
     if (d.open) { const [s, app] = d.open.split(':'); go(s, app ? { app } : {}); return; }
     if (d.thread) { go('thread', { id: d.thread }); return; }
+    // 너튜브 · 뮤직 · 클롸드
+    const app = cur().s === 'video' ? 'tube' : cur().s === 'song' ? 'music' : cur().s;
+    if ('mfeed' in d) { busy = 'mfeed'; draw(); try { const r = await api(`/api/chats/${chatId}/phone/media/${app}/feed`, { method: 'POST', body: { owner } }); busy = ''; cur().mid = r.id; await load(); } catch (err) { fail(err); } return; }
+    if ('mpeek' in d) { busy = 'mpeek'; draw(); try { await api(`/api/chats/${chatId}/phone/media/${app}/peek`, { method: 'POST', body: { owner } }); busy = ''; await load(); } catch (err) { fail(err); } return; }
+    if ('mclear' in d) { if (!confirm('기록을 모두 지울까요?')) return; await api(`/api/chats/${chatId}/phone/media/${app}?owner=${encodeURIComponent(owner)}`, { method: 'DELETE' }); cur().mid = null; await load(); return; }
+    if (d.vpick || d.vnext) {
+      const v = d.vpick ? (() => { const [mid, i] = d.vpick.split(':'); return cache.tube.find((m) => m.id === mid).data.videos[Number(i)]; })() : cache.media.data.next[Number(d.vnext)];
+      busy = 'vopen'; draw();
+      try { const r = await api(`/api/chats/${chatId}/phone/media/tube/open`, { method: 'POST', body: { owner, item: v } }); busy = ''; if (cur().s === 'video') stack.pop(); go('video', { id: r.id }); } catch (err) { fail(err); }
+      return;
+    }
+    if (d.vopen) { go('video', { id: d.vopen }); return; }
+    if ('vload' in d) { const v = cache.media.data.video; busy = 'vopen'; draw(); try { const r = await api(`/api/chats/${chatId}/phone/media/tube/open`, { method: 'POST', body: { owner, item: v } }); busy = ''; stack.pop(); go('video', { id: r.id }); } catch (err) { fail(err); } return; }
+    if (d.mlist) { cur().mid = d.mlist; draw(); return; }
+    if (d.tpick) {
+      const [a, b2] = d.tpick.split(':');
+      const t = a === 'p' ? cache.music.find((m) => m.id === b2).data.track : cache.music.find((m) => m.id === a).data.tracks[Number(b2)];
+      busy = 'topen'; draw(); toast('곡을 불러오는 중이에요…');
+      try { const r = await api(`/api/chats/${chatId}/phone/media/music/open`, { method: 'POST', body: { owner, item: t } }); busy = ''; go('song', { id: r.id }); } catch (err) { fail(err); }
+      return;
+    }
+    if (d.sopen) { go('song', { id: d.sopen }); return; }
+    if ('cnew' in d) { go('cthread', { id: '' }); return; }
+    if (d.copen) { go('cthread', { id: d.copen }); return; }
     if ('newthread' in d) { go('pick', { sel: [] }); return; }
     if (d.pickc) { const sel = cur().sel; const i = sel.indexOf(d.pickc); if (i >= 0) sel.splice(i, 1); else sel.push(d.pickc); draw(); return; }
     if ('startthread' in d) { try { const t = await api(`/api/chats/${chatId}/phone/threads`, { method: 'POST', body: { members: cur().sel, title: document.getElementById('tTitle')?.value || '' } }); stack.pop(); go('thread', { id: t.id }); } catch (err) { toast(err.message); } return; }
@@ -389,6 +497,20 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
     if (e.target.id === 'phForm') { const inp = document.getElementById('phIn'); const t = inp.value.trim(); if (!t) return; inp.value = ''; await sendMsg(t); document.getElementById('phIn')?.focus(); return; }
     if (e.target.id === 'snsForm') { const t = document.getElementById('snsIn').value.trim(); const ph = document.getElementById('snsPh').value.trim(); if (!t) { toast('문구를 적어 주세요.'); return; } busy = 'post'; draw(); try { cache.sns = await api(`/api/chats/${chatId}/phone/sns/${cur().app}/post`, { method: 'POST', body: { text: t, photo: ph } }); busy = ''; draw(); watchImages(); } catch (err) { fail(err); } return; }
     if (e.target.dataset.cform) { const pid = e.target.dataset.cform; const t = e.target.querySelector('input').value.trim(); if (!t) return; busy = `c${pid}`; draw(); try { const p = await api(`/api/phone/posts/${pid}/comment`, { method: 'POST', body: { text: t } }); cache.sns = cache.sns.map((x) => (x.id === pid ? p : x)); busy = ''; draw(); } catch (err) { fail(err); } return; }
+    if (e.target.id === 'ytForm' || e.target.id === 'ymForm') {
+      const q = document.getElementById(e.target.id === 'ytForm' ? 'ytQ' : 'ymQ').value.trim(); if (!q) return;
+      busy = 'msearch'; draw();
+      try { const r = await api(`/api/chats/${chatId}/phone/media/${e.target.id === 'ytForm' ? 'tube' : 'music'}/feed`, { method: 'POST', body: { owner, q } }); busy = ''; cur().mid = r.id; await load(); } catch (err) { fail(err); }
+      return;
+    }
+    if (e.target.id === 'clForm') {
+      const t = document.getElementById('clIn').value.trim(); if (!t) return;
+      const c = cur(); cache.media = cache.media || { title: t.slice(0, 40), data: { msgs: [] } }; cache.media.data.msgs = [...(cache.media.data.msgs || []), { role: 'user', text: t }];
+      busy = 'csend'; draw();
+      try { const r = await api(`/api/chats/${chatId}/phone/claude/send`, { method: 'POST', body: { text: t, thread_id: c.id || null } }); busy = ''; c.id = r.id; cache.media = r; draw(); } catch (err) { fail(err); }
+      const ch = document.getElementById('phChat'); if (ch) ch.scrollTop = ch.scrollHeight;
+      return;
+    }
     if (e.target.id === 'wbForm') {
       const q = document.getElementById('wbQ').value.trim(); if (!q) return;
       busy = 'search'; draw();

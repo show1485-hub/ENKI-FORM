@@ -421,3 +421,96 @@ export function phoneTail(chatId, userName = '나') {
   if (evs.length) L.push(`잡힌 일정: ${evs.map((e) => `${e.title}${e.when_text ? `(${e.when_text})` : ''}`).join(', ')}`);
   return [L.join('\n')];
 }
+
+// =====================================================================
+// 너튜브 · 너튜브 뮤직 · 클롸드 (세계관 속 앱)
+// =====================================================================
+db.exec(`CREATE TABLE IF NOT EXISTS phone_media (id TEXT PRIMARY KEY, chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE, owner TEXT NOT NULL, app TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL)`);
+db.exec('CREATE INDEX IF NOT EXISTS phone_media_chat ON phone_media(chat_id, owner, app, created_at)');
+const mediaRow = (r) => (r ? { id: r.id, owner: r.owner, app: r.app, kind: r.kind, title: r.title, data: P(r.data, {}), created_at: r.created_at } : null);
+export const MEDIA_APPS = ['tube', 'music', 'claude'];
+export const listMedia = (chatId, owner, app) => db.prepare('SELECT * FROM phone_media WHERE chat_id = ? AND owner = ? AND app = ? ORDER BY created_at DESC LIMIT 80').all(chatId, owner, app).map(mediaRow);
+export const getMedia = (id) => mediaRow(db.prepare('SELECT * FROM phone_media WHERE id = ?').get(id));
+function addMedia(chatId, owner, app, kind, title, data, at = now()) {
+  const id = newId();
+  db.prepare('INSERT INTO phone_media(id, chat_id, owner, app, kind, title, data, created_at) VALUES(?,?,?,?,?,?,?,?)').run(id, chatId, owner, app, kind, String(title || '').slice(0, 200), JSON.stringify(data), at);
+  return getMedia(id);
+}
+const saveMedia = (id, data, title) => { db.prepare('UPDATE phone_media SET data = ?, title = COALESCE(?, title) WHERE id = ?').run(JSON.stringify(data), title ?? null, id); return getMedia(id); };
+export const clearMedia = (chatId, owner, app) => db.prepare('DELETE FROM phone_media WHERE chat_id = ? AND owner = ? AND app = ?').run(chatId, owner, app);
+const whoOf = (ctx, owner) => (owner === 'me' ? ctx.userName : getContact(owner)?.name || '?');
+const cleanVid = (v) => ({ title: String(v.title || '').slice(0, 120), channel: String(v.channel || '').slice(0, 40), views: String(v.views || ''), ago: String(v.ago || ''), dur: String(v.dur || ''), thumb: String(v.thumb || '').slice(0, 160) });
+const cleanTrack = (t) => ({ title: String(t.title || '').slice(0, 80), artist: String(t.artist || '').slice(0, 40), mood: String(t.mood || '').slice(0, 40), dur: String(t.dur || '') });
+
+const TUBE_RULE = '세계관 속 동영상 사이트 「너튜브」다. 실존 유튜버·연예인·브랜드·실제 영상은 쓰지 않는다. 세계관에 맞는 가상의 채널(뉴스, 브이로그, 먹방, 강의, 게임, 동물, ASMR, 음악, 쇼츠 등)과 영상을 만든다. 이야기 속 사건·장소·인물이 은근히 드러나면 좋다. 제목은 실제 동영상 제목처럼 (이모지·괄호·자극적인 말투 가능). views 는 "조회수 3.2만회", ago 는 "2일 전", dur 는 "12:04" 형식. thumb 는 썸네일 장면 한 줄 설명.';
+const VID_JSON = '{"title":"","channel":"","views":"","ago":"","dur":"","thumb":""}';
+export async function tubeFeed({ conn, chatId, ctx, owner, q = '' }) {
+  const who = whoOf(ctx, owner);
+  const sys = `${PHONE_RULE(ctx)}\n${TUBE_RULE}\n${q ? `${who}이 너튜브에서 「${q}」를 검색했다. 검색 결과 영상 6~8개.` : `${who}의 너튜브 홈 추천 영상 6~8개. ${who}의 취향과 요즘 관심사가 드러나게.`}\nJSON만: {"videos":[${VID_JSON}]}`;
+  const out = await ask(conn, chatId, sys, worldText(ctx, listContacts(chatId)), 2200);
+  const videos = (out.videos || []).filter((v) => v.title).slice(0, 10).map(cleanVid);
+  if (!videos.length) throw new Error('영상을 못 불러왔어요. 다시 해 주세요.');
+  return addMedia(chatId, owner, 'tube', q ? 'search' : 'feed', q || '홈', { videos });
+}
+export async function tubeOpen({ conn, chatId, ctx, owner, video }) {
+  const v = cleanVid(video || {}); const who = whoOf(ctx, owner);
+  const sys = `${PHONE_RULE(ctx)}\n${TUBE_RULE}\n${who}이 이 영상을 열었다. 영상 설명란(2~5줄), 영상에서 무슨 일이 나오는지(scenes: 장면 3~5개, 한 줄씩), 댓글 5~8개(세계관 속 시청자들, likes 는 숫자), 다음 볼 영상 4개를 만든다.\nJSON만: {"desc":"","subs":"구독자 12만명","likes":"좋아요 1.2천","scenes":[""],"comments":[{"author":"","text":"","likes":0}],"next":[${VID_JSON}]}`;
+  const out = await ask(conn, chatId, sys, `${worldText(ctx, listContacts(chatId))}\n\n[연 영상]\n${JSON.stringify(v)}`, 3000);
+  return addMedia(chatId, owner, 'tube', 'video', v.title, { video: v, desc: String(out.desc || ''), subs: String(out.subs || ''), likes: String(out.likes || ''), scenes: (out.scenes || []).slice(0, 6).map(String), comments: (out.comments || []).slice(0, 10).map((c) => ({ author: String(c.author || '익명'), text: String(c.text || ''), likes: num(c.likes) })), next: (out.next || []).filter((x) => x.title).slice(0, 5).map(cleanVid) });
+}
+export async function tubePeek({ conn, chatId, ctx, owner }) {
+  const who = getContact(owner);
+  const prev = listMedia(chatId, owner, 'tube').filter((m) => m.kind === 'watched').slice(0, 12).map((m) => `- ${m.title}`).join('\n');
+  const sys = `${PHONE_RULE(ctx)}\n${TUBE_RULE}\n${who.name}의 너튜브 시청 기록을 몰래 본다. 최근 본 영상 6~8개. ${who.name}의 성격·고민·최근 이야기(특히 ${ctx.userName}에 대한 속마음)가 드러나게, 귀엽거나 들키면 곤란한 것도 섞는다. ago_min 은 몇 분 전, times 는 몇 번 봤는지(같은 걸 여러 번 봤으면 크게).\nJSON만: {"videos":[{"title":"","channel":"","views":"","ago":"","dur":"","thumb":"","ago_min":30,"times":1}]}`;
+  const out = await ask(conn, chatId, sys, `${worldText(ctx, listContacts(chatId))}${prev ? `\n\n[이미 본 기록 — 겹치지 않게]\n${prev}` : ''}`, 2000);
+  const made = (out.videos || []).filter((v) => v.title).slice(0, 10).map((v) => addMedia(chatId, owner, 'tube', 'watched', v.title, { video: cleanVid(v), times: Math.max(1, num(v.times, 999) || 1) }, now() - (num(v.ago_min, 60 * 24 * 30) || 600) * 60_000));
+  if (!made.length) throw new Error('시청 기록을 못 봤어요. 다시 해 주세요.');
+  return made;
+}
+
+const MUSIC_RULE = '세계관 속 음악 앱 「너튜브 뮤직」이다. 실존 가수·실제 노래·실제 가사는 절대 쓰지 않는다. 세계관에 맞는 가상의 가수·밴드·곡을 지어낸다. 곡 제목과 분위기로 듣는 사람의 마음이 드러나면 좋다. dur 는 "3:42" 형식.';
+const TRK_JSON = '{"title":"","artist":"","mood":"","dur":""}';
+export async function musicFeed({ conn, chatId, ctx, owner, q = '' }) {
+  const who = whoOf(ctx, owner);
+  const sys = `${PHONE_RULE(ctx)}\n${MUSIC_RULE}\n${q ? `${who}이 「${q}」를 검색했다. 어울리는 곡 8개.` : `${who}에게 지금 추천하는 플레이리스트 하나 (요즘 이야기 분위기에 맞게). 이름과 곡 8개.`}\nJSON만: {"name":"플레이리스트 이름","tracks":[${TRK_JSON}]}`;
+  const out = await ask(conn, chatId, sys, worldText(ctx, listContacts(chatId)), 1800);
+  const tracks = (out.tracks || []).filter((t) => t.title).slice(0, 12).map(cleanTrack);
+  if (!tracks.length) throw new Error('곡을 못 불러왔어요. 다시 해 주세요.');
+  return addMedia(chatId, owner, 'music', 'list', q || out.name || '추천', { tracks });
+}
+export async function musicOpen({ conn, chatId, ctx, owner, track }) {
+  const t = cleanTrack(track || {});
+  const sys = `${PHONE_RULE(ctx)}\n${MUSIC_RULE}\n이 가상의 곡을 재생한다. 곡 소개 한 줄(about)과, 이 곡을 위해 새로 지은 가사 10~16줄(lyrics, 실존 노래 가사를 절대 베끼지 말 것)을 만든다.\nJSON만: {"about":"","lyrics":[""]}`;
+  const out = await ask(conn, chatId, sys, `${worldText(ctx, listContacts(chatId))}\n\n[곡]\n${JSON.stringify(t)}`, 1800);
+  return addMedia(chatId, owner, 'music', 'song', t.title, { track: t, about: String(out.about || ''), lyrics: (out.lyrics || []).slice(0, 24).map(String) });
+}
+export async function musicPeek({ conn, chatId, ctx, owner }) {
+  const who = getContact(owner);
+  const sys = `${PHONE_RULE(ctx)}\n${MUSIC_RULE}\n${who.name}의 너튜브 뮤직을 몰래 본다. 최근 재생한 곡 6~8개(plays 는 재생 횟수, 반복해서 들은 곡은 크게, ago_min 은 몇 분 전)와 직접 만든 플레이리스트 2~3개(이름에 속마음이 드러나게, 곡 4~6개씩). ${who.name}의 성격과 ${ctx.userName}에 대한 마음이 드러나게.\nJSON만: {"recent":[{"title":"","artist":"","mood":"","dur":"","plays":1,"ago_min":30}],"playlists":[{"name":"","tracks":[${TRK_JSON}]}]}`;
+  const out = await ask(conn, chatId, sys, worldText(ctx, listContacts(chatId)), 2500);
+  const made = [];
+  for (const p of (out.playlists || []).slice(0, 3)) if (p.name) made.push(addMedia(chatId, owner, 'music', 'list', p.name, { tracks: (p.tracks || []).filter((t) => t.title).slice(0, 10).map(cleanTrack), own: true }));
+  for (const t of (out.recent || []).filter((x) => x.title).slice(0, 10)) made.push(addMedia(chatId, owner, 'music', 'played', t.title, { track: cleanTrack(t), plays: Math.max(1, num(t.plays, 9999) || 1) }, now() - (num(t.ago_min, 60 * 24 * 30) || 300) * 60_000));
+  if (!made.length) throw new Error('재생 기록을 못 봤어요. 다시 해 주세요.');
+  return made;
+}
+
+const CLAUDE_RULE = '세계관 속 AI 비서 앱 「클롸드」다. 친절하고 차분하며 정확하게, 세계관 안의 지식으로만 답한다(현실 세계 이야기는 하지 않는다). 답은 휴대폰 화면에 맞게 짧게(3~8줄), 필요하면 목록.';
+export async function claudeSend({ conn, chatId, ctx, threadId, text }) {
+  const th = threadId ? getMedia(threadId) : null;
+  const msgs = th?.data?.msgs ? [...th.data.msgs] : [];
+  msgs.push({ role: 'user', text: String(text).slice(0, 2000) });
+  const sys = `${PHONE_RULE(ctx)}\n${CLAUDE_RULE}\n${ctx.userName}이 클롸드에게 묻는다. 지금까지의 대화를 이어서 답한다.\nJSON만: {"answer":""}`;
+  const out = await ask(conn, chatId, sys, `${worldText(ctx, listContacts(chatId))}\n\n[클롸드 대화]\n${msgs.slice(-12).map((m) => `${m.role === 'user' ? ctx.userName : '클롸드'}: ${m.text}`).join('\n')}`, 1500);
+  msgs.push({ role: 'ai', text: String(out.answer || '…') });
+  return th ? saveMedia(th.id, { msgs }) : addMedia(chatId, 'me', 'claude', 'thread', msgs[0].text.slice(0, 40), { msgs });
+}
+export async function claudePeek({ conn, chatId, ctx, owner }) {
+  const who = getContact(owner);
+  const prev = listMedia(chatId, owner, 'claude').slice(0, 10).map((m) => `- ${m.title}`).join('\n');
+  const sys = `${PHONE_RULE(ctx)}\n${CLAUDE_RULE}\n${who.name}의 클롸드 대화 기록을 몰래 본다. 대화 3~4개. 각 대화는 ${who.name}이 클롸드에게 물은 질문 1~3개와 클롸드의 답. ${who.name}의 성격·고민·최근 이야기(특히 ${ctx.userName}에 대한 속마음)가 드러나게, 귀엽거나 들키면 곤란한 질문도 섞는다. ago_min 은 몇 분 전.\nJSON만: {"chats":[{"title":"대화 제목","ago_min":60,"msgs":[{"q":"","a":""}]}]}`;
+  const out = await ask(conn, chatId, sys, `${worldText(ctx, listContacts(chatId))}${prev ? `\n\n[이미 본 대화 — 겹치지 않게]\n${prev}` : ''}`, 3000);
+  const made = (out.chats || []).filter((c) => c.title && Array.isArray(c.msgs)).slice(0, 5).map((c) => addMedia(chatId, owner, 'claude', 'thread', c.title, { msgs: c.msgs.slice(0, 6).flatMap((m) => [{ role: 'user', text: String(m.q || '') }, { role: 'ai', text: String(m.a || '') }]).filter((m) => m.text) }, now() - (num(c.ago_min, 60 * 24 * 30) || 600) * 60_000));
+  if (!made.length) throw new Error('대화 기록을 못 봤어요. 다시 해 주세요.');
+  return made;
+}

@@ -1132,6 +1132,16 @@ app.post('/api/chats/:id/phone/browser/peek', phoneTry(async (req) => { const x 
 app.get('/api/phone/browse/:bid', phoneTry((req) => Ph.getBrowse(req.params.bid)));
 app.post('/api/phone/browse/:bid/fill', phoneTry(async (req) => { const b = Ph.getBrowse(req.params.bid); const x = phoneCtx(b.chat_id); return Ph.fillSearch({ conn: x.conn, chatId: b.chat_id, ctx: x.ctx, id: b.id }); }));
 app.delete('/api/phone/browse/:bid', phoneTry((req) => (Ph.deleteBrowse(req.params.bid), { ok: true })));
+// 너튜브 · 너튜브 뮤직 · 클롸드
+const mApp = (req) => { const a = req.params.app; if (!Ph.MEDIA_APPS.includes(a)) throw new Error('없는 앱이에요.'); return a; };
+const mOwner = (req) => String(req.body?.owner || req.query.owner || 'me');
+app.get('/api/chats/:id/phone/media/:app', phoneTry((req) => Ph.listMedia(req.params.id, mOwner(req), mApp(req))));
+app.get('/api/phone/media/:mid', phoneTry((req) => Ph.getMedia(req.params.mid) || (() => { throw new Error('기록이 없어요.'); })()));
+app.post('/api/chats/:id/phone/media/:app/feed', phoneTry(async (req) => { const a = mApp(req); const x = pc(req); const args = { conn: x.conn, chatId: req.params.id, ctx: x.ctx, owner: mOwner(req), q: String(req.body?.q || '').trim().slice(0, 100) }; return a === 'music' ? Ph.musicFeed(args) : Ph.tubeFeed(args); }));
+app.post('/api/chats/:id/phone/media/:app/open', phoneTry(async (req) => { const a = mApp(req); const x = pc(req); const args = { conn: x.conn, chatId: req.params.id, ctx: x.ctx, owner: mOwner(req) }; return a === 'music' ? Ph.musicOpen({ ...args, track: req.body?.item }) : Ph.tubeOpen({ ...args, video: req.body?.item }); }));
+app.post('/api/chats/:id/phone/media/:app/peek', phoneTry(async (req) => { const a = mApp(req); const x = pc(req); const args = { conn: x.conn, chatId: req.params.id, ctx: x.ctx, owner: mOwner(req) }; return a === 'music' ? Ph.musicPeek(args) : a === 'claude' ? Ph.claudePeek(args) : Ph.tubePeek(args); }));
+app.post('/api/chats/:id/phone/claude/send', phoneTry(async (req) => { const t = String(req.body?.text || '').trim(); if (!t) throw new Error('물어볼 말을 적어 주세요.'); const x = pc(req); return Ph.claudeSend({ conn: x.conn, chatId: req.params.id, ctx: x.ctx, threadId: req.body?.thread_id || null, text: t }); }));
+app.delete('/api/chats/:id/phone/media/:app', phoneTry((req) => (Ph.clearMedia(req.params.id, mOwner(req), mApp(req)), { ok: true })));
 app.delete('/api/chats/:id/phone/browser', phoneTry((req) => (Ph.clearBrowse(req.params.id, String(req.query.owner || 'me')), { ok: true })));
 
 // 갤러리: 장면 그림 + 메시지로 주고받은 사진(설명)
