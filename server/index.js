@@ -58,7 +58,7 @@ import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripN
 const msgRow = (r) => {
   const swipes = parse(r.swipes, ['']);
   const th = parse(r.thinking, []);
-  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', orig: r.role === 'user' && r.orig ? r.orig : undefined, thinking: th[r.swipe_idx] || '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at, speaker_id: r.speaker_id || null, proactive: !!r.proactive, bookmark: !!r.bookmark };
+  return { id: r.id, seq: r.seq, role: r.role, content: swipes[r.swipe_idx] ?? '', orig: r.role === 'user' && r.orig ? r.orig : undefined, thinking: th[r.swipe_idx] || '', swipe_idx: r.swipe_idx, swipe_count: swipes.length, usage: parse(r.usage, null), created_at: r.created_at, speaker_id: r.speaker_id || null, proactive: !!r.proactive, bookmark: !!r.bookmark, bookmark_note: r.bookmark_note || '' };
 };
 const listMessages = (chatId) => db.prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY seq').all(chatId).map(msgRow);
 // 모델에 보낼 대화 기록. 그룹이면 답변 앞에 【이름】을 붙여 누가 말했는지 알려 준다.
@@ -430,6 +430,7 @@ app.patch('/api/messages/:id', (req, res) => {
   let idx = r.swipe_idx;
   if (Number.isInteger(req.body?.swipe_idx)) idx = Math.max(0, Math.min(swipes.length - 1, req.body.swipe_idx));
   if (typeof req.body?.content === 'string') swipes[idx] = req.body.content;
+  if (typeof req.body?.bookmark_note === 'string') { const n = req.body.bookmark_note.trim().slice(0, 100); db.prepare('UPDATE messages SET bookmark_note = ?, bookmark = 1 WHERE id = ?').run(n, r.id); r.bookmark_note = n; r.bookmark = 1; }
   if (typeof req.body?.bookmark === 'boolean') { db.prepare('UPDATE messages SET bookmark = ? WHERE id = ?').run(req.body.bookmark ? 1 : 0, r.id); r.bookmark = req.body.bookmark ? 1 : 0; }
   const orig = typeof req.body?.content === 'string' && r.role === 'user' ? null : r.orig; // 직접 고치면 원문 짝은 버린다
   db.prepare('UPDATE messages SET swipes = ?, swipe_idx = ?, orig = ? WHERE id = ?').run(JSON.stringify(swipes), idx, orig, r.id);
@@ -876,6 +877,7 @@ async function generate(req, res, { chatId, targetId, history, speakerId = null,
 
 // ---------- 상태창 ----------
 if (!db.prepare('PRAGMA table_info(messages)').all().some((x) => x.name === 'bookmark')) db.exec('ALTER TABLE messages ADD COLUMN bookmark INTEGER NOT NULL DEFAULT 0');
+if (!db.prepare('PRAGMA table_info(messages)').all().some((x) => x.name === 'bookmark_note')) db.exec("ALTER TABLE messages ADD COLUMN bookmark_note TEXT NOT NULL DEFAULT ''");
 const STATUS_BUSY = new Set();
 const STATUS_ERR = new Map(); // chatId → { message_id, error }
 function lastAssistantId(chatId) { return [...listMessages(chatId)].reverse().find((m) => m.role === 'assistant' && m.content.trim())?.id || null; }

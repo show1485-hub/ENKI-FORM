@@ -2304,13 +2304,29 @@ async function viewChat(chatId, focusId = null) {
     const who = (x) => (x.role === 'user' ? (settings.user_name || '나') : isGrp() ? (memberOf(x.speaker_id || character.id)?.name || '') : character.name);
     const bg = document.createElement('div'); bg.className = 'sheet-bg';
     bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="북마크"><div class="vhead"><b>북마크 ${list.length}개</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
-      ${list.length ? list.map((x) => `<button class="model-opt bm-item" data-bmgo="${x.id}"><b>${esc(who(x))} · ${messages.indexOf(x) + 1}번째</b><span>${esc(x.content.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').slice(0, 90))}…</span></button>`).join('') : '<p class="muted" style="margin:6px 0">아직 북마크가 없어요. 메시지 아래 🔖 버튼으로 표시해 두세요.</p>'}</div>`;
-    bg.addEventListener('click', (e) => {
+      <div id="bmList"></div></div>`;
+    const ex = (x) => esc(x.content.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').slice(0, 80));
+    let editing = null;
+    const drawList = () => {
+      const list = messages.filter((x) => x.bookmark);
+      bg.querySelector('.vhead b').textContent = `북마크 ${list.length}개`;
+      bg.querySelector('#bmList').innerHTML = list.length ? list.map((x) => editing === x.id
+        ? `<div class="bm-row editing"><input class="field" id="bmNote" maxlength="100" value="${esc(x.bookmark_note)}" placeholder="북마크 이름 (예: 시우가 처음 웃은 장면)"><div class="bm-acts"><button class="btn primary" data-bmsave="${x.id}">저장</button><button class="btn" data-bmcancel>취소</button></div></div>`
+        : `<div class="bm-row"><button class="bm-go" data-bmgo="${x.id}"><b>${x.bookmark_note ? `🔖 ${esc(x.bookmark_note)}` : `${esc(who(x))} · ${messages.indexOf(x) + 1}번째`}</b><span>${x.bookmark_note ? `${esc(who(x))} · ` : ''}${ex(x)}…</span></button><div class="bm-acts"><button class="icon-btn" data-bmedit="${x.id}" aria-label="이름 고치기">${ICON.edit}</button><button class="icon-btn" data-bmdel="${x.id}" aria-label="북마크 빼기">${ICON.trash}</button></div></div>`).join('')
+        : '<p class="muted" style="margin:6px 0">아직 북마크가 없어요. 메시지 아래 🔖 버튼으로 표시해 두세요.</p>';
+      if (editing) setTimeout(() => bg.querySelector('#bmNote')?.focus(), 30);
+    };
+    bg.addEventListener('click', async (e) => {
       if (e.target === bg || e.target.closest('.close')) return bg.remove();
-      const b = e.target.closest('[data-bmgo]'); if (!b) return;
-      bg.remove(); focusTurn(b.dataset.bmgo);
+      const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+      if (d.bmgo) { bg.remove(); focusTurn(d.bmgo); return; }
+      if (d.bmedit) { editing = d.bmedit; drawList(); return; }
+      if ('bmcancel' in d) { editing = null; drawList(); return; }
+      if (d.bmsave) { const m = messages.find((x) => x.id === d.bmsave); const r = await api(`/api/messages/${m.id}`, { method: 'PATCH', body: { bookmark_note: bg.querySelector('#bmNote').value } }); m.bookmark_note = r.bookmark_note; editing = null; drawList(); return; }
+      if (d.bmdel) { const m = messages.find((x) => x.id === d.bmdel); await api(`/api/messages/${m.id}`, { method: 'PATCH', body: { bookmark: false } }); m.bookmark = false; drawList(); drawMessages(); return; }
     });
-    document.body.appendChild(bg);
+    bg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'bmNote') bg.querySelector('[data-bmsave]')?.click(); });
+    document.body.appendChild(bg); drawList();
   }
   let statusMap = Object.fromEntries((data.status || []).map((x) => [x.message_id, x])); let statusBusy = false; let statusErr = null;
   // 상태창 카드 (답변 아래, 기록에는 안 남는다)
@@ -2396,6 +2412,7 @@ async function viewChat(chatId, focusId = null) {
         <button class="icon-btn aa" id="aa" aria-label="보기 설정">Aa</button>
       </header>
       <div class="story" id="story"><div class="story-inner" id="storyInner"></div></div>
+      <div class="jump-btns"><button class="jump" id="jumpTop" aria-label="맨 위로" hidden>▲</button><button class="jump" id="jumpBot" aria-label="맨 아래로" hidden>▼</button></div>
       <div class="composer"><div class="gm-bar" id="gmBar" hidden></div><div class="composer-inner">
         <label style="flex:1;display:flex"><span class="sr">이어 쓸 내용</span><textarea id="input" rows="2" placeholder="이야기를 이어 쓰세요…"></textarea></label>
         <button class="icon-btn ghost-btn" id="ghostBtn" aria-pressed="false" aria-label="고스트 모드: 기록 안 남는 이야기 밖 대화">👻</button>
@@ -2550,12 +2567,12 @@ async function viewChat(chatId, focusId = null) {
       const brMark = bp ? `<button class="br-mark" data-act="brlist" data-id="${m.id}">${ICON.branch} 여기서 갈라진 이야기 ${bp.length}개</button>` : '';
       const pics = scenes.filter((x) => x.message_id === m.id);
       const scn = pics.length ? `<div class="scn-row">${pics.map((x) => `<button class="scn" data-act="scnview" data-sid="${esc(x.id)}" aria-label="${esc(x.caption || '장면 그림')} 크게 보기"><img src="/api/scenes/${esc(x.id)}/image" loading="lazy" alt=""></button>`).join('')}</div>` : '';
-      const wantTr = m.role === 'assistant' && m.content.trim() && (transMode() !== 'off' || transShow.has(m.id)) && !transMap[tKey(m)];
+      const wantTr = m.role === 'assistant' && m.content.trim() && (transMode() !== 'off' || transShow.has(m.id)) && !transMap[tKey(m)] && (isLast || transBusy.has(m.id) || transErr.has(m.id) || transShow.has(m.id));
       const trNote = !wantTr ? '' : transBusy.has(m.id) ? '<div class="tr-note">🌐 번역하는 중…</div>'
         : `<div class="tr-note">🌐 ${transErr.has(m.id) ? `번역을 못 했어요 — ${esc(transErr.get(m.id))}` : '아직 번역 전이에요'} <button type="button" class="txt-btn" data-act="trnow" data-id="${m.id}">${transErr.has(m.id) ? '다시 번역' : '번역하기'}</button></div>`;
       const stc = m.role !== 'assistant' ? '' : statusMap[m.id] ? statusCard(statusMap[m.id], isLast) : isLast && statusBusy ? '<div class="st-card st-wait">📋 상태창 적는 중…</div>'
         : isLast && chat.status_on && m.content.trim() ? `<div class="st-card st-miss"><span>📋 ${statusErr ? `상태창을 못 적었어요 — ${esc(statusErr)}` : '이 답변엔 아직 상태창이 없어요'}</span><button type="button" class="txt-btn" data-act="stredo" data-id="${m.id}">${statusErr ? '다시 적기' : '지금 적기'}</button></div>` : '';
-      return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}${m.bookmark ? ' bm' : ''}" id="m-${m.id}">${m.bookmark ? '<span class="bm-ribbon" aria-hidden="true"></span>' : ''}${tag}${think}<div class="turn-body"></div>${trNote}${scn}${stc}${foot}${brMark}${tools}</div>`;
+      return `<div class="turn ${cls}${isLast ? ' last' : ''}${spk ? ' grp' : ''}${m.bookmark ? ' bm' : ''}" id="m-${m.id}">${m.bookmark ? `<span class="bm-ribbon" title="${esc(m.bookmark_note || '북마크')}" aria-hidden="true"></span>` : ''}${tag}${think}<div class="turn-body"></div>${trNote}${scn}${stc}${foot}${brMark}${tools}</div>`;
     }).join('');
     if (cap) setTimeout(drawCapBar, 0);
     if (ghostOn || ghost.length) setTimeout(drawGhost, 0);
@@ -2806,6 +2823,12 @@ async function viewChat(chatId, focusId = null) {
   // (헤더가 숨겨지면 본문 높이가 바뀌어 스크롤이 다시 일어나므로 바꾼 직후엔 잠깐 무시한다.)
   let lastY = 0; let acc = 0; let quietUntil = 0; let hidden = false;
   const setHidden = (v) => { if (hidden === v) return; hidden = v; $head.style.marginTop = v ? `-${$head.offsetHeight}px` : '0'; quietUntil = Date.now() + 300; };
+  // 맨 위 / 맨 아래 버튼
+  const $jt = document.getElementById('jumpTop'); const $jb = document.getElementById('jumpBot');
+  const drawJump = () => { const y = $story.scrollTop; const left = $story.scrollHeight - y - $story.clientHeight; $jt.hidden = y < 600; $jb.hidden = left < 600; };
+  $jt.onclick = () => $story.scrollTo({ top: 0, behavior: 'smooth' });
+  $jb.onclick = () => $story.scrollTo({ top: $story.scrollHeight, behavior: 'smooth' });
+  $story.addEventListener('scroll', drawJump, { passive: true }); setTimeout(drawJump, 800);
   $story.addEventListener('scroll', () => {
     const y = $story.scrollTop; const d = y - lastY; lastY = y;
     if (!view.autoHide) { setHidden(false); return; }

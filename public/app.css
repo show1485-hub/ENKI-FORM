@@ -1346,3 +1346,19 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .ym-art, .ym-cover, .ym-disc { overflow: hidden; position: relative; }
 .ym-art img, .ym-cover img { width: 86%; height: 86%; object-fit: contain; }
 .ym-disc img { width: 70%; height: 70%; object-fit: contain; animation: aBob 3s ease-in-out infinite; filter: drop-shadow(0 6px 10px rgba(80,50,40,.2)); }
+
+/* 맨 위·맨 아래 버튼 */
+.chat-view, .room { position: relative; }
+.jump-btns { position: relative; height: 0; z-index: 25; }
+.jump-btns .jump { position: absolute; right: 14px; width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--panel); color: var(--muted); font-size: 13px; box-shadow: 0 4px 12px rgba(80,50,30,.14); opacity: .92; }
+.jump-btns #jumpTop { bottom: 58px; }
+.jump-btns #jumpBot { bottom: 12px; }
+.jump-btns .jump[hidden] { display: none; }
+/* 북마크 목록 편집 */
+.bm-row { display: flex; align-items: center; gap: 6px; border: 1.5px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 12px; margin-bottom: 8px; background: var(--field); }
+.bm-row.editing { flex-direction: column; align-items: stretch; }
+.bm-go { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 0; display: flex; flex-direction: column; gap: 2px; color: inherit; }
+.bm-go b { font-size: 14px; }
+.bm-go span { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.bm-acts { display: flex; gap: 4px; flex: none; }
+.bm-row.editing .bm-acts { justify-content: flex-end; margin-top: 6px; }
