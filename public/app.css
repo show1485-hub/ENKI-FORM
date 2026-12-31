@@ -1311,3 +1311,38 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .cl-msg.me > div { background: #efe3d8; border-radius: 14px 14px 4px 14px; padding: 8px 12px; }
 .cl-msg.ai > div { padding: 2px 0; }
 .cl-dot { color: #D9825B; font-size: 16px; flex: none; line-height: 1.4; }
+
+/* 너튜브 썸네일: 숨숨집 그림 */
+.yt-thumb { background: #3b3340; }
+.yt-thumb img { position: absolute; pointer-events: none; }
+.yt-thumb.cover img { inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.yt-thumb.cover.px img { image-rendering: pixelated; }
+.yt-thumb.sticker img { left: 50%; top: 50%; height: 72%; width: auto; translate: -50% -50%; filter: drop-shadow(0 4px 6px rgba(80,50,40,.18)); }
+.yt-thumb > span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 10px 6px; text-align: left; font-size: 11px; color: #fff; background: linear-gradient(transparent, rgba(30,20,25,.55)); opacity: 1; line-height: 1.35; }
+.yt-thumb > span:empty { display: none; }
+.yt-thumb > em { z-index: 1; }
+.yt-player { padding: 0; overflow: hidden; }
+.yt-player .yt-thumb.in-player { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; }
+.yt-player .yt-play { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 50px; height: 50px; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.yt-player .yt-time { position: absolute; left: 10px; bottom: 9px; z-index: 2; font-size: 11px; font-style: normal; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+.yt-player .yt-prog { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: rgba(255,255,255,.3); z-index: 2; }
+.yt-player .yt-prog::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 6%; background: #E8574F; animation: ytProg 60s linear infinite; }
+@keyframes ytProg { to { width: 100%; } }
+/* 움짤처럼 살랑살랑 (영상 화면에선 계속, 목록에선 천천히) */
+.a-kb { animation: aKb 14s ease-in-out infinite alternate; }
+.a-bob { animation: aBob 2.4s ease-in-out infinite; }
+.a-sway { animation: aSway 3s ease-in-out infinite; transform-origin: 50% 90%; }
+.a-hop { animation: aHop 1.8s ease-in-out infinite; }
+.a-zoom { animation: aZoom 3.6s ease-in-out infinite; }
+@keyframes aKb { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.12) translate(-3%, -2%); } }
+@keyframes aBob { 50% { transform: translateY(-5%); } }
+@keyframes aSway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes aHop { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-10%); } }
+@keyframes aZoom { 50% { transform: scale(1.08); } }
+.yt-thumb.playing img { animation-duration: 8s; }
+.yt-thumb.playing.sticker img { animation-duration: 1.6s; }
+@media (prefers-reduced-motion: reduce) { .yt-thumb img, .yt-prog::after { animation: none !important; } }
+/* 뮤직 앨범 그림 */
+.ym-art, .ym-cover, .ym-disc { overflow: hidden; position: relative; }
+.ym-art img, .ym-cover img { width: 86%; height: 86%; object-fit: contain; }
+.ym-disc img { width: 70%; height: 70%; object-fit: contain; animation: aBob 3s ease-in-out infinite; filter: drop-shadow(0 6px 10px rgba(80,50,40,.2)); }

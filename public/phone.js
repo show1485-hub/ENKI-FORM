@@ -223,7 +223,18 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   const KIND = { news: '📰', wiki: '📚', forum: '💬', blog: '✏️', shop: '🛍️', video: '▶️', etc: '🔗' };
   const searchBar = (q = '') => `<form class="wb-bar" id="wbForm"><span>🔍</span><input id="wbQ" value="${esc(q)}" placeholder="${isMe() ? '검색어 또는 주소' : `${esc(ownerName())}의 브라우저`}" ${isMe() ? '' : 'disabled'} autocomplete="off"></form>`;
   // ---------- 너튜브 ----------
-  const vidCard = (v, attr, extra = '') => `<button class="yt-card" ${attr} ${busy ? 'disabled' : ''}><div class="yt-thumb"><span>${esc(v.thumb || v.title)}</span>${v.dur ? `<em>${esc(v.dur)}</em>` : ''}</div><div class="yt-meta"><b>${esc(v.title)}</b><small>${esc(v.channel)}${v.views ? ` · ${esc(v.views)}` : ''}${v.ago ? ` · ${esc(v.ago)}` : ''}${extra}</small></div></button>`;
+  // 썸네일은 숨숨집 그림으로: 수채화 고양이·픽셀 장면은 화면을 꽉 채우고, 스티커는 파스텔 바탕 위에서 살랑살랑 (움짤 느낌)
+  const PASTEL = ['#F6D9C9', '#E9DCF3', '#D8EBDF', '#F8E6B8', '#D9E6F5', '#F5D3DC', '#E5E0D3'];
+  const ANIM = ['bob', 'sway', 'hop', 'zoom'];
+  function thumbArt(key) {
+    const k = String(key || '');
+    const pool = hashPick([0, 0, 1, 2, 2, 2], k + '#');
+    if (pool === 0) return { cls: 'cover', img: hashPick(ART.wide, k), bg: '#3b3340', anim: 'kb' };
+    if (pool === 1) return { cls: 'cover px', img: hashPick(ART.scenes, k), bg: '#3b3340', anim: 'kb' };
+    return { cls: 'sticker', img: hashPick([...ART.pets, ...ART.hideouts, ...ART.pairs], k), bg: hashPick(PASTEL, k + '!'), anim: hashPick(ANIM, k + '~') };
+  }
+  const thumbHtml = (v, extraCls = '') => { const t = thumbArt(v.title + v.channel); return `<div class="yt-thumb ${t.cls} ${extraCls}" style="background:${t.bg}"><img class="a-${t.anim}" src="${t.img}" alt="" loading="lazy"><span>${esc(v.thumb || '')}</span>${v.dur ? `<em>${esc(v.dur)}</em>` : ''}</div>`; };
+  const vidCard = (v, attr, extra = '') => `<button class="yt-card" ${attr} ${busy ? 'disabled' : ''}>${thumbHtml(v)}<div class="yt-meta"><b>${esc(v.title)}</b><small>${esc(v.channel)}${v.views ? ` · ${esc(v.views)}` : ''}${v.ago ? ` · ${esc(v.ago)}` : ''}${extra}</small></div></button>`;
   function screenTube() {
     const list = cache.tube || [];
     if (!isMe()) {
@@ -244,9 +255,9 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   function screenVideo() {
     const m = cache.media; if (!m) return head('너튜브');
     const d = m.data; const v = d.video || {};
-    if (!d.desc && !d.comments) return `${head('너튜브')}<div class="ph-body yt"><div class="yt-player"><span>▶</span><small>${esc(v.thumb || v.title)}</small></div><h3 class="yt-title">${esc(v.title)}</h3><div class="ph-empty">${busy === 'vopen' ? spin('영상 불러오는 중…') : `<button class="ph-btn" data-vload>▶ 영상 보기</button>`}</div></div>`;
+    if (!d.desc && !d.comments) return `${head('너튜브')}<div class="ph-body yt"><div class="yt-player">${thumbHtml({ ...v, dur: '' }, 'in-player')}<b class="yt-play">▶</b></div><h3 class="yt-title">${esc(v.title)}</h3><div class="ph-empty">${busy === 'vopen' ? spin('영상 불러오는 중…') : `<button class="ph-btn" data-vload>▶ 영상 보기</button>`}</div></div>`;
     return `${head('너튜브')}<div class="ph-body yt">
-      <div class="yt-player"><span>▶</span><small>${esc(v.thumb || v.title)}</small>${v.dur ? `<em>0:00 / ${esc(v.dur)}</em>` : ''}</div>
+      <div class="yt-player">${thumbHtml({ ...v, dur: '' }, 'in-player playing')}${v.dur ? `<em class="yt-time">0:42 / ${esc(v.dur)}</em><i class="yt-prog"></i>` : ''}</div>
       <h3 class="yt-title">${esc(v.title)}</h3><div class="yt-sub">${esc(v.views || '')}${v.ago ? ` · ${esc(v.ago)}` : ''}</div>
       <div class="yt-ch"><span class="yt-av">${esc((v.channel || '?')[0])}</span><div><b>${esc(v.channel)}</b><small>${esc(d.subs || '')}</small></div><em>구독</em></div>
       <div class="yt-pills"><span>👍 ${esc(d.likes || '')}</span><span>↗ 공유</span><span>⬇ 저장</span></div>
@@ -257,7 +268,8 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
       ${busy === 'vopen' ? `<div class="ph-empty">${spin('영상 불러오는 중…')}</div>` : ''}</div>`;
   }
   // ---------- 너튜브 뮤직 ----------
-  const trk = (t, attr, extra = '') => `<button class="ym-trk" ${attr} ${busy ? 'disabled' : ''}><span class="ym-art">♪</span><div><b>${esc(t.title)}</b><small>${esc(t.artist)}${t.mood ? ` · ${esc(t.mood)}` : ''}${extra}</small></div><em>${esc(t.dur || '')}</em></button>`;
+  const coverOf = (key) => `<img src="${hashPick([...ART.pets, ...ART.hideouts], key)}" alt="" loading="lazy">`;
+  const trk = (t, attr, extra = '') => `<button class="ym-trk" ${attr} ${busy ? 'disabled' : ''}><span class="ym-art" style="background:${hashPick(PASTEL, t.title + t.artist)}">${coverOf(t.title + t.artist)}</span><div><b>${esc(t.title)}</b><small>${esc(t.artist)}${t.mood ? ` · ${esc(t.mood)}` : ''}${extra}</small></div><em>${esc(t.dur || '')}</em></button>`;
   function screenMusic() {
     const list = cache.music || [];
     const lists = list.filter((m) => m.kind === 'list'); const played = list.filter((m) => m.kind === 'played'); const songs = list.filter((m) => m.kind === 'song').slice(0, 5);
@@ -268,7 +280,7 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
         : `<button class="ph-btn wide" data-mpeek ${busy ? 'disabled' : ''}>${busy === 'mpeek' ? spin('몰래 보는 중…') : '👀 재생 기록 훔쳐보기'}</button>`}
       ${busy === 'msearch' ? `<div class="ph-empty">${spin('찾는 중…')}</div>` : ''}
       ${lists.length > 1 ? `<div class="ym-chips">${lists.slice(0, 8).map((m) => `<button data-mlist="${m.id}" class="${m.id === sel?.id ? 'on' : ''}">${m.data.own ? '📁 ' : ''}${esc(m.title)}</button>`).join('')}</div>` : ''}
-      ${sel ? `<div class="ym-head"><span class="ym-cover">♫</span><div><b>${esc(sel.title)}</b><small>${sel.data.own ? `${esc(ownerName())}이 만든 플레이리스트` : '추천'} · ${sel.data.tracks.length}곡</small></div></div>${sel.data.tracks.map((t, i) => trk(t, `data-tpick="${sel.id}:${i}"`)).join('')}` : ''}
+      ${sel ? `<div class="ym-head"><span class="ym-cover" style="background:${hashPick(PASTEL, sel.title)}">${coverOf(sel.title)}</span><div><b>${esc(sel.title)}</b><small>${sel.data.own ? `${esc(ownerName())}이 만든 플레이리스트` : '추천'} · ${sel.data.tracks.length}곡</small></div></div>${sel.data.tracks.map((t, i) => trk(t, `data-tpick="${sel.id}:${i}"`)).join('')}` : ''}
       ${played.length ? `<div class="ph-sub">최근 재생</div>${played.map((m) => trk(m.data.track, `data-tpick="p:${m.id}"`, `${m.data.plays > 1 ? ` · <b class="yt-rep">${m.data.plays}회 재생</b>` : ''} · ${ago(m.created_at)}`)).join('')}` : ''}
       ${songs.length ? `<div class="ph-sub">최근 들은 곡</div>${songs.map((m) => trk(m.data.track, `data-sopen="${m.id}"`)).join('')}` : ''}
       ${!list.length && !busy ? `<div class="ph-empty">${isMe() ? '세계관 속 노래를 들어 보세요.' : '아직 기록을 못 봤어요.'}</div>` : ''}</div>`;
@@ -277,7 +289,7 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
     const m = cache.media; if (!m) return head('재생 중');
     const t = m.data.track || {};
     return `${head('재생 중')}<div class="ph-body ym ym-now">
-      <div class="ym-disc"><span>♫</span></div>
+      <div class="ym-disc" style="background:${hashPick(PASTEL, t.title + t.artist)}">${coverOf(t.title + t.artist)}</div>
       <h3>${esc(t.title)}</h3><div class="ym-artist">${esc(t.artist)}</div>
       <div class="ym-bar"><i></i></div><div class="ym-time"><span>0:42</span><span>${esc(t.dur || '')}</span></div>
       <div class="ym-ctrl"><span>⏮</span><b>⏸</b><span>⏭</span></div>
