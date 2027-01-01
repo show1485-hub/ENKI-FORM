@@ -2416,6 +2416,7 @@ async function viewChat(chatId, focusId = null) {
       <div class="jump-btns"><button class="jump" id="jumpTop" aria-label="맨 위로" hidden>▲</button><button class="jump" id="jumpBot" aria-label="맨 아래로" hidden>▼</button></div>
       <div class="composer"><div class="gm-bar" id="gmBar" hidden></div><div class="composer-inner">
         <label style="flex:1;display:flex"><span class="sr">이어 쓸 내용</span><textarea id="input" rows="2" placeholder="이야기를 이어 쓰세요…"></textarea></label>
+        <button class="icon-btn ooc-btn" id="oocBtn" aria-label="OOC 보관함">OOC</button>
         <button class="icon-btn ghost-btn" id="ghostBtn" aria-pressed="false" aria-label="고스트 모드: 기록 안 남는 이야기 밖 대화">👻</button>
         <button class="icon-btn send" id="send" aria-label="보내기">${ICON.send}</button>
       </div></div>
@@ -2702,6 +2703,55 @@ async function viewChat(chatId, focusId = null) {
     if (!errBox.textContent) { pollStatus(); autoTrans(); }
   }
 
+  // 📝 OOC 보관함: 자주 쓰는 OOC·연출 지시를 모아 두고 꺼내 쓴다 (모든 대화방 공용)
+  function openOocBox() {
+    let box = Array.isArray(settings.ooc_box) ? settings.ooc_box.map((x) => ({ ...x })) : [];
+    let editing = null; let folder = '전체';
+    const save = async () => { await api('/api/settings', { method: 'PUT', body: { ooc_box: box } }); settings.ooc_box = box; };
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = '<div class="model-sheet ooc-sheet" role="dialog" aria-modal="true" aria-label="OOC 보관함"></div>';
+    const sheet = bg.firstChild;
+    const draw = () => {
+      const folders = ['전체', ...new Set(box.map((x) => x.folder).filter(Boolean))];
+      const list = box.filter((x) => folder === '전체' || x.folder === folder);
+      const ed = editing && (editing === 'new' ? { id: '', title: '', text: $input.value.trim(), folder: folder === '전체' ? '' : folder } : box.find((x) => x.id === editing));
+      sheet.innerHTML = `<div class="vhead"><b>OOC 보관함</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+        ${ed ? `<div class="ooc-edit">
+            <input class="field" id="oocTitle" maxlength="40" placeholder="이름 (예: 시점 고정, 수위 조절, 장면 전환)" value="${esc(ed.title)}">
+            <input class="field" id="oocFolder" maxlength="20" placeholder="폴더 (비워도 돼요)" value="${esc(ed.folder || '')}" list="oocFolders"><datalist id="oocFolders">${folders.slice(1).map((f) => `<option value="${esc(f)}">`).join('')}</datalist>
+            <textarea class="field" id="oocText" rows="5" placeholder="예: (OOC: 다음 답변은 시우의 시점으로, 대사보다 행동 묘사를 많이.)">${esc(ed.text)}</textarea>
+            <div style="display:flex;gap:8px"><button class="btn primary" data-oocsave="${ed.id}">저장</button><button class="btn" data-ooccancel>취소</button></div></div>`
+        : `<p class="note" style="margin:0 0 8px">자주 쓰는 OOC·연출 지시를 모아 두는 곳이에요. 모든 대화방에서 같이 써요.</p>
+          ${folders.length > 1 ? `<div class="ym-chips ooc-folders">${folders.map((f) => `<button data-oocf="${esc(f)}" class="${f === folder ? 'on' : ''}">${esc(f)}</button>`).join('')}</div>` : ''}
+          <button class="btn" data-oocnew style="width:100%;margin-bottom:10px">＋ 새 OOC${$input.value.trim() ? ' (입력창 내용으로)' : ''}</button>
+          ${list.length ? list.map((x) => `<div class="ooc-item"><div class="ooc-main"><b>${esc(x.title || '이름 없음')}${x.folder ? ` <small>${esc(x.folder)}</small>` : ''}</b><p>${esc(x.text)}</p></div>
+              <div class="ooc-acts"><button class="btn primary" data-oocput="${x.id}">넣기</button><button class="icon-btn" data-oocedit="${x.id}" aria-label="고치기">${ICON.edit}</button><button class="icon-btn" data-oocdel="${x.id}" aria-label="지우기">${ICON.trash}</button></div></div>`).join('')
+            : '<p class="muted" style="margin:8px 0">아직 보관한 OOC가 없어요.</p>'}`}`;
+      if (ed) setTimeout(() => sheet.querySelector(ed.title ? '#oocText' : '#oocTitle')?.focus(), 30);
+    };
+    bg.addEventListener('click', async (e) => {
+      if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+      if (d.oocf) { folder = d.oocf; draw(); return; }
+      if ('oocnew' in d) { editing = 'new'; draw(); return; }
+      if (d.oocedit) { editing = d.oocedit; draw(); return; }
+      if ('ooccancel' in d) { editing = null; draw(); return; }
+      if ('oocsave' in d) {
+        const title = sheet.querySelector('#oocTitle').value.trim(); const text = sheet.querySelector('#oocText').value.trim(); const f = sheet.querySelector('#oocFolder').value.trim();
+        if (!text) { toast('내용을 적어 주세요.'); return; }
+        if (d.oocsave) Object.assign(box.find((x) => x.id === d.oocsave), { title, text, folder: f });
+        else box.unshift({ id: Math.random().toString(36).slice(2, 10), title: title || text.slice(0, 20), text, folder: f });
+        editing = null; await save(); draw(); toast('보관했어요.'); return;
+      }
+      if (d.oocdel) { if (!confirm('이 OOC를 지울까요?')) return; box = box.filter((x) => x.id !== d.oocdel); await save(); draw(); return; }
+      if (d.oocput) {
+        const x = box.find((y) => y.id === d.oocput);
+        $input.value = $input.value.trim() ? `${$input.value.trimEnd()}\n${x.text}` : x.text; autoGrow(); bg.remove(); $input.focus();
+        return;
+      }
+    });
+    document.body.appendChild(bg); draw();
+  }
   // 👻 고스트 모드: 이야기 밖 대화. 화면에만 잠깐 보이고 저장되지 않는다
   let ghostOn = false; let ghost = []; let ghostCtrl = null;
   function drawGhost() {
@@ -2758,6 +2808,7 @@ async function viewChat(chatId, focusId = null) {
   });
   $send.onclick = send;
   document.getElementById('ghostBtn').onclick = () => setGhost(!ghostOn);
+  document.getElementById('oocBtn').onclick = openOocBox;
 
   $inner.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');
