@@ -2416,8 +2416,8 @@ async function viewChat(chatId, focusId = null) {
       <div class="jump-btns"><button class="jump" id="jumpTop" aria-label="맨 위로" hidden>▲</button><button class="jump" id="jumpBot" aria-label="맨 아래로" hidden>▼</button></div>
       <div class="composer"><div class="gm-bar" id="gmBar" hidden></div><div class="composer-inner">
         <label style="flex:1;display:flex"><span class="sr">이어 쓸 내용</span><textarea id="input" rows="2" placeholder="이야기를 이어 쓰세요…"></textarea></label>
-        <button class="icon-btn ooc-btn" id="oocBtn" aria-label="OOC 보관함">OOC</button>
-        <button class="icon-btn ghost-btn" id="ghostBtn" aria-pressed="false" aria-label="고스트 모드: 기록 안 남는 이야기 밖 대화">👻</button>
+        <button class="icon-btn ooc-btn" id="oocBtn" aria-label="OOC 보관함"><img src="/art/ghost-shield.webp" alt=""></button>
+        <button class="icon-btn ghost-btn" id="ghostBtn" aria-pressed="false" aria-label="고스트 모드: 기록 안 남는 이야기 밖 대화"><img src="/art/ghost-plain.webp" alt=""></button>
         <button class="icon-btn send" id="send" aria-label="보내기">${ICON.send}</button>
       </div></div>
     </div>
@@ -2715,7 +2715,7 @@ async function viewChat(chatId, focusId = null) {
       const folders = ['전체', ...new Set(box.map((x) => x.folder).filter(Boolean))];
       const list = box.filter((x) => folder === '전체' || x.folder === folder);
       const ed = editing && (editing === 'new' ? { id: '', title: '', text: $input.value.trim(), folder: folder === '전체' ? '' : folder } : box.find((x) => x.id === editing));
-      sheet.innerHTML = `<div class="vhead"><b>OOC 보관함</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+      sheet.innerHTML = `<div class="vhead"><b class="ooc-title"><img src="/art/ghost-laptop.webp" alt="">OOC 보관함</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
         ${ed ? `<div class="ooc-edit">
             <input class="field" id="oocTitle" maxlength="40" placeholder="이름 (예: 시점 고정, 수위 조절, 장면 전환)" value="${esc(ed.title)}">
             <input class="field" id="oocFolder" maxlength="20" placeholder="폴더 (비워도 돼요)" value="${esc(ed.folder || '')}" list="oocFolders"><datalist id="oocFolders">${folders.slice(1).map((f) => `<option value="${esc(f)}">`).join('')}</datalist>
@@ -2759,16 +2759,16 @@ async function viewChat(chatId, focusId = null) {
     if (!ghostOn && !ghost.length) { zone?.remove(); return; }
     if (!zone) { zone = document.createElement('div'); zone.id = 'ghostZone'; zone.className = 'ghost-zone'; }
     $inner.appendChild(zone);
-    zone.innerHTML = `<div class="ghost-head"><span>👻 고스트 모드 — 이 대화는 저장되지 않고, 이야기에도 안 남아요</span>${ghost.length ? '<button type="button" class="txt-btn gray" id="ghostClear">지우기</button>' : ''}</div>
-      ${ghost.map((g, i) => `<div class="ghost-turn ${g.role === 'user' ? 'me' : 'ai'}" data-gi="${i}"><div class="turn-body"></div></div>`).join('') || '<p class="ghost-empty">캐릭터의 속마음을 묻거나, 장면 연출을 상의해 보세요. 예: "시우는 지금 연화를 어떻게 생각해?"</p>'}`;
+    zone.innerHTML = `<div class="ghost-head"><span><img class="gh-ic" src="/art/ghost-lantern.webp" alt="">고스트 모드 — 이 대화는 저장되지 않고, 이야기에도 안 남아요</span>${ghost.length ? '<button type="button" class="txt-btn gray" id="ghostClear">지우기</button>' : ''}</div>
+      ${ghost.map((g, i) => `<div class="ghost-turn ${g.role === 'user' ? 'me' : 'ai'}" data-gi="${i}"><div class="turn-body"></div></div>`).join('') || '<p class="ghost-empty"><img class="gh-big" src="/art/ghost-sleep.webp" alt="">캐릭터의 속마음을 묻거나, 장면 연출을 상의해 보세요. 예: "시우는 지금 연화를 어떻게 생각해?"</p>'}`;
     zone.querySelectorAll('.ghost-turn').forEach((el) => paintBody(el.querySelector('.turn-body'), ghost[Number(el.dataset.gi)].content || '…'));
     zone.querySelector('#ghostClear')?.addEventListener('click', () => { ghost = []; drawGhost(); });
   }
   function setGhost(on) {
     ghostOn = on;
-    const b = document.getElementById('ghostBtn'); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on);
+    const b = document.getElementById('ghostBtn'); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.querySelector('img').src = on ? '/art/ghost-happy.webp' : '/art/ghost-plain.webp';
     document.querySelector('.composer')?.classList.toggle('ghosting', on);
-    $input.placeholder = on ? '👻 기록 안 남는 이야기 밖 대화…' : ''; if (!on) setPlaceholder();
+    $input.placeholder = on ? '고스트 모드 · 기록 안 남는 이야기 밖 대화…' : ''; if (!on) setPlaceholder();
     drawGhost(); toBottom();
   }
   async function sendGhost(text) {
