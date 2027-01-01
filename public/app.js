@@ -1,7 +1,7 @@
 // SUMSUM HOUSE(숨숨집) 화면. 빌드 과정 없이 브라우저에서 그대로 돈다.
 import { renderInto, renderStory, proseLength, textLines, linesHash, withTranslation } from './story.js';
 import { createRunner, previewInto } from './jsx/runner.js';
-import { VIEW_DEFAULT, PRESETS, loadView, saveView, applyView } from './view.js';
+import { VIEW_DEFAULT, PRESETS, loadView, saveView, applyView, getMode, setMode } from './view.js';
 import { ART, hashPick, randPick } from './art.js';
 
 const $app = document.getElementById('app');
@@ -117,6 +117,14 @@ function frameArt(key) {
   return `<img class="cframe-img" src="/art/frame-cat.webp" alt="">${frameEars(key)}`;
 }
 const initial = (c) => (c.has_avatar ? '' : `<img class="thumb-px" src="${hashPick(ART.stickers, c.id || c.name)}" alt="">`);
+
+// 🌗 화면 모드: 시스템 따라가기 · 밝게 · 어둡게 (기기마다 저장)
+const modeSeg = () => `<div class="mode-seg" role="group" aria-label="화면 모드">${[['auto', '🌗 시스템'], ['light', '☀️ 밝게'], ['dark', '🌙 어둡게']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${getMode() === k}">${l}</button>`).join('')}</div>`;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mode]'); if (!b) return;
+  setMode(b.dataset.mode);
+  document.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.mode === b.dataset.mode)));
+});
 
 // ---------- 공통 틀 ----------
 // 새 버전 알림 (앱 켤 때 한 번 확인, 설정 메뉴에 점)
@@ -1593,7 +1601,7 @@ async function viewSettings() {
 
   function draw() {
     const body = { conn: tabConn, gen: tabGen, prompt: tabPrompt, style: tabStyle, persona: tabPersona, regex: tabRegex, data: tabData, update: tabUpdate }[tab]();
-    $app.innerHTML = shell('settings', `<div class="page" style="max-width:1100px"><div class="page-head"><h1>설정</h1></div>
+    $app.innerHTML = shell('settings', `<div class="page" style="max-width:1100px"><div class="page-head"><h1>설정</h1>${modeSeg()}</div>
       <div class="set-layout"><nav class="set-tabs" aria-label="설정 분류">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''} ${k === 'update' && UPD?.available ? 'class="upd-dot"' : ''}>${l}</button>`).join('')}</nav>
       <div class="set-body">${body}</div></div></div>`);
     if (tab === 'conn') api('/api/fx').then((f) => { const el = document.getElementById('fxNow'); if (el) el.textContent = `지금: USD 1 = ₩${Number(f.rate).toLocaleString('ko-KR', { maximumFractionDigits: 2 })} · ${f.source}${f.date ? ` · ${f.date}` : ''}`; }).catch(() => {});
@@ -3323,6 +3331,7 @@ async function viewChat(chatId, focusId = null) {
       <div class="vhead"><b>보기 설정</b><button class="icon-btn" id="vClose" aria-label="닫기">${ICON.close}</button></div>
       <div class="seg">${[['theme', '테마'], ['text', '텍스트'], ['screen', '화면']].map(([k, l]) => `<button data-vtab="${k}" aria-pressed="${vtab === k}">${l}</button>`).join('')}</div>
       ${vtab === 'theme' ? `
+        <div class="row"><div class="lab">화면 모드<small>숨숨집·밤 숨숨집 색은 이걸 따라가요</small></div></div>${modeSeg()}
         <div class="presets">${Object.entries(PRESETS).map(([k, p]) => `<button data-preset="${k}" aria-pressed="${v.preset === k}" aria-label="${p.label}" style="background:${p.colors.bg};color:${p.colors.cD}">A</button>`).join('')}</div>
         <label class="bgrow"><span>배경색</span><input type="color" data-color="bg" value="${v.colors.bg}"></label>
         <div class="colors">

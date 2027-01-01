@@ -1,6 +1,6 @@
 // 숨숨집 서비스 워커: 앱 설치용 + 화면 파일 오프라인 보관
 // 항상 서버의 새 파일을 먼저 쓰고(업데이트 바로 반영), 안 될 때만 보관본을 쓴다. API는 건드리지 않는다.
-const V = 'sumsum-v7';
+const V = 'sumsum-v8';
 const SHELL = ['/', '/app.js', '/app.css', '/art.js', '/view.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));

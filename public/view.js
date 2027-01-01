@@ -41,7 +41,29 @@ export function saveView(v, chatId) {
   } catch { /* 저장할 수 없는 브라우저면 그냥 화면에만 적용 */ }
 }
 
-export function applyView(v) {
+// 화면 모드: 시스템 따라가기(auto) · 밝게(light) · 어둡게(dark). 숨숨집 기본 색(밝음)과 밤 숨숨집(어두움)이 짝이다.
+// 다른 프리셋을 고른 사람은 그 색을 그대로 둔다.
+const MODE_KEY = 'sumsum.mode';
+export function getMode() { try { return localStorage.getItem(MODE_KEY) || 'auto'; } catch { return 'auto'; } }
+export function setMode(m) { try { localStorage.setItem(MODE_KEY, m); } catch { /* 무시 */ } if (lastView) applyView(lastView); }
+const sysDark = () => !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+export const isDark = () => { const m = getMode(); return m === 'dark' || (m === 'auto' && sysDark()); };
+let lastView = null;
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (lastView && getMode() === 'auto') applyView(lastView); });
+function resolve(v) {
+  if (v.preset !== 'sumsum' && v.preset !== 'night') return v;
+  const want = isDark() ? 'night' : 'sumsum';
+  if (v.preset === want) return v;
+  // 짝 프리셋으로 바꾸되, 손으로 바꾼 색이 있으면 그 칸은 남긴다
+  const from = PRESETS[v.preset], to = PRESETS[want];
+  const swap = (cur, a, b) => Object.fromEntries(Object.keys(b).map((k) => [k, cur[k] && a[k] && cur[k].toLowerCase() !== a[k].toLowerCase() ? cur[k] : b[k]]));
+  return { ...v, preset: want, colors: swap(v.colors, from.colors, to.colors), chrome: swap(v.chrome, from.chrome, to.chrome) };
+}
+
+export function applyView(v0) {
+  lastView = v0;
+  const v = resolve(v0);
+  document.documentElement.toggleAttribute('data-dark', ['night', 'forest', 'dark', 'black'].includes(v.preset));
   const r = document.documentElement.style;
   const c = v.chrome;
   r.setProperty('--bg', v.colors.bg);
