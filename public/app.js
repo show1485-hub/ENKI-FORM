@@ -2472,7 +2472,7 @@ async function viewChat(chatId, focusId = null) {
       const x = units[cur]; const art = artOf(x);
       el.innerHTML = `<header class="hsc-head"><span class="hs-gem">✦</span><div><b>상태창</b><small>STATUS</small></div><span class="hsc-time">${esc(st.time || '')}</span><button class="hsc-x" aria-label="닫기">${ICON.close}</button></header>
         <div class="hsc-main ${fold ? 'folded' : ''}">
-          <button class="hsc-fold" data-hsfold aria-label="${fold ? '상태 항목 펴기' : '상태 항목 접기'}" aria-expanded="${!fold}"><img src="/art/status-fold.webp" alt=""><img class="hsc-arrow" src="/art/hud-${fold ? 'left' : 'right'}.webp" alt=""></button>
+          <button class="hsc-fold" data-hsfold aria-label="${fold ? '상태 항목 펴기' : '상태 항목 접기'}" aria-expanded="${!fold}"><img class="hsc-arrow" src="/art/hud-${fold ? 'left' : 'right'}.webp" alt=""></button>
           <div class="hsc-art ${art ? '' : 'none'} ${x.me ? 'me' : ''}" ${art ? `style="background-image:url('${art}')"` : ''}>${!art ? `<span class="hsc-emblem">${x.me ? '✦' : esc([...x.name][0])}</span>` : ''}
 </div>
           ${x.thought ? `<p class="hsc-quote">${esc(x.thought)}</p>` : ''}

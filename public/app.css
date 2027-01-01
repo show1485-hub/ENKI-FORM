@@ -1833,3 +1833,7 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .hud-game .jump-btns .jump{width:40px;height:40px;border:0;border-radius:0;background:url(/art/hud-dup.webp) center/contain no-repeat;color:transparent;box-shadow:none;image-rendering:pixelated;filter:drop-shadow(0 3px 6px rgba(0,0,0,.3));opacity:1}
 .hud-game .jump-btns #jumpBot{background-image:url(/art/hud-ddown.webp)}
 .hud-game .wd-bar::after{content:'';width:16px;height:16px;flex:none;margin-left:auto;background:url(/art/hud-window.webp) center/contain no-repeat;image-rendering:pixelated}
+/* 접기 버튼: 마름모 화살표만 */
+.hsc-fold{width:42px;left:calc(42% - 21px)}
+.hsc-fold .hsc-arrow{position:static;transform:none;width:42px}
+.hsc-main.folded .hsc-fold{left:calc(100% - 50px)}
