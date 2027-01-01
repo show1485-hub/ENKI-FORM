@@ -2,6 +2,7 @@
 // 메시지 · 연락처 · 메모 · SNS(X / 인스타그램) · 일정 · 갤러리 · 날씨. 내 폰과 캐릭터 폰(훔쳐보기).
 // 원작 Pocket(라이선스 없음)의 코드는 쓰지 않고, 기능 아이디어만 참고해 새로 만들었다.
 import { db, now, newId } from './db.js';
+import { pickJson as looseJson } from './places.js';
 import { complete } from './openrouter.js';
 
 db.exec(`
@@ -180,8 +181,14 @@ function pickJson(text) {
   if (a < 0 || b <= a) throw new Error('AI가 JSON을 돌려주지 않았어요. 다시 해 주세요.');
   return JSON.parse(t.slice(a, b + 1));
 }
-const ask = async (conn, chatId, sys, user, max = 2500) => pickJson((await complete({ apiKey: conn.apiKey, base: conn.base, kind: conn.kind, receipt: { chatId, kind: 'phone' },
-  body: { model: conn.model, temperature: 0.85, max_tokens: max, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] } })).text);
+// 생각하는 모델도 답이 비거나 잘리지 않게: 생각은 가볍게, 길이는 넉넉히, 잘린 JSON도 최대한 살려 읽는다
+const ask = async (conn, chatId, sys, user, max = 2500) => {
+  const r = await complete({ apiKey: conn.apiKey, base: conn.base, kind: conn.kind, receipt: { chatId, kind: 'phone' },
+    body: { model: conn.model, temperature: 0.85, max_tokens: Math.max(max * 3, 6000), ...(conn.kind === 'openai' ? {} : { reasoning: { effort: 'low', exclude: true } }), messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] } });
+  const j = looseJson(r.text);
+  if (!j) throw new Error(r.finish === 'length' ? '답이 너무 길어 잘렸어요. 다시 해 주세요.' : 'AI가 JSON을 돌려주지 않았어요. 다시 해 주세요.');
+  return j;
+};
 
 // ctx: { userName, persona, cast:[{name, brief}], lore, memories, recent }
 function worldText(ctx, contacts) {
@@ -428,7 +435,7 @@ export function phoneTail(chatId, userName = '나') {
 db.exec(`CREATE TABLE IF NOT EXISTS phone_media (id TEXT PRIMARY KEY, chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE, owner TEXT NOT NULL, app TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL)`);
 db.exec('CREATE INDEX IF NOT EXISTS phone_media_chat ON phone_media(chat_id, owner, app, created_at)');
 const mediaRow = (r) => (r ? { id: r.id, owner: r.owner, app: r.app, kind: r.kind, title: r.title, data: P(r.data, {}), created_at: r.created_at } : null);
-export const MEDIA_APPS = ['tube', 'music', 'claude'];
+export const MEDIA_APPS = ['tube', 'music', 'claude', 'map', 'couple', 'delivery', 'bank', 'shop', 'hobby'];
 export const listMedia = (chatId, owner, app) => db.prepare('SELECT * FROM phone_media WHERE chat_id = ? AND owner = ? AND app = ? ORDER BY created_at DESC LIMIT 80').all(chatId, owner, app).map(mediaRow);
 export const getMedia = (id) => mediaRow(db.prepare('SELECT * FROM phone_media WHERE id = ?').get(id));
 function addMedia(chatId, owner, app, kind, title, data, at = now()) {
@@ -513,4 +520,74 @@ export async function claudePeek({ conn, chatId, ctx, owner }) {
   const made = (out.chats || []).filter((c) => c.title && Array.isArray(c.msgs)).slice(0, 5).map((c) => addMedia(chatId, owner, 'claude', 'thread', c.title, { msgs: c.msgs.slice(0, 6).flatMap((m) => [{ role: 'user', text: String(m.q || '') }, { role: 'ai', text: String(m.a || '') }]).filter((m) => m.text) }, now() - (num(c.ago_min, 60 * 24 * 30) || 600) * 60_000));
   if (!made.length) throw new Error('대화 기록을 못 봤어요. 다시 해 주세요.');
   return made;
+}
+
+// =====================================================================
+// 지도 · 커플앱 · 배달숨족 · 숨숨뱅크 · 냥팡 · 취미 앱
+// 결과는 phone_media 에 앱별로 쌓는다 (owner: 'me' | 연락처 id | 'shared')
+// =====================================================================
+export const LIFE_APPS = ['map', 'couple', 'delivery', 'bank', 'shop', 'hobby'];
+const s = (v, n = 120) => String(v ?? '').slice(0, n);
+const arr = (v, n = 12) => (Array.isArray(v) ? v.slice(0, n) : []);
+const agoAt = (min) => now() - (num(min, 60 * 24 * 60) || 60) * 60_000;
+const NO_REAL = '실존 브랜드·가게·상품·은행 이름은 쓰지 않고 세계관에 맞게 지어낸다. 계좌번호·카드번호 같은 실제 번호는 쓰지 않는다.';
+
+export async function lifeApp({ conn, chatId, ctx, owner, app, mode = 'feed', q = '', extra = null }) {
+  const spy = owner !== 'me' && owner !== 'shared';
+  const who = owner === 'shared' ? `${ctx.userName}과 ${ctx.cast.map((c) => c.name).join('·')}` : whoOf(ctx, owner);
+  const base = `${PHONE_RULE(ctx)}\n${NO_REAL}\n`;
+  const W = worldText(ctx, listContacts(chatId));
+  let sys; let kind = mode; let title = ''; let def = null;
+  if (app === 'map') {
+    if (mode === 'route') {
+      sys = `${base}세계관 속 지도 앱 「냥지도」다. ${who}이 「${q}」까지 가는 길을 찾는다. 지금 있는 곳(이야기 속)에서 출발. 이동수단 2~3개(도보·버스·지하철·택시 등, 세계관에 맞게)와 추천 경로의 단계 4~7개, 도착지 한 줄 소개.\nJSON만: {"from":"","to":"","about":"","modes":[{"mode":"도보","time":"12분","dist":"850m"}],"steps":[{"text":"","time":"3분"}]}`;
+      title = q;
+    } else {
+      sys = `${base}세계관 속 지도 앱 「냥지도」다. ${spy ? `${who}의 휴대폰 위치 기록을 몰래 본다. 오늘 ${who}이 다닌 곳 타임라인 5~8곳 (들키면 곤란한 곳, ${ctx.userName} 근처를 맴돈 흔적 같은 것도 섞으면 좋다)` : `${who}의 오늘 동선 타임라인 4~7곳 (이야기 속 실제로 간 곳 위주)`}. time 은 "오전 9:12", stay 는 머문 시간, note 는 짧은 메모. 그리고 근처 추천 장소 3곳.\nJSON만: {"timeline":[{"time":"","place":"","stay":"","note":""}],"nearby":[{"name":"","kind":"","dist":""}]}`;
+      kind = spy ? 'peek' : 'feed'; title = '오늘 동선';
+    }
+  } else if (app === 'couple') {
+    if (mode === 'answer') {
+      const cur = listMedia(chatId, 'shared', 'couple')[0];
+      if (!cur) throw new Error('먼저 커플앱을 불러와 주세요.');
+      const d = { ...cur.data, question: { ...(cur.data.question || {}), mine: s(q, 500) } };
+      const sys2 = `${base}커플앱 「우리사이」의 오늘의 질문에 ${ctx.userName}이 답했다. 상대(${ctx.cast.map((c) => c.name).join('·')})가 그 답을 보고 남긴 짧은 반응 한두 줄(캐릭터 말투).\nJSON만: {"reply":""}`;
+      const o = await ask(conn, chatId, sys2, `${W}\n\n[질문] ${d.question.q}\n[상대의 답] ${d.question.theirs}\n[${ctx.userName}의 답] ${q}`, 800);
+      d.question.reply = s(o.reply, 300);
+      return saveMedia(cur.id, d);
+    }
+    sys = `${base}두 사람이 같이 쓰는 커플앱 「우리사이」다 (${who}). 지금 둘의 관계에 맞게 (아직 연인이 아니면 '썸' 느낌이나 장난스러운 이름으로). 둘의 애칭, 만난 지 며칠(D+n, 이야기와 맞게), 기념일 2~4개(지난 것·다가오는 것), 오늘의 질문 하나와 상대의 답(캐릭터 말투), 같이 남긴 메모 3~5개(who 는 이름), 공유 앨범 사진 설명 3~4개.\nJSON만: {"names":"","dday":"D+30","anniv":[{"title":"","date":"","dday":""}],"question":{"q":"","theirs":""},"memos":[{"who":"","text":"","ago_min":60}],"album":[{"desc":"","date":""}]}`;
+    title = '우리사이';
+  } else if (app === 'delivery') {
+    if (mode === 'order') {
+      const store = extra || {};
+      sys = `${base}배달 앱 「배달숨족」에서 ${who}이 「${s(store.name)}」에 주문했다. 메뉴 고른 것(2~3개, 가격 포함), 합계, 배달 진행 단계 4개(주문 접수→조리 중→배달 중→도착 예정, time 은 예상 시각), 사장님 한마디, 라이더 메모.\nJSON만: {"store":"","items":[{"name":"","price":"","qty":1}],"total":"","steps":[{"label":"","time":"","done":true}],"owner_note":"","rider":""}`;
+      title = s(store.name);
+    } else {
+      sys = `${base}배달 앱 「배달숨족」이다. ${spy ? `${who}의 주문 내역을 몰래 본다. 최근 주문 5~7개 (시간대·메뉴로 성격과 요즘 상태가 드러나게, ${ctx.userName} 몫까지 시킨 흔적 같은 것도)` : `${q ? `「${q}」 검색 결과` : '지금 시간대에 어울리는 추천'} 가게 6~8개`}. 가게는 세계관 속 이름.\nJSON만: ${spy ? '{"orders":[{"store":"","items":"메뉴 요약","total":"","ago_min":120,"note":"요청사항"}]}' : '{"stores":[{"name":"","cat":"","rating":"4.8","time":"25~35분","fee":"배달팁 2,000원","best":"대표 메뉴"}]}'}`;
+      kind = spy ? 'peek' : (q ? 'search' : 'feed'); title = q || (spy ? '주문 내역' : '추천');
+    }
+  } else if (app === 'bank') {
+    sys = `${base}은행 앱 「숨숨뱅크」다. ${spy ? `${who}의 은행 앱을 몰래 본다.` : `${who}의 은행 앱.`} 통장 잔액(세계관 화폐, 인물 형편에 맞게)과 최근 거래 8~12개(입금은 +, 출금은 -, 가게·사람 이름은 세계관 속, ${spy ? `${ctx.userName}에게 쓴 돈·몰래 산 선물·이상한 지출 같은 게 드러나면 좋다` : '이야기 속 실제 생활과 맞게'}). 계좌번호는 쓰지 않는다.\nJSON만: {"bank":"숨숨뱅크","account":"입출금 통장 이름","balance":"","currency":"원","tx":[{"title":"","amount":"-12,000","ago_min":90,"memo":""}]}`;
+    kind = spy ? 'peek' : 'feed'; title = '통장';
+  } else if (app === 'shop') {
+    sys = `${base}쇼핑 앱 「냥팡」이다. ${spy ? `${who}의 쇼핑 앱을 몰래 본다. 장바구니 3~4개, 찜 2~3개, 최근 주문 2~3개 (kind 로 구분). 고민·취향·${ctx.userName}에게 줄 선물 같은 게 드러나면 좋다` : `${q ? `「${q}」 검색 결과 6~8개` : `${who}에게 추천하는 상품 6~8개`}`}. 상품은 세계관 속 가상의 물건.\nJSON만: {"items":[{"name":"","price":"","rating":"4.7","desc":"","kind":"${spy ? '장바구니|찜|주문' : '추천'}","ago_min":600}]}`;
+    kind = spy ? 'peek' : (q ? 'search' : 'feed'); title = q || (spy ? '장바구니' : '추천');
+  } else if (app === 'hobby') {
+    def = extra && extra.name ? extra : null;
+    sys = `${base}${who}의 취미와 관련된 휴대폰 앱 하나를 만든다 (인물 설정·이야기에서 취미를 찾는다. 없으면 성격에 어울리는 취미). ${def ? `앱은 이미 정해져 있다: 「${def.name}」(${def.hobby}). 같은 앱의 새 내용을 만든다.` : '앱 이름(세계관 속 가상의 앱, 실존 앱 이름 X), 어울리는 이모지 아이콘 하나, 대표 색(hex), 한 줄 소개, 취미 이름을 정한다.'} 내용은 그 앱 화면처럼: 섹션 2~3개(예: 기록, 즐겨찾기, 커뮤니티 글, 진행 중인 것), 섹션마다 항목 3~5개(title, sub, note). ${spy ? `몰래 보는 것이니 ${who}의 속마음이 살짝 비치게.` : ''}\nJSON만: {"name":"","icon":"🎣","color":"#7FB3D5","tagline":"","hobby":"","sections":[{"title":"","items":[{"title":"","sub":"","note":""}]}]}`;
+    kind = 'hobby'; title = def?.name || '';
+  } else throw new Error('없는 앱이에요.');
+  const o = await ask(conn, chatId, sys, W, 2200);
+  let data;
+  if (app === 'map') data = mode === 'route' ? { from: s(o.from), to: s(o.to || q), about: s(o.about, 200), modes: arr(o.modes, 4).map((m) => ({ mode: s(m.mode, 20), time: s(m.time, 20), dist: s(m.dist, 20) })), steps: arr(o.steps, 9).map((x) => ({ text: s(x.text, 160), time: s(x.time, 20) })) }
+    : { timeline: arr(o.timeline, 10).map((x) => ({ time: s(x.time, 20), place: s(x.place, 60), stay: s(x.stay, 20), note: s(x.note, 120) })), nearby: arr(o.nearby, 4).map((x) => ({ name: s(x.name, 40), kind: s(x.kind, 20), dist: s(x.dist, 20) })) };
+  else if (app === 'couple') data = { names: s(o.names, 60), dday: s(o.dday, 20), anniv: arr(o.anniv, 5).map((x) => ({ title: s(x.title, 40), date: s(x.date, 30), dday: s(x.dday, 20) })), question: { q: s(o.question?.q, 200), theirs: s(o.question?.theirs, 400) }, memos: arr(o.memos, 6).map((x) => ({ who: s(x.who, 30), text: s(x.text, 200), at: agoAt(x.ago_min) })), album: arr(o.album, 5).map((x) => ({ desc: s(x.desc, 160), date: s(x.date, 30) })) };
+  else if (app === 'delivery') data = mode === 'order' ? { store: s(o.store || title, 40), items: arr(o.items, 5).map((x) => ({ name: s(x.name, 40), price: s(x.price, 20), qty: num(x.qty, 20) || 1 })), total: s(o.total, 20), steps: arr(o.steps, 5).map((x) => ({ label: s(x.label, 30), time: s(x.time, 20), done: !!x.done })), owner_note: s(o.owner_note, 160), rider: s(o.rider, 120) }
+    : spy ? { orders: arr(o.orders, 8).map((x) => ({ store: s(x.store, 40), items: s(x.items, 120), total: s(x.total, 20), at: agoAt(x.ago_min), note: s(x.note, 120) })) }
+      : { stores: arr(o.stores, 10).map((x) => ({ name: s(x.name, 40), cat: s(x.cat, 20), rating: s(x.rating, 6), time: s(x.time, 20), fee: s(x.fee, 30), best: s(x.best, 40) })) };
+  else if (app === 'bank') data = { bank: s(o.bank || '숨숨뱅크', 20), account: s(o.account, 40), balance: s(o.balance, 30), currency: s(o.currency || '원', 10), tx: arr(o.tx, 14).map((x) => ({ title: s(x.title, 40), amount: s(x.amount, 20), at: agoAt(x.ago_min), memo: s(x.memo, 80) })) };
+  else if (app === 'shop') data = { items: arr(o.items, 10).map((x) => ({ name: s(x.name, 60), price: s(x.price, 20), rating: s(x.rating, 6), desc: s(x.desc, 140), kind: s(x.kind, 10), at: agoAt(x.ago_min) })) };
+  else data = { name: s(def?.name || o.name, 30), icon: s(def?.icon || o.icon, 8) || '⭐', color: /^#[0-9a-f]{6}$/i.test(def?.color || o.color) ? (def?.color || o.color) : '#9DB7D8', tagline: s(o.tagline || def?.tagline, 80), hobby: s(def?.hobby || o.hobby, 30), sections: arr(o.sections, 4).map((x) => ({ title: s(x.title, 30), items: arr(x.items, 6).map((y) => ({ title: s(y.title, 60), sub: s(y.sub, 80), note: s(y.note, 160) })) })) };
+  return addMedia(chatId, app === 'couple' ? 'shared' : owner, app, kind, title || data.name || app, data);
 }
