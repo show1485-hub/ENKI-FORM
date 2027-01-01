@@ -24,7 +24,7 @@ async function shrink(file) {
   return c.toDataURL('image/jpeg', 0.85);
 }
 
-export async function openSalon({ chatId, api, esc, toast, ICON, character, userName }) {
+export async function openSalon({ chatId, api, esc, toast, ICON, character, userName, onClose }) {
   const el = document.createElement('div'); el.className = 'salon'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '숨숨살롱');
   document.body.appendChild(el);
   let D = await api(`/api/chats/${chatId}/salon`).catch((e) => { toast(e.message); return null; });
@@ -34,7 +34,8 @@ export async function openSalon({ chatId, api, esc, toast, ICON, character, user
   let yt = null; let timer = { run: false, base: D.live?.pos || 0, t0: 0 }; let tick = null;
   const pos = () => (D.live?.kind === 'book' ? D.live.pos : yt?.getCurrentTime ? yt.getCurrentTime() : timer.run ? timer.base + (Date.now() - timer.t0) / 1000 : timer.base);
   const av = character?.has_avatar ? `/api/characters/${esc(character.id)}/avatar` : '';
-  const close = () => { clearInterval(tick); try { yt?.destroy?.(); } catch { /* 무시 */ } el.remove(); document.removeEventListener('keydown', onKey); };
+  const close = () => { clearInterval(tick); try { yt?.destroy?.(); } catch { /* 무시 */ } el.remove(); document.removeEventListener('keydown', onKey); window.removeEventListener('hashchange', close); onClose?.(); };
+  window.addEventListener('hashchange', close, { once: true }); // 다른 화면으로 가면 닫는다
   const onKey = (e) => { if (e.key === 'Escape' && !e.target.closest('textarea,input')) close(); };
   document.addEventListener('keydown', onKey);
 

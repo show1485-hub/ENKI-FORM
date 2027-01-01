@@ -1887,6 +1887,7 @@ const TOWER = [
   { key: 'receipts', title: '영수증', desc: '답변마다 모델·토큰·캐시·비용 · 이번 달 합계', art: '/art/hide-library.webp', href: () => '#/receipts' },
   { key: 'community', title: '익명 커뮤니티', desc: '이야기를 본 그 세계 사람들의 게시판', art: '/art/hide-cake.webp', needChat: true, href: (id) => `#/community/${id}` },
   { key: 'pet', title: '우리의 작은 가족', desc: '대화방마다 함께 키우는 반려동물', art: '/art/hide-cat.webp', needChat: true, href: (id) => `#/pet/${id}` },
+  { key: 'salon', title: '숨숨살롱', desc: '캐릭터와 나란히 · 영화·음악·책을 같이 감상', art: '/art/salon.webp', needChat: true, href: (id) => `#/salon/${id}` },
   { key: 'helper', title: '도우미 숨숨이', desc: '설정·캐릭터·로어북을 같이 다듬어요', art: '/art/hide-bear.webp', run: () => { helper.open = true; helperDraw(); } }
 ];
 async function viewTower(sub = '') {
@@ -1914,6 +1915,12 @@ async function viewTower(sub = '') {
       <div class="tower-base"></div>
     </div></div>`);
   $app.onclick = (e) => { const b = e.target.closest('[data-tower]'); if (b) TOWER.find((t) => t.key === b.dataset.tower)?.run(); };
+}
+// 캣타워에서 연 숨숨살롱: 닫으면 캣타워로
+async function viewSalonPage(chatId) {
+  const [data, st] = await Promise.all([api(`/api/chats/${chatId}`), api('/api/settings')]);
+  $app.innerHTML = shell('tower', '<div class="page"></div>');
+  openSalon({ chatId, api, esc, toast, ICON, character: data.character, userName: st.user_name || '나', onClose: () => { if (location.hash.startsWith('#/salon/')) location.hash = '#/tower'; } });
 }
 async function viewHamdoku(chatId) {
   const [data, conns] = await Promise.all([api(`/api/chats/${chatId}`), api('/api/connections')]);
@@ -4150,6 +4157,7 @@ async function route() {
     else if (h === '/components') await viewComponents(null);
     else if (/^\/components\/[^/]+\/[^/]+$/.test(h)) { const [, , cid, comp] = h.split('/'); await viewComponentEdit(decodeURIComponent(cid), decodeURIComponent(comp)); }
     else if (h.startsWith('/components/')) await viewComponents(decodeURIComponent(h.slice(12)));
+    else if (h.startsWith('/salon/')) await viewSalonPage(decodeURIComponent(h.slice(7)));
     else if (h.startsWith('/check/')) { const [cid, qs] = h.slice(7).split('?'); await viewCheck(decodeURIComponent(cid), qs); }
     else if (h.startsWith('/world/')) await viewWorld(decodeURIComponent(h.slice(7)));
     else if (h === '/move' || h.startsWith('/move?')) await viewMigrate(h.split('?')[1] || '');
