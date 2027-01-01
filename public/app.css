@@ -1943,3 +1943,68 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .sl-record{margin:0;font-size:13px;color:var(--muted);line-height:1.6}
 .sl-live .err{margin:0 12px 8px}
 [data-dark] .sl-page{background:color-mix(in srgb,#3a2f29 70%,var(--panel))}
+
+/* ---------- 💌 우편함 ---------- */
+.ml{display:flex;flex-direction:column;gap:12px}
+.ml-hero{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,#f4b6a0 20%,var(--panel)),var(--panel));border:1px solid var(--line)}
+.ml-hero img{width:86px;image-rendering:pixelated;flex:none}
+.ml-hero>div{display:flex;flex-direction:column;gap:3px}
+.ml-hero span{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.ml-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:stPulse 1s ease-in-out infinite}
+.ml-acts{display:flex;gap:8px;flex-wrap:wrap}
+.ml-acts .btn{flex:1;min-width:0;white-space:nowrap}
+.ml-tabs{display:flex;gap:4px;padding:3px;border-radius:14px;background:var(--field);border:1px solid var(--line)}
+.ml-tabs button{flex:1;border:0;background:none;border-radius:11px;padding:8px 0;font-size:13px;color:var(--muted)}
+.ml-tabs button.on{background:var(--panel);color:var(--ui);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.ml-list{display:flex;flex-direction:column;gap:8px}
+.ml-empty{margin:16px 0;text-align:center;color:var(--muted);font-size:13px;line-height:1.6}
+.ml-env{position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--pp,#fffaf0);color:#5a4636;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.05);overflow:hidden}
+.ml-env::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--pa,#e8c9a0)}
+.ml-env>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ml-env b{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ml-env small{font-size:11.5px;opacity:.75}
+.ml-env .ml-item{opacity:1;color:#b0605a;font-weight:600}
+.ml-env.new{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 60%,transparent)}
+.ml-env em{font-style:normal;font-size:10px;font-weight:800;color:#fff;background:var(--accent);padding:2px 7px;border-radius:99px}
+.ml-stamp{width:40px;height:46px;flex:none;display:grid;place-items:center;font-size:22px;border:2px dashed var(--pa,#e8c9a0);border-radius:6px;background:rgba(255,255,255,.55)}
+.ml-opts{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+/* 편지지 */
+.p-cream{--pp:#fffaf0;--pa:#e8c9a0;--pl:rgba(180,140,100,.18);--pi:#5a4636}
+.p-flower{--pp:#fff5f7;--pa:#f2a9bb;--pl:rgba(220,140,160,.18);--pi:#6a3f4c}
+.p-night{--pp:#1f2340;--pa:#e6c36a;--pl:rgba(230,195,106,.14);--pi:#f1ead6}
+.p-kraft{--pp:#e9d3b0;--pa:#a97c50;--pl:rgba(120,80,40,.16);--pi:#4a3322}
+.p-pink{--pp:#ffe4ec;--pa:#ff9bb8;--pl:rgba(255,130,170,.18);--pi:#6b3247}
+.p-mono{--pp:#f5f5f2;--pa:#555;--pl:rgba(0,0,0,.08);--pi:#222}
+.ml-env.p-night{color:#f1ead6}
+.ml-env.p-night .ml-item{color:#f3c98b}
+.ml-paper{position:relative;padding:22px 20px 18px;border-radius:6px;background:var(--pp);color:var(--pi);box-shadow:0 6px 18px rgba(0,0,0,.12),0 0 0 1px rgba(0,0,0,.05);
+  background-image:repeating-linear-gradient(0deg,transparent 0 31px,var(--pl) 31px 32px);background-position:0 54px;line-height:32px}
+.ml-paper.p-flower::after{content:'✿ ❀ ✿';position:absolute;right:14px;top:10px;color:var(--pa);font-size:14px;letter-spacing:4px;opacity:.8}
+.ml-paper.p-night::after{content:'✦ · ✧ ·';position:absolute;right:14px;top:10px;color:var(--pa);font-size:13px;letter-spacing:4px}
+.ml-paper.p-mono{font-family:'Courier New',ui-monospace,monospace}
+.ml-ph{display:flex;flex-direction:column;line-height:1.5;margin-bottom:10px;padding-bottom:8px;border-bottom:1.5px solid var(--pa)}
+.ml-ph small{font-size:11.5px;opacity:.7}
+.ml-ph b{font-size:17px}
+.ml-body{font-family:'Nanum Pen Script','Gaegu','Noto Serif KR',serif;font-size:21px;letter-spacing:.01em;white-space:normal;word-break:keep-all}
+.ml-from{text-align:right;margin-top:8px;font-weight:700}
+.ml-parcel{display:flex;gap:10px;align-items:center;margin-bottom:10px;padding:10px;border-radius:12px;background:rgba(255,255,255,.55);border:1.5px dashed var(--pa);line-height:1.5}
+.p-night .ml-parcel{background:rgba(255,255,255,.08)}
+.ml-parcel img{width:54px;image-rendering:pixelated}
+.ml-parcel p{margin:2px 0 0;font-size:13px}
+.ml-read{display:flex;flex-direction:column;gap:12px}
+.ml-compose{display:flex;flex-direction:column;gap:10px}
+.ml-re{margin:0;font-size:12.5px;color:var(--muted)}
+.ml-papers{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.ml-papers button{display:flex;flex-direction:column;align-items:center;gap:3px;border:1.5px solid var(--line);border-radius:12px;padding:6px 2px;background:var(--panel);color:inherit}
+.ml-papers button.on{border-color:var(--accent)}
+.ml-papers i{width:28px;height:20px;border-radius:4px;background:var(--pp);border:2px solid var(--pa)}
+.ml-papers small{font-size:10px;white-space:nowrap}
+.ml-paper.edit{padding-top:14px}
+.ml-title-in{width:100%;border:0;border-bottom:1.5px solid var(--pa);background:transparent;color:inherit;font:inherit;font-size:16px;font-weight:700;padding:4px 0;margin-bottom:6px;line-height:1.6}
+.ml-body-in{width:100%;border:0;background:transparent;color:inherit;resize:vertical;font-family:'Nanum Pen Script','Gaegu','Noto Serif KR',serif;font-size:21px;line-height:32px;padding:0}
+.ml-title-in:focus,.ml-body-in:focus{outline:none}
+/* 대화방 봉투 칩 */
+.mail-chip{position:absolute;right:12px;top:58px;z-index:5;display:flex;align-items:center;gap:6px;padding:4px 12px 4px 4px;border-radius:99px;border:1px solid var(--line);background:var(--panel);box-shadow:0 4px 14px rgba(0,0,0,.12);font-size:12.5px;font-weight:700;color:var(--ui);animation:mlWiggle 2.6s ease-in-out infinite}
+.mail-chip img{width:34px;image-rendering:pixelated}
+@keyframes mlWiggle{0%,90%,100%{transform:rotate(0)}93%{transform:rotate(-4deg)}96%{transform:rotate(4deg)}}
+.chat-main{position:relative}

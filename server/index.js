@@ -50,6 +50,7 @@ import { searchMessages, exportChat } from './export.js';
 import { dumpAll, restoreAll, readBundle, listBackups, makeBackup, backupPath, deleteBackup, startAutoBackup, bundleInfo, exportBundle, importBundle } from './backup.js';
 import { getWorld, saveWorld, applyWorld, draftWorld, createWorldCharacter, worldTail, makeWorldState, latestState, saveState, startState, cleanState } from './world.js';
 import { makeOoc } from './ooc.js';
+import { PAPERS, getMail, listMail, saveMail, writeLetter, shouldDeliver, mailTail } from './mail.js';
 import { startSession, getSession, liveSession, listSessions, listMsgs, sessionRow, setPos, addMsg, react as salonReact, finish as salonFinish, salonTail } from './salon.js';
 import { EVENT_MOODS, makeEvents, checkCard, cardStats, compareCards } from './review.js';
 import { getChronicle, buildChronicle, resetChronicle } from './chronicle.js';
@@ -823,6 +824,7 @@ function assemble(chatId, history, sem = null, speakerId = null, note = '') {
         ? `[언어] 서술은 한국어로 쓴다. 큰따옴표 안의 대사만 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 대사도 ${chat.char_lang}로 오간 것이다.`
         : `[언어] 이 이야기의 대사와 서술은 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 말도 ${chat.char_lang}로 오간 것이다.`] : []),
       ...(salonTail(chatId) ? [salonTail(chatId)] : []),
+      ...(mailTail(chatId, c.name, s.user_name || '나') ? [mailTail(chatId, c.name, s.user_name || '나')] : []),
       ...(chat.world_on && W0?.on ? [worldTail(W0, latestState(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)) || startState(chatId, W0), s.user_name || '나')] : []),
       ...(chat.status_on ? [statusTail(latestStatus(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)), s.user_name || '나')].filter(Boolean) : []),
       ...(lengthRule(s) ? [lengthRule(s)] : [])
@@ -990,6 +992,60 @@ app.post('/api/characters/compare', (req, res) => {
   const s = getSettings();
   mvJob(res, () => compareCards({ conn: resolveAux(s.helper_model || '', null), a: { card: a.card, lore: loreOf(a.id) }, b: { card: b.card, lore: loreOf(b.id) } }));
 });
+
+// ---------- 💌 우편함 ----------
+const MAIL_BUSY = new Set();
+function storyDateOf(chatId) {
+  const ids = listMessages(chatId).map((m) => m.id);
+  return latestState(chatId, ids)?.time || latestStatus(chatId, ids)?.time || '';
+}
+function mailCtx(chatId) {
+  const P = phoneCtx(chatId);
+  const c = getChar(P.chat.character_id);
+  return { P, charName: c?.name || P.cast[0]?.name || '캐릭터', conn: resolveChat(P.chat) };
+}
+function deliver(chatId, opt = {}) {
+  if (MAIL_BUSY.has(chatId)) return false;
+  MAIL_BUSY.add(chatId);
+  const { P, charName, conn } = mailCtx(chatId);
+  writeLetter({ conn, chatId, ctx: P.ctx, charName, storyDate: storyDateOf(chatId), ...opt })
+    .catch((e) => console.warn(`편지 실패 ${chatId}: ${e.message}`)).finally(() => MAIL_BUSY.delete(chatId));
+  return true;
+}
+app.get('/api/chats/:id/mail', (req, res) => {
+  const chat = db.prepare('SELECT id, mail_auto, mail_story FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  if (!MAIL_BUSY.has(chat.id) && shouldDeliver(chat.id)) deliver(chat.id);
+  res.json({ list: listMail(chat.id), pending: MAIL_BUSY.has(chat.id), auto: !!chat.mail_auto, story: !!chat.mail_story, papers: PAPERS });
+});
+app.put('/api/chats/:id/mail', (req, res) => {
+  if ('auto' in (req.body || {})) db.prepare('UPDATE chats SET mail_auto = ? WHERE id = ?').run(req.body.auto ? 1 : 0, req.params.id);
+  if ('story' in (req.body || {})) db.prepare('UPDATE chats SET mail_story = ? WHERE id = ?').run(req.body.story ? 1 : 0, req.params.id);
+  res.json({ ok: true });
+});
+// 지금 받기 (기다리기)
+app.post('/api/chats/:id/mail/wait', async (req, res) => {
+  const chatId = req.params.id;
+  if (MAIL_BUSY.has(chatId)) return res.status(409).json({ error: '우체부가 오고 있어요.' });
+  MAIL_BUSY.add(chatId);
+  try {
+    const { P, charName, conn } = mailCtx(chatId);
+    res.json(await writeLetter({ conn, chatId, ctx: P.ctx, charName, storyDate: storyDateOf(chatId), want: ['letter', 'parcel'].includes(req.body?.want) ? req.body.want : 'any' }));
+  } catch (e) { res.status(400).json({ error: e.message }); } finally { MAIL_BUSY.delete(chatId); }
+});
+// 보내기: 답장을 바라면 캐릭터 답장이 뒤에서 온다
+app.post('/api/chats/:id/mail', (req, res) => {
+  const b = req.body || {};
+  if (!String(b.body || '').trim() && !(b.kind === 'parcel' && String(b.item || '').trim())) return res.status(400).json({ error: '편지 내용이나 보낼 선물을 적어 주세요.' });
+  const out = saveMail(req.params.id, { dir: 'out', kind: b.kind, paper: b.paper, title: b.title || (b.kind === 'parcel' ? `${b.item} 보내요` : '편지'), body: b.body, item: b.item, item_desc: b.item_desc, story_date: storyDateOf(req.params.id), reply_to: b.reply_to || null });
+  const waiting = b.want_reply !== false && deliver(req.params.id, { replyTo: out });
+  res.json({ out, pending: waiting });
+});
+app.patch('/api/mail/:mid', (req, res) => {
+  if (req.body?.read) db.prepare("UPDATE mail SET status = 'read', read_at = COALESCE(read_at, ?) WHERE id = ?").run(now(), req.params.mid);
+  res.json(getMail(req.params.mid));
+});
+app.delete('/api/mail/:mid', (req, res) => { db.prepare('DELETE FROM mail WHERE id = ?').run(req.params.mid); res.json({ ok: true }); });
 
 // ---------- 🍿 숨숨살롱 (동반 감상) ----------
 function salonCtx(chatId) {

@@ -2,3 +2,5 @@ react 18.3.1, react-dom 18.3.1 — MIT License, Copyright (c) Meta Platforms, In
 @babel/standalone 7.29.21 — MIT License, Copyright (c) 2014-present Sebastian McKenzie and other contributors.
 
 modern-screenshot 4.7.0 — MIT License (modern-screenshot.LICENSE)
+
+Nanum Pen Script (public/fonts/nanum-pen/) — SIL Open Font License 1.1, Copyright (c) 2010 NHN Corporation. 전문은 public/fonts/nanum-pen/OFL.txt. @fontsource/nanum-pen-script 6.0.1의 woff2 파일.

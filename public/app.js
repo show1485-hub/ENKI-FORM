@@ -1887,6 +1887,7 @@ const TOWER = [
   { key: 'receipts', title: '영수증', desc: '답변마다 모델·토큰·캐시·비용 · 이번 달 합계', art: '/art/hide-library.webp', href: () => '#/receipts' },
   { key: 'community', title: '익명 커뮤니티', desc: '이야기를 본 그 세계 사람들의 게시판', art: '/art/hide-cake.webp', needChat: true, href: (id) => `#/community/${id}` },
   { key: 'pet', title: '우리의 작은 가족', desc: '대화방마다 함께 키우는 반려동물', art: '/art/hide-cat.webp', needChat: true, href: (id) => `#/pet/${id}` },
+  { key: 'mail', title: '우편함', desc: '편지와 택배 · 캐릭터와 주고받는 마음', art: '/art/ext-mail.webp', needChat: true, href: (id) => `#/mail/${id}` },
   { key: 'salon', title: '숨숨살롱', desc: '캐릭터와 나란히 · 영화·음악·책을 같이 감상', art: '/art/salon.webp', needChat: true, href: (id) => `#/salon/${id}` },
   { key: 'helper', title: '도우미 숨숨이', desc: '설정·캐릭터·로어북을 같이 다듬어요', art: '/art/hide-bear.webp', run: () => { helper.open = true; helperDraw(); } }
 ];
@@ -1904,6 +1905,7 @@ async function viewTower(sub = '') {
     return;
   }
   if (key === 'hamdoku' && chatId) return viewHamdoku(chatId);
+  sessionStorage.setItem('mailBack', '#/tower');
   $app.innerHTML = shell('tower', `<div class="page" style="max-width:820px">
     <div class="page-head"><h1>캣타워</h1></div>
     <section class="tower-hero"><img src="${randPick(ART.scenes)}" alt=""><div><b>놀거리가 층층이</b><span>캣타워 칸마다 기능이 하나씩 올라가 있어요.</span></div></section>
@@ -1915,6 +1917,14 @@ async function viewTower(sub = '') {
       <div class="tower-base"></div>
     </div></div>`);
   $app.onclick = (e) => { const b = e.target.closest('[data-tower]'); if (b) TOWER.find((t) => t.key === b.dataset.tower)?.run(); };
+}
+// 💌 우편함
+async function viewMail(chatId) {
+  const { mountMail } = await import('/mail.js');
+  if (!document.getElementById('penFont')) document.head.insertAdjacentHTML('beforeend', '<link id="penFont" rel="stylesheet" href="/fonts/nanum-pen/nanum-pen.css">'); // 편지 손글씨 (필요한 글자만 받아요)
+  $app.innerHTML = shell('tower', '<div id="mailRoot"></div>');
+  const back = sessionStorage.getItem('mailBack') || '#/tower';
+  pageCleanup = mountMail(document.getElementById('mailRoot'), { chatId, api, esc, toast, ICON, backHref: back });
 }
 // 캣타워에서 연 숨숨살롱: 닫으면 캣타워로
 async function viewSalonPage(chatId) {
@@ -2838,9 +2848,19 @@ async function viewChat(chatId, focusId = null) {
   }
   $wdBar.onclick = () => WD && openWorldPanel();
   loadWorld(); applyHud();
+  // 💌 안 읽은 편지가 있으면 머리 아래에 봉투 칩
+  api(`/api/chats/${chatId}/mail`).then((m) => {
+    const n = m.list.filter((x) => x.dir === 'in' && x.status === 'new').length;
+    if (!n || !document.body.contains($story)) return;
+    const chip = document.createElement('button'); chip.className = 'mail-chip'; chip.type = 'button';
+    chip.innerHTML = `<img src="/art/ext-mail.webp" alt=""><span>${esc(character?.name || '')}의 ${m.list.find((x) => x.dir === 'in' && x.status === 'new')?.kind === 'parcel' ? '택배' : '편지'} ${n}통</span>`;
+    chip.onclick = () => { sessionStorage.setItem('mailBack', `#/chat/${chatId}`); location.hash = `#/mail/${chatId}`; };
+    document.querySelector('.chat-main')?.appendChild(chip);
+  }).catch(() => {});
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'unote', label: `유저노트${chat.user_note && chat.user_note_on !== 0 ? ' ●' : ''}`, icon: ICON.edit, run: openUserNote },
     ...(WD?.world ? [{ key: 'world', label: '세계 패널', icon: '<b style="font-size:16px">🌍</b>', run: () => openWorldPanel() }] : []),
+    { key: 'mail', label: '우편함', icon: '<img src="/art/ext-mail.webp" alt="" style="width:26px;height:auto">', run: () => { sessionStorage.setItem('mailBack', `#/chat/${chatId}`); location.hash = `#/mail/${chatId}`; } },
     { key: 'salon', label: '숨숨살롱', icon: '<img src="/art/salon-s.webp" alt="" style="width:24px;height:24px">', run: () => openSalon({ chatId, api, esc, toast, ICON, character, userName: settings.user_name || '나' }) },
     { key: 'hud', label: '상태창 테마', icon: '<b style="font-size:16px">🎨</b>', run: () => openHudTheme() },
     { key: 'events', label: '이벤트 카드', icon: '<b style="font-size:16px">🎲</b>', run: openEvents },
@@ -4157,6 +4177,7 @@ async function route() {
     else if (h === '/components') await viewComponents(null);
     else if (/^\/components\/[^/]+\/[^/]+$/.test(h)) { const [, , cid, comp] = h.split('/'); await viewComponentEdit(decodeURIComponent(cid), decodeURIComponent(comp)); }
     else if (h.startsWith('/components/')) await viewComponents(decodeURIComponent(h.slice(12)));
+    else if (h.startsWith('/mail/')) await viewMail(decodeURIComponent(h.slice(6)));
     else if (h.startsWith('/salon/')) await viewSalonPage(decodeURIComponent(h.slice(7)));
     else if (h.startsWith('/check/')) { const [cid, qs] = h.slice(7).split('?'); await viewCheck(decodeURIComponent(cid), qs); }
     else if (h.startsWith('/world/')) await viewWorld(decodeURIComponent(h.slice(7)));
