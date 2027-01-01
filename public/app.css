@@ -1824,3 +1824,12 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .hsc-main.folded .hsc-picks{z-index:5}
 @media (min-width:760px){ .hsc-fold{display:none} .hsc-main.folded .hsc-panel{transform:none} .hsc-main.folded .hsc-art{right:380px} .hsc-main.folded .hsc-quote{right:400px} }
 .hsc-main.folded .hsc-art{-webkit-mask-image:none;mask-image:none}
+/* 게임풍 화살표 아이콘 */
+.hsc-fold .hsc-arrow{position:absolute;left:50%;bottom:-22px;width:26px;transform:translateX(-50%);image-rendering:pixelated;animation:none}
+.hud-game .st-card.hs>summary::after{content:'';width:22px;height:22px;background:url(/art/hud-down.webp) center/contain no-repeat;image-rendering:pixelated;transform:none!important}
+.hud-game .st-card.hs[open]>summary::after{background-image:url(/art/hud-up.webp)}
+.hud-game .st-card.hs [data-act="hudbig"]{display:inline-flex;align-items:center;gap:4px}
+.hud-game .st-card.hs [data-act="hudbig"]::before{content:'';width:18px;height:18px;background:url(/art/hud-window.webp) center/contain no-repeat;image-rendering:pixelated}
+.hud-game .jump-btns .jump{width:40px;height:40px;border:0;border-radius:0;background:url(/art/hud-dup.webp) center/contain no-repeat;color:transparent;box-shadow:none;image-rendering:pixelated;filter:drop-shadow(0 3px 6px rgba(0,0,0,.3));opacity:1}
+.hud-game .jump-btns #jumpBot{background-image:url(/art/hud-ddown.webp)}
+.hud-game .wd-bar::after{content:'';width:16px;height:16px;flex:none;margin-left:auto;background:url(/art/hud-window.webp) center/contain no-repeat;image-rendering:pixelated}

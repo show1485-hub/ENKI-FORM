@@ -2472,7 +2472,7 @@ async function viewChat(chatId, focusId = null) {
       const x = units[cur]; const art = artOf(x);
       el.innerHTML = `<header class="hsc-head"><span class="hs-gem">✦</span><div><b>상태창</b><small>STATUS</small></div><span class="hsc-time">${esc(st.time || '')}</span><button class="hsc-x" aria-label="닫기">${ICON.close}</button></header>
         <div class="hsc-main ${fold ? 'folded' : ''}">
-          <button class="hsc-fold" data-hsfold aria-label="${fold ? '상태 항목 펴기' : '상태 항목 접기'}" aria-expanded="${!fold}"><img src="/art/status-fold.webp" alt=""><i>${fold ? '◀' : '▶'}</i></button>
+          <button class="hsc-fold" data-hsfold aria-label="${fold ? '상태 항목 펴기' : '상태 항목 접기'}" aria-expanded="${!fold}"><img src="/art/status-fold.webp" alt=""><img class="hsc-arrow" src="/art/hud-${fold ? 'left' : 'right'}.webp" alt=""></button>
           <div class="hsc-art ${art ? '' : 'none'} ${x.me ? 'me' : ''}" ${art ? `style="background-image:url('${art}')"` : ''}>${!art ? `<span class="hsc-emblem">${x.me ? '✦' : esc([...x.name][0])}</span>` : ''}
 </div>
           ${x.thought ? `<p class="hsc-quote">${esc(x.thought)}</p>` : ''}
@@ -2508,7 +2508,7 @@ async function viewChat(chatId, focusId = null) {
     return `<details class="st-card hs" ${open ? 'open' : ''}><summary><span class="hs-gem">✦</span><b>${esc(st.time || '상태창')}</b>${st.edited ? '<small>고침</small>' : ''}</summary>
       <div class="hs-body">${chars}${user}
       ${st.rumors?.length ? `<section class="hs-unit hs-news"><div class="hs-title">✧ 주변 소식</div>${st.rumors.map((r) => `<p>${esc(r)}</p>`).join('')}</section>` : ''}
-      <div class="st-tools"><button type="button" class="txt-btn gray" data-act="hudbig" data-id="${st.message_id}">⛶ 크게 보기</button><button type="button" class="txt-btn gray" data-act="hudtheme">테마</button><button type="button" class="txt-btn gray" data-act="stedit" data-id="${st.message_id}">고치기</button><button type="button" class="txt-btn gray" data-act="stredo" data-id="${st.message_id}">다시 적기</button></div></div></details>`;
+      <div class="st-tools"><button type="button" class="txt-btn gray" data-act="hudbig" data-id="${st.message_id}">크게 보기</button><button type="button" class="txt-btn gray" data-act="hudtheme">테마</button><button type="button" class="txt-btn gray" data-act="stedit" data-id="${st.message_id}">고치기</button><button type="button" class="txt-btn gray" data-act="stredo" data-id="${st.message_id}">다시 적기</button></div></div></details>`;
   }
   function statusCard(st, open) {
     if (hudOn()) return statusCardGame(st, open);
