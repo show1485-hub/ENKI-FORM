@@ -50,6 +50,7 @@ import { searchMessages, exportChat } from './export.js';
 import { dumpAll, restoreAll, readBundle, listBackups, makeBackup, backupPath, deleteBackup, startAutoBackup, bundleInfo, exportBundle, importBundle } from './backup.js';
 import { getWorld, saveWorld, applyWorld, draftWorld, createWorldCharacter, worldTail, makeWorldState, latestState, saveState, startState, cleanState } from './world.js';
 import { makeOoc } from './ooc.js';
+import { getChronicle, buildChronicle, resetChronicle } from './chronicle.js';
 import { PLATFORMS, migrateCard, saveMigratedCard, parseChatLog, splitChatAI, storySoFar, saveMigratedChat } from './migrate.js';
 import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
 import { getConfig as proConfig, saveConfig as proSave, dueChats, markTry, agoText, localNow } from './proactive.js';
@@ -933,6 +934,29 @@ async function generate(req, res, { chatId, targetId, history, speakerId = null,
   }
   if (!res.destroyed && !res.writableEnded) res.end();
 }
+
+// ---------- 인물 관계도·연표 ----------
+const CHRON_BUSY = new Map(); // chatId → { step, of }
+app.get('/api/chats/:id/chronicle', (req, res) => {
+  const chat = db.prepare('SELECT id FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  res.json({ ...getChronicle(chat.id), total: db.prepare('SELECT COUNT(*) AS n FROM messages WHERE chat_id = ?').get(chat.id).n, busy: CHRON_BUSY.get(chat.id) || null });
+});
+app.post('/api/chats/:id/chronicle', (req, res) => {
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  if (CHRON_BUSY.has(chat.id)) return res.status(409).json({ error: '정리하는 중이에요.' });
+  if (req.body?.reset) resetChronicle(chat.id);
+  const s = getSettings();
+  const c = getChar(chat.character_id);
+  const pname = chat.persona_id ? db.prepare('SELECT name FROM personas WHERE id = ?').get(chat.persona_id)?.name : '';
+  const userName = pname || s.user_name || '나';
+  const names = new Map(listMembers(chat.id).map((x) => [x.id, x.name]));
+  const lines = listMessages(chat.id).map((m, i) => ({ n: i + 1, who: m.role === 'user' ? userName : names.get(m.speaker_id) || c?.name || '캐릭터', text: String(m.content || '').trim() })).filter((l) => l.text);
+  CHRON_BUSY.set(chat.id, { step: 0, of: 0 });
+  mvJob(res, () => buildChronicle({ conn: resolveAux(s.mem_model || s.helper_model || '', chat), chatId: chat.id, lines, userName, charName: c?.name || '', onStep: (step, of) => CHRON_BUSY.set(chat.id, { step, of }) })
+    .finally(() => CHRON_BUSY.delete(chat.id)));
+});
 
 // ---------- OOC 제작소 ----------
 app.post('/api/ooc/make', async (req, res) => {

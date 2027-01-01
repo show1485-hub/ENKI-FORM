@@ -2521,6 +2521,85 @@ async function viewChat(chatId, focusId = null) {
     toast(on ? '사칭 ON — 캐릭터가 내 대사·행동도 함께 써요.' : '사칭 OFF — 캐릭터가 내 대사·행동을 쓰지 않고, 쓰면 그 줄부터 잘라요.');
   };
   $imp.onclick = toggleImp; drawImp();
+  // 🗺️ 인물 관계도·연표
+  function openChronicle() {
+    let C = null; let tab = 'map'; let pick = null; let busy = ''; let err = '';
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = '<div class="model-sheet cr-sheet" role="dialog" aria-modal="true" aria-label="인물 관계도와 연표"></div>';
+    const sheet = bg.firstChild;
+    const MOOD = { '-2': '#d9534f', '-1': '#e89a4a', 0: '#b9ad9f', 1: '#6fae7c', 2: '#e0709a' };
+    const layout = (people, links) => {
+      // 작은 힘 배치: 연결된 사람끼리 당기고 모두 서로 밀어낸다. 주인공은 가운데
+      const W = 360, H = 340; const n = people.length;
+      const main = people.findIndex((p) => p.name === character?.name);
+      const P = people.map((p, i) => { const a = (i / Math.max(1, n)) * Math.PI * 2; return { ...p, x: W / 2 + Math.cos(a) * 120, y: H / 2 + Math.sin(a) * 110 }; });
+      if (main >= 0) { P[main].x = W / 2; P[main].y = H / 2; }
+      const idx = new Map(P.map((p, i) => [p.name, i]));
+      const E = links.map((l) => [idx.get(l.a), idx.get(l.b)]).filter(([a, b]) => a != null && b != null);
+      for (let it = 0; it < 260; it++) {
+        const f = P.map(() => [0, 0]);
+        for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+          let dx = P[i].x - P[j].x, dy = P[i].y - P[j].y; const d2 = Math.max(80, dx * dx + dy * dy); const k = 5200 / d2; const d = Math.sqrt(d2);
+          f[i][0] += (dx / d) * k; f[i][1] += (dy / d) * k; f[j][0] -= (dx / d) * k; f[j][1] -= (dy / d) * k;
+        }
+        for (const [a, b] of E) { const dx = P[b].x - P[a].x, dy = P[b].y - P[a].y; const d = Math.max(1, Math.hypot(dx, dy)); const k = (d - 120) * 0.03; f[a][0] += (dx / d) * k; f[a][1] += (dy / d) * k; f[b][0] -= (dx / d) * k; f[b][1] -= (dy / d) * k; }
+        for (let i = 0; i < n; i++) { if (i === main) continue; P[i].x = Math.max(30, Math.min(W - 30, P[i].x + f[i][0] + (W / 2 - P[i].x) * 0.004)); P[i].y = Math.max(28, Math.min(H - 36, P[i].y + f[i][1] + (H / 2 - P[i].y) * 0.004)); }
+      }
+      // 빈 곳 없이 판을 채우도록 늘린다
+      if (n > 1) {
+        const xs = P.map((p) => p.x), ys = P.map((p) => p.y);
+        const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+        for (const p of P) { p.x = 44 + ((p.x - x0) / Math.max(1, x1 - x0)) * (W - 88); p.y = 34 + ((p.y - y0) / Math.max(1, y1 - y0)) * (H - 80); }
+      }
+      return { P, idx, W, H };
+    };
+    const mapSvg = () => {
+      if (!C.people.length) return '<p class="note">아직 정리된 인물이 없어요.</p>';
+      const { P, idx, W, H } = layout(C.people, C.links);
+      const on = (l) => !pick || l.a === pick || l.b === pick;
+      const edges = C.links.map((l) => { const a = P[idx.get(l.a)], b = P[idx.get(l.b)]; if (!a || !b) return ''; const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        return `<g class="cr-e ${on(l) ? '' : 'dim'}"><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${MOOD[l.mood]}" stroke-width="${Math.abs(l.mood) === 2 ? 3 : 2}" ${l.mood < 0 ? 'stroke-dasharray="5 4"' : ''}/>${l.label ? `<text x="${mx}" y="${my}" class="cr-el">${esc(l.label)}</text>` : ''}</g>`; }).join('');
+      const nodes = P.map((p) => { const rel = !pick || p.name === pick || C.links.some((l) => (l.a === pick && l.b === p.name) || (l.b === pick && l.a === p.name));
+        return `<g class="cr-n ${rel ? '' : 'dim'} ${p.name === pick ? 'on' : ''} ${p.me ? 'me' : ''} ${p.gone ? 'gone' : ''}" data-crp="${esc(p.name)}"><circle cx="${p.x}" cy="${p.y}" r="${p.name === character?.name ? 20 : 16}"/><text x="${p.x}" y="${p.y + 5}" class="cr-ini">${esc([...p.name][0])}</text><text x="${p.x}" y="${p.y + (p.name === character?.name ? 36 : 31)}" class="cr-nm">${esc(p.name)}</text></g>`; }).join('');
+      return `<svg class="cr-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="인물 관계도">${edges}${nodes}</svg>
+        <div class="cr-legend">${[[2, '깊은 애정'], [1, '호의'], [0, '보통'], [-1, '껄끄러움'], [-2, '적대']].map(([m, l]) => `<span><i style="background:${MOOD[m]}"></i>${l}</span>`).join('')}</div>`;
+    };
+    const personCard = () => {
+      const p = C.people.find((x) => x.name === pick); if (!p) return '<p class="note" style="margin:0">인물을 누르면 그 사람의 관계만 보여요.</p>';
+      const rel = C.links.filter((l) => l.a === p.name || l.b === p.name);
+      return `<div class="cr-card"><b>${esc(p.name)}${p.me ? ' (나)' : ''}${p.gone ? ' · 떠남' : ''}</b>${p.role ? `<small>${esc(p.role)}</small>` : ''}${p.note ? `<p>${esc(p.note)}</p>` : ''}
+        ${rel.length ? `<div class="wd-chips">${rel.map((l) => `<span style="border-color:${MOOD[l.mood]}">${esc(l.a === p.name ? l.b : l.a)} · ${esc(l.label || '관계')}</span>`).join('')}</div>` : ''}</div>`;
+    };
+    const timeline = () => C.timeline.length ? `<ol class="cr-tl">${C.timeline.map((t) => `<li><i></i><div><div class="cr-tl-h">${t.when ? `<small>${esc(t.when)}</small>` : ''}<b>${esc(t.title)}</b></div>${t.desc ? `<p>${esc(t.desc)}</p>` : ''}
+        <div class="cr-tl-f">${t.who.map((w) => `<span>${esc(w)}</span>`).join('')}${t.n && messages[t.n - 1] ? `<button class="txt-btn" data-crgo="${t.n}">#${t.n} 보러 가기</button>` : ''}</div></div></li>`).join('')}</ol>` : '<p class="note">아직 정리된 사건이 없어요.</p>';
+    const draw = () => {
+      const left = C ? Math.max(0, C.total - C.upto) : 0;
+      sheet.innerHTML = `<div class="vhead"><b>🗺️ 인물 관계도 · 연표</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+        ${!C ? '<p class="note">불러오는 중…</p>' : busy ? `<div class="mv-busy"><img src="/art/st-cat-box.webp" alt=""><span>${esc(busy)}</span></div>` : `
+        <div class="ym-chips"><button data-crt="map" class="${tab === 'map' ? 'on' : ''}">관계도</button><button data-crt="tl" class="${tab === 'tl' ? 'on' : ''}">연표 ${C.timeline.length || ''}</button></div>
+        ${err ? `<div class="err" role="alert">${esc(err)}</div>` : ''}
+        ${!C.upto ? `<p class="note" style="margin:0">지금까지의 이야기를 읽고 등장인물·관계·큰 사건을 정리해요. 메시지 ${C.total}개${C.total > 200 ? ' — 길어서 몇 분 걸려요' : ''}.</p><button class="btn primary" data-crrun>정리하기</button>`
+          : tab === 'map' ? `${mapSvg()}${personCard()}` : timeline()}
+        ${C.upto ? `<div class="cr-foot"><span class="muted" style="font-size:12px">메시지 ${C.upto}번째까지 정리${left ? ` · 새 메시지 ${left}개` : ''}</span>${left ? '<button class="btn primary" data-crrun>새 내용 정리</button>' : ''}<button class="btn" data-crreset>처음부터</button></div>` : ''}`}`;
+    };
+    const run = async (reset) => {
+      err = ''; busy = '이야기를 읽고 있어요…'; draw();
+      const tick = setInterval(async () => { const r = await api(`/api/chats/${chatId}/chronicle`).catch(() => null); if (r?.busy?.of) { busy = `이야기를 읽고 있어요… (${r.busy.step}/${r.busy.of})`; draw(); } }, 3000);
+      try { await mvRun(`/api/chats/${chatId}/chronicle`, { reset: !!reset }); } catch (e) { err = e.message; }
+      clearInterval(tick); busy = ''; C = await api(`/api/chats/${chatId}/chronicle`); draw();
+    };
+    bg.addEventListener('click', async (e) => {
+      if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      const node = e.target.closest('[data-crp]'); if (node) { pick = pick === node.dataset.crp ? null : node.dataset.crp; draw(); return; }
+      const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+      if (d.crt) { tab = d.crt; draw(); }
+      else if ('crrun' in d) run(false);
+      else if ('crreset' in d) { if (confirm('처음부터 다시 정리할까요? (손으로 고친 건 없어요. 비용이 다시 들어요)')) run(true); }
+      else if (d.crgo) { const m = messages[Number(d.crgo) - 1]; if (m) { bg.remove(); focusTurn(m.id); } }
+    });
+    document.body.appendChild(bg); draw();
+    api(`/api/chats/${chatId}/chronicle`).then((r) => { C = r; if (r.busy) run(false); else draw(); }).catch((e) => { C = { people: [], links: [], timeline: [], upto: 0, total: 0 }; err = e.message; draw(); });
+  }
   // 🌍 세계 패널: 세계관이 붙은 캐릭터면 시간·장소·단계를 머리 아래 띠로, 누르면 자세히
   let WD = null; let wdBusy = false;
   const $wdBar = document.getElementById('wdBar');
@@ -2597,6 +2676,7 @@ async function viewChat(chatId, focusId = null) {
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'unote', label: `유저노트${chat.user_note && chat.user_note_on !== 0 ? ' ●' : ''}`, icon: ICON.edit, run: openUserNote },
     ...(WD?.world ? [{ key: 'world', label: '세계 패널', icon: '<b style="font-size:16px">🌍</b>', run: () => openWorldPanel() }] : []),
+    { key: 'chron', label: '관계도·연표', icon: '<b style="font-size:16px">🗺️</b>', run: openChronicle },
     { key: 'bookmarks', label: '북마크', icon: ICON.bmark, run: openBookmarks },
     { key: 'trans', label: '번역·병기', icon: ICON.globe2, run: openTransMenu },
     { key: 'status', label: chat.status_on ? '상태창 ON → 끄기' : '상태창 OFF → 켜기', icon: '<b style="font-size:16px">📋</b>', run: async () => {
