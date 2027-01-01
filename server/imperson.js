@@ -13,6 +13,14 @@ export function cutImpersonation(text, user) {
   return m && m.index > 0 ? text.slice(0, m.index).trimEnd() : text;
 }
 
+// 유저노트: 이 대화방에서 유저가 직접 적어 두는 설정·진행 상황. 답변 바로 앞에 붙여 꼭 지키게 한다
+export function userNoteRule(chat, user, char) {
+  const t = String(chat?.user_note || '').trim();
+  if (!t || chat.user_note_on === 0) return '';
+  const body = t.replace(/\{\{user\}\}/gi, user).replace(/\{\{char\}\}/gi, char || '');
+  return `[유저노트 — 유저(${user})가 이 대화를 위해 직접 적은 설정·진행 상황이다. 이야기와 어긋나지 않게 꼭 지킨다. 본문에 그대로 옮겨 쓰지 않는다]\n${body}`;
+}
+
 // 출력량: 정한 글자 수 범위를 맨 끝에 알려 준다. 코드·HTML·마크다운 기호는 세지 않는다
 export function lengthRule(s) {
   if (!s?.out_len_on) return '';

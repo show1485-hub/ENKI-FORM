@@ -51,7 +51,9 @@ import { hasNaiToken, NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, sce
 import * as Ph from './phone.js';
 import { makeBranch, branchTree, branchPoints } from './branch.js';
 import { updateStatus, updateApply, APP_SHA } from './update.js';
-import { impersonateRule, cutImpersonation, lengthRule } from './imperson.js';
+import { impersonateRule, cutImpersonation, lengthRule, userNoteRule } from './imperson.js';
+if (!db.prepare('PRAGMA table_info(chats)').all().some((x) => x.name === 'user_note')) db.exec("ALTER TABLE chats ADD COLUMN user_note TEXT NOT NULL DEFAULT ''");
+if (!db.prepare('PRAGMA table_info(chats)').all().some((x) => x.name === 'user_note_on')) db.exec('ALTER TABLE chats ADD COLUMN user_note_on INTEGER NOT NULL DEFAULT 1');
 import { translateLines, translateOutgoing, getTranslations, TRANS_MODES } from './translate.js';
 import { makeStatus, listStatus, saveStatus, deleteStatus, latestStatus, statusTail, cleanStatus, getStatus } from './status.js';
 import { listMembers, isGroup, setMembers, setMuted, pickFirst, pickNext, stripName } from './group.js';
@@ -408,6 +410,8 @@ app.patch('/api/chats/:id', (req, res) => {
   if ('persona_id' in (req.body || {})) db.prepare('UPDATE chats SET persona_id = ? WHERE id = ?').run(req.body.persona_id || null, req.params.id);
   if ('connection_id' in (req.body || {})) db.prepare('UPDATE chats SET connection_id = ?, model = NULL WHERE id = ?').run(req.body.connection_id && getConnection(req.body.connection_id) ? req.body.connection_id : null, req.params.id);
   if ('model' in (req.body || {})) db.prepare('UPDATE chats SET model = ? WHERE id = ?').run(String(req.body.model || '').trim().slice(0, 120) || null, req.params.id);
+  if (typeof req.body?.user_note === 'string') db.prepare('UPDATE chats SET user_note = ? WHERE id = ?').run(req.body.user_note.slice(0, 4000), req.params.id);
+  if ('user_note_on' in (req.body || {})) db.prepare('UPDATE chats SET user_note_on = ? WHERE id = ?').run(req.body.user_note_on ? 1 : 0, req.params.id);
   if (['all', 'speech'].includes(req.body?.lang_scope)) db.prepare('UPDATE chats SET lang_scope = ? WHERE id = ?').run(req.body.lang_scope, req.params.id);
   if (typeof req.body?.char_lang === 'string') db.prepare('UPDATE chats SET char_lang = ? WHERE id = ?').run(req.body.char_lang.trim().slice(0, 30), req.params.id);
   if (TRANS_MODES.includes(req.body?.trans_mode)) db.prepare('UPDATE chats SET trans_mode = ? WHERE id = ?').run(req.body.trans_mode, req.params.id);
@@ -756,6 +760,7 @@ function assemble(chatId, history, sem = null, speakerId = null, note = '') {
       ...placeTail(chatId),
       ...Ph.phoneTail(chatId, s.user_name || '나'),
       impersonateRule(chat.impersonate, s.user_name || '나'),
+      ...(userNoteRule(chat, s.user_name || '나', c.name) ? [userNoteRule(chat, s.user_name || '나', c.name)] : []),
       ...(chat.char_lang ? [chat.lang_scope === 'speech'
         ? `[언어] 서술은 한국어로 쓴다. 큰따옴표 안의 대사만 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 대사도 ${chat.char_lang}로 오간 것이다.`
         : `[언어] 이 이야기의 대사와 서술은 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 말도 ${chat.char_lang}로 오간 것이다.`] : []),

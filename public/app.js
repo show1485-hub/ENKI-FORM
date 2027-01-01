@@ -2455,6 +2455,7 @@ async function viewChat(chatId, focusId = null) {
   };
   $imp.onclick = toggleImp; drawImp();
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
+    { key: 'unote', label: `유저노트${chat.user_note && chat.user_note_on !== 0 ? ' ●' : ''}`, icon: ICON.edit, run: openUserNote },
     { key: 'bookmarks', label: '북마크', icon: ICON.bmark, run: openBookmarks },
     { key: 'trans', label: '번역·병기', icon: ICON.globe2, run: openTransMenu },
     { key: 'status', label: chat.status_on ? '상태창 ON → 끄기' : '상태창 OFF → 켜기', icon: '<b style="font-size:16px">📋</b>', run: async () => {
@@ -2703,6 +2704,27 @@ async function viewChat(chatId, focusId = null) {
     if (!errBox.textContent) { pollStatus(); autoTrans(); }
   }
 
+  // 🗒️ 유저노트: 이 대화방에서만 쓰는 설정·진행 상황 메모. 매 답변 직전에 붙는다
+  function openUserNote() {
+    let on = chat.user_note_on !== 0;
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="model-sheet un-sheet" role="dialog" aria-modal="true" aria-label="유저노트"><div class="vhead"><b>유저노트</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+      <p class="note" style="margin:0">이 대화방에서만 쓰는 메모예요. 캐릭터가 꼭 알고 지켜야 할 설정이나 지금까지의 관계·진행 상황을 적어 두면, 매 답변 직전에 붙어서 잊지 않아요. 기록에는 안 남고 캐시도 그대로예요. <code>{{user}}</code> <code>{{char}}</code>도 써요.</p>
+      <textarea class="field" id="unText" rows="9" maxlength="4000" placeholder="예:&#10;- 연화는 백련당 직원이 된 지 한 달째, 시우는 연화를 '煙花'라고 부른다&#10;- 시우는 연화에게 호감이 있지만 아직 티를 내지 않는다&#10;- 연화의 목 흉터 이야기는 연화가 먼저 꺼내기 전엔 묻지 않는다">${esc(chat.user_note || '')}</textarea>
+      <div class="un-foot"><span id="unCount"></span><label class="un-sw"><span>사용</span><button type="button" class="switch" id="unOn" aria-pressed="${on}" aria-label="유저노트 사용"></button></label></div>
+      <button class="btn primary" id="unSave">저장</button></div>`;
+    const ta = bg.querySelector('#unText'); const cnt = bg.querySelector('#unCount');
+    const count = () => { cnt.textContent = `${ta.value.length.toLocaleString()} / 4,000자`; }; count(); ta.oninput = count;
+    bg.addEventListener('click', async (e) => {
+      if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      if (e.target.closest('#unOn')) { on = !on; bg.querySelector('#unOn').setAttribute('aria-pressed', String(on)); return; }
+      if (e.target.closest('#unSave')) {
+        await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { user_note: ta.value, user_note_on: on } });
+        chat.user_note = ta.value; chat.user_note_on = on ? 1 : 0; bg.remove(); toast(ta.value.trim() ? (on ? '유저노트를 저장했어요. 다음 답변부터 반영돼요.' : '저장했어요. 지금은 꺼 둔 상태예요.') : '유저노트를 비웠어요.');
+      }
+    });
+    document.body.appendChild(bg); setTimeout(() => ta.focus(), 50);
+  }
   // 📝 OOC 보관함: 자주 쓰는 OOC·연출 지시를 모아 두고 꺼내 쓴다 (모든 대화방 공용)
   function openOocBox() {
     let box = Array.isArray(settings.ooc_box) ? settings.ooc_box.map((x) => ({ ...x })) : [];
