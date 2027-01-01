@@ -223,6 +223,8 @@ app.get('/api/bundle', (req, res) => {
 app.post('/api/bundle/import', express.raw({ type: '*/*', limit: '300mb' }), (req, res) => {
   try { res.json(importBundle(readBundle(req.body))); } catch (e) { res.status(400).json({ error: e.message }); }
 });
+// ---------- 숨숨집 이사센터 ----------
+app.get('/api/migrate/platforms', (req, res) => res.json(PLATFORMS));
 // AI 작업은 오래 걸려서(몇 분) 연결이 끊기지 않게 뒤에서 돌리고, 화면은 작업 상태를 물어본다
 const MV_JOBS = new Map(); // id → { status: 'run'|'done'|'error', result, error, at }
 function mvJob(res, fn) {

@@ -693,10 +693,12 @@ async function viewList() {
     const shown = filter === 'recent' ? chars.filter((c) => c.last_chat_id) : chars;
     $app.innerHTML = shell('chars', `<div class="page">
       <div class="page-head"><h1>캐릭터</h1>
-        <a class="btn" href="#/move" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">🚚 이사센터</a>
-        <label class="btn" style="display:inline-flex;align-items:center;gap:6px">카드 가져오기<input id="importFile" type="file" accept=".png,.json,image/png,application/json" multiple class="sr"></label>
-        <a class="btn primary" href="#/make/new" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">${ICON.plus}캐릭터 만들기</a>
-        <button class="btn" id="newWorld" style="display:inline-flex;align-items:center;gap:6px">🌍 세계관 만들기</button>
+        <a class="btn primary" href="#/make/new" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;margin-left:auto">${ICON.plus}캐릭터 만들기</a>
+      </div>
+      <div class="quick-row">
+        <button class="quick" id="newWorld" type="button"><span>🌍</span>세계관 만들기</button>
+        <label class="quick"><span>🃏</span>카드 가져오기<input id="importFile" type="file" accept=".png,.json,image/png,application/json" multiple class="sr"></label>
+        <a class="quick" href="#/move"><span>🚚</span>이사센터</a>
       </div>
       <section class="welcome"><img class="welcome-wc" src="${randPick(ART.wide)}" alt=""><img class="welcome-px" src="${randPick([...ART.pairs, '/art/st-cat-box.webp'])}" alt=""><div><b>오늘은 누구랑 숨어 볼까요?</b><span>${chars.length ? `숨숨집에 ${chars.length}명이 기다리고 있어요` : '첫 식구를 데려와 주세요'}</span></div></section>
       ${recent ? `<section style="display:flex;flex-direction:column;gap:10px"><div class="muted" style="font-size:12px;letter-spacing:.06em">이어 읽기</div>
