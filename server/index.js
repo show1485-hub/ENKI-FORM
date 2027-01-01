@@ -50,6 +50,7 @@ import { searchMessages, exportChat } from './export.js';
 import { dumpAll, restoreAll, readBundle, listBackups, makeBackup, backupPath, deleteBackup, startAutoBackup, bundleInfo, exportBundle, importBundle } from './backup.js';
 import { getWorld, saveWorld, applyWorld, draftWorld, createWorldCharacter, worldTail, makeWorldState, latestState, saveState, startState, cleanState } from './world.js';
 import { makeOoc } from './ooc.js';
+import { SPECIES, loadTank, createTank, act as aquaAct, compat, visit as aquaVisit, aquaTail } from './aqua.js';
 import { PAPERS, getMail, listMail, saveMail, writeLetter, shouldDeliver, mailTail } from './mail.js';
 import { startSession, getSession, liveSession, listSessions, listMsgs, sessionRow, setPos, addMsg, react as salonReact, finish as salonFinish, salonTail } from './salon.js';
 import { EVENT_MOODS, makeEvents, checkCard, cardStats, compareCards } from './review.js';
@@ -824,6 +825,7 @@ function assemble(chatId, history, sem = null, speakerId = null, note = '') {
         ? `[언어] 서술은 한국어로 쓴다. 큰따옴표 안의 대사만 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 대사도 ${chat.char_lang}로 오간 것이다.`
         : `[언어] 이 이야기의 대사와 서술은 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 말도 ${chat.char_lang}로 오간 것이다.`] : []),
       ...(salonTail(chatId) ? [salonTail(chatId)] : []),
+      ...(aquaTail(chatId) ? [aquaTail(chatId)] : []),
       ...(mailTail(chatId, c.name, s.user_name || '나') ? [mailTail(chatId, c.name, s.user_name || '나')] : []),
       ...(chat.world_on && W0?.on ? [worldTail(W0, latestState(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)) || startState(chatId, W0), s.user_name || '나')] : []),
       ...(chat.status_on ? [statusTail(latestStatus(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)), s.user_name || '나')].filter(Boolean) : []),
@@ -1046,6 +1048,25 @@ app.patch('/api/mail/:mid', (req, res) => {
   res.json(getMail(req.params.mid));
 });
 app.delete('/api/mail/:mid', (req, res) => { db.prepare('DELETE FROM mail WHERE id = ?').run(req.params.mid); res.json({ ok: true }); });
+
+// ---------- 🐟 수족관 ----------
+app.get('/api/chats/:id/aqua', (req, res) => {
+  const chat = db.prepare('SELECT id, aqua_story FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  res.json({ tank: loadTank(chat.id), species: SPECIES, story: !!chat.aqua_story });
+});
+app.post('/api/chats/:id/aqua', (req, res) => res.json({ tank: createTank(req.params.id, req.body || {}) }));
+app.put('/api/chats/:id/aqua', (req, res) => { if ('story' in (req.body || {})) db.prepare('UPDATE chats SET aqua_story = ? WHERE id = ?').run(req.body.story ? 1 : 0, req.params.id); res.json({ ok: true }); });
+app.get('/api/chats/:id/aqua/compat/:sp', (req, res) => { const t = loadTank(req.params.id); res.json({ warn: t ? compat(t, req.params.sp) : [] }); });
+app.post('/api/chats/:id/aqua/:act', async (req, res) => {
+  try {
+    if (req.params.act === 'visit') {
+      const { P, charName, conn } = mailCtx(req.params.id);
+      return res.json(await aquaVisit({ conn, chatId: req.params.id, ctx: P.ctx, charName }));
+    }
+    res.json(aquaAct(req.params.id, req.params.act, req.body || {}));
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
 
 // ---------- 🍿 숨숨살롱 (동반 감상) ----------
 function salonCtx(chatId) {
