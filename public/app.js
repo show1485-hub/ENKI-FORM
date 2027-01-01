@@ -693,6 +693,7 @@ async function viewList() {
     const shown = filter === 'recent' ? chars.filter((c) => c.last_chat_id) : chars;
     $app.innerHTML = shell('chars', `<div class="page">
       <div class="page-head"><h1>캐릭터</h1>
+        <a class="btn" href="#/move" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">🚚 이사센터</a>
         <label class="btn" style="display:inline-flex;align-items:center;gap:6px">카드 가져오기<input id="importFile" type="file" accept=".png,.json,image/png,application/json" multiple class="sr"></label>
         <a class="btn primary" href="#/make/new" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">${ICON.plus}캐릭터 만들기</a>
       </div>
@@ -1281,7 +1282,7 @@ async function viewSettings() {
       ${editing ? '' : '<button class="btn" type="button" data-cnew style="align-self:flex-start">+ 새 연결</button>'}
     </section>
     <section class="set-card"><h2>보조 작업 연결</h2><p class="hint">비워 두면 그 대화에서 쓰는 연결을 그대로 따라요. 싼 모델을 골라 두면 비용을 아낄 수 있어요.</p>
-      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}${auxSel('scene_model', '장면 → 그림 태그')}${auxSel('phone_model', '숨숨폰')}${auxSel('status_model', '상태창')}${auxSel('translate_model', '번역·병기')}</div>
+      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}${auxSel('scene_model', '장면 → 그림 태그')}${auxSel('phone_model', '숨숨폰')}${auxSel('status_model', '상태창')}${auxSel('translate_model', '번역·병기')}${auxSel('migrate_model', '이사센터')}</div>
       <label class="mk-field"><span class="lbl">번역할 언어</span><small>번역·병기를 켠 방에서 이 언어로 옮겨요</small><input class="field" data-text="translate_lang" value="${esc(s.translate_lang || '한국어')}" placeholder="한국어" style="max-width:220px"></label></section>
     <section class="set-card"><h2>장면 이미지 <small>NovelAI</small></h2><p class="hint">채팅에서 메시지의 🎨 버튼을 누르면 그 장면을 NAI로 그려요. 먼저 보조 모델이 장면을 영어 태그로 바꾸고(영수증에 「장면 태그」), 그 태그로 NAI가 그림을 그려요. NAI 비용은 NAI 구독·Anlas에서 나가요.</p>
       <div class="mk-field"><span class="lbl">NAI 토큰</span><small>NovelAI 웹 → 설정 → 계정 → 「Get Persistent API Token」. 암호화해서 저장하고 화면에는 끝 4자리만 보여요.</small>
@@ -1508,6 +1509,7 @@ async function viewSettings() {
 
   // ---------- 탭: 데이터 ----------
   const tabData = () => `
+    <section class="set-card"><h2>🚚 숨숨집 이사센터</h2><p class="hint">다른 플랫폼에서 쓰던 캐릭터 설정을 카드·로어북으로, 대화 기록을 새 방으로 옮겨서 이어 가요.</p><div><a class="btn" href="#/move" style="display:inline-flex;text-decoration:none">이사센터 열기</a></div></section>
     <section class="set-card"><h2>설정 내보내기 · 가져오기</h2><p class="hint">설정·프리셋·페르소나만 담아요. 다른 서버로 옮기거나 남과 나눌 때 써요. (캐릭터·대화는 빠져요)</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="/api/settings/export" download style="display:inline-flex;align-items:center;text-decoration:none">설정 내보내기</a>
         <label class="btn" style="display:inline-flex;align-items:center">설정 가져오기<input type="file" accept=".json,application/json" class="sr" id="setImport"></label></div></section>
@@ -3425,6 +3427,164 @@ async function viewPet(chatId) {
 }
 
 // ---------- 길 찾기 ----------
+// ---------- 숨숨집 이사센터 ----------
+const MV_FIELDS = [
+  ['name', '이름', 1], ['tagline', '한 줄 소개', 1], ['description', '캐릭터 설명', 6], ['personality', '성격·말투', 4], ['scenario', '상황·배경', 4],
+  ['user_role', '유저 역할', 3], ['first_mes', '첫 메시지', 6], ['mes_example', '예시 대화', 5], ['system_prompt', '시스템 프롬프트 (진행 지침)', 5],
+  ['post_history_instructions', '답변 직전 지시', 3], ['creator_notes', '제작자 메모', 3]
+];
+async function viewMigrate(qs) {
+  const q = new URLSearchParams(qs || '');
+  let tab = q.get('tab') === 'chat' ? 'chat' : 'card';
+  const [platforms, chars, personas] = await Promise.all([api('/api/migrate/platforms'), api('/api/characters'), api('/api/personas').catch(() => ({ list: [] }))]);
+  const plist = Array.isArray(personas) ? personas : personas.list || [];
+  const C = { platform: '유니챗', text: '', busy: false, draft: null, showEmpty: false, saved: null, err: '' };
+  const T = { charId: q.get('char') || chars[0]?.id || '', persona: '', title: '', text: '', uname: '', cname: '', busy: '', msgs: null, how: '', noMarks: false, story: true, greet: false, err: '', all: false };
+  const charName = () => chars.find((c) => c.id === T.charId)?.name || '';
+  const busyBox = (msg) => `<div class="mv-busy"><img src="/art/st-cat-box.webp" alt=""><span>${esc(msg)}</span></div>`;
+
+  function cardTab() {
+    if (C.saved) return `<section class="mk-card mv-done"><img src="/art/st-cat-box.webp" alt=""><h2>${esc(C.saved.name)} 이사 완료!</h2>
+      <p class="hint">${C.saved.lorebook ? `로어북 항목 ${C.saved.lorebook.count}개도 「${esc(C.saved.name)}의 로어북」으로 만들어 연결했어요.` : '캐릭터 카드를 만들었어요.'} 프로필 사진은 제작 화면에서 넣어 주세요.</p>
+      <div class="mv-row"><a class="btn primary" href="#/make/${esc(C.saved.id)}">제작 화면에서 다듬기</a><a class="btn" href="#/move?tab=chat&char=${esc(C.saved.id)}">이 캐릭터 대화도 옮기기</a><button class="btn" data-mv="again">하나 더 옮기기</button></div></section>`;
+    if (C.busy) return busyBox('설정을 칸마다 나누는 중이에요… 글이 길면 1~2분 걸려요.');
+    if (!C.draft) return `<section class="mk-card"><h2>어디서 이사 오나요?</h2>
+      <div class="mv-chips">${platforms.map((p) => `<button class="chip" data-plat="${esc(p)}" aria-pressed="${C.platform === p}">${esc(p)}</button>`).join('')}</div>
+      <label class="mk-field"><span class="lbl">쓰던 설정 글</span><small>캐릭터 설명, 세계관, 로어북, 첫 메시지, 출력 지침… 칸 구분 없이 통째로 붙여 넣어도 돼요. 글은 고치지 않고 칸만 나눠요. 카드 JSON을 넣으면 AI 없이 바로 읽어요.</small>
+        <textarea class="field" id="mvText" rows="12" placeholder="여기에 붙여 넣기">${esc(C.text)}</textarea><span class="mk-count" id="mvCount">${C.text.length.toLocaleString()}자</span></label>
+      <div class="mv-row"><label class="btn">파일로 넣기<input type="file" id="mvFile" accept=".txt,.md,.json,text/plain,application/json" class="sr"></label><button class="btn primary" data-mv="split" ${C.text.trim() ? '' : 'disabled'}>칸 나누기</button></div>
+      ${C.err ? `<div class="err" role="alert">${esc(C.err)}</div>` : ''}
+      <p class="hint">PNG 카드 파일은 캐릭터 화면의 「카드 가져오기」가 더 빨라요. 칸 나누기는 설정의 「이사센터」 보조 모델(비우면 도우미 모델)을 써요.</p></section>`;
+    const d = C.draft;
+    const fields = MV_FIELDS.filter(([k]) => C.showEmpty || k === 'name' || String(d.card[k] || '').trim());
+    return `<section class="mk-card"><div class="mv-head"><h2>이렇게 나눴어요</h2><button class="chip" data-mv="empty" aria-pressed="${C.showEmpty}">빈 칸도 보기</button></div>
+      ${d.notes?.length ? `<ul class="mv-notes">${d.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+      ${fields.map(([k, label, rows]) => `<label class="mk-field"><span class="lbl">${label}</span>${rows > 1 ? `<textarea class="field" data-ck="${k}" rows="${Math.min(rows, Math.max(2, Math.ceil(String(d.card[k] || '').length / 60)))}">${esc(d.card[k] || '')}</textarea>` : `<input class="field" data-ck="${k}" value="${esc(d.card[k] || '')}">`}</label>`).join('')}
+      ${d.card.alternate_greetings?.length ? `<div class="mk-field"><span class="lbl">다른 첫 메시지 ${d.card.alternate_greetings.length}개</span>${d.card.alternate_greetings.map((g, i) => `<textarea class="field" data-alt="${i}" rows="3">${esc(g)}</textarea>`).join('')}</div>` : ''}
+      <label class="mk-field"><span class="lbl">태그</span><input class="field" data-ck="tags" value="${esc((d.card.tags || []).join(', '))}" placeholder="쉼표로 나눠요"></label></section>
+      <section class="mk-card"><div class="mv-head"><h2>로어북 ${d.lore.length}개</h2><button class="btn" data-mv="addlore">항목 더하기</button></div>
+      ${d.lore.length ? d.lore.map((e, i) => `<div class="mv-lore"><div class="mv-row"><input class="field" data-lt="${i}" value="${esc(e.title)}" placeholder="제목"><label class="mv-const"><input type="checkbox" data-lc="${i}" ${e.constant ? 'checked' : ''}>늘 넣기</label><button class="icon-btn" data-ldel="${i}" aria-label="항목 빼기">${ICON.trash}</button></div>
+        <input class="field" data-lk="${i}" value="${esc(e.keys.join(', '))}" placeholder="떠올릴 낱말 (쉼표)"><textarea class="field" data-lx="${i}" rows="3">${esc(e.content)}</textarea></div>`).join('') : '<p class="hint">따로 뺄 세계관 설정이 없었어요.</p>'}</section>
+      ${d.leftover?.trim() ? `<section class="mk-card"><h2>어디 넣을지 모르겠는 글</h2><p class="hint">알맞은 칸에 직접 옮겨 주세요. 그냥 두면 버려져요.</p><textarea class="field" rows="4" readonly>${esc(d.leftover)}</textarea></section>` : ''}
+      ${C.err ? `<div class="err" role="alert">${esc(C.err)}</div>` : ''}
+      <div class="mv-row mv-sticky"><button class="btn" data-mv="back">처음으로</button><button class="btn primary" data-mv="savecard">숨숨집에 들이기</button></div>`;
+  }
+
+  function chatTab() {
+    if (T.busy) return busyBox(T.busy);
+    if (!chars.length) return '<section class="mk-card"><p class="hint">먼저 캐릭터를 데려와 주세요. 「캐릭터 옮기기」나 캐릭터 화면의 「카드 가져오기」로요.</p></section>';
+    const top = `<section class="mk-card"><h2>누구와의 이야기인가요?</h2>
+      <div class="two"><label class="mk-field"><span class="lbl">캐릭터</span><select class="field" id="mvChar">${chars.map((c) => `<option value="${esc(c.id)}" ${c.id === T.charId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+      <label class="mk-field"><span class="lbl">내 페르소나</span><select class="field" id="mvPersona"><option value="">기본 페르소나</option>${plist.map((p) => `<option value="${esc(p.id)}" ${p.id === T.persona ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div></section>`;
+    if (!T.msgs) return `${top}<section class="mk-card"><h2>대화 기록</h2>
+      <label class="mk-field"><span class="lbl">붙여 넣거나 파일로</span><small>실리태번 .jsonl, 숨숨집 대화 json/txt/md, 그리고 "이름: 대사"처럼 말한 사람이 적힌 글을 바로 나눠요. 표시가 없는 글은 AI로 나눌 수 있어요.</small>
+        <textarea class="field" id="mvLog" rows="10" placeholder="대화 기록 붙여 넣기">${esc(T.text)}</textarea><span class="mk-count" id="mvLogCount">${T.text.length.toLocaleString()}자</span></label>
+      <div class="two"><label class="mk-field"><span class="lbl">기록 속 내 이름</span><input class="field" id="mvUname" value="${esc(T.uname)}" placeholder="예: 희"></label>
+        <label class="mk-field"><span class="lbl">기록 속 캐릭터 이름</span><input class="field" id="mvCname" value="${esc(T.cname || charName())}"></label></div>
+      <div class="mv-row"><label class="btn">파일로 넣기<input type="file" id="mvLogFile" accept=".jsonl,.json,.txt,.md,text/plain,application/json" class="sr"></label><button class="btn primary" data-mv="parse" ${T.text.trim() ? '' : 'disabled'}>나누기</button></div>
+      ${T.noMarks ? `<div class="mv-warn">말한 사람 표시를 찾지 못했어요. 이름 칸을 기록에 쓰인 그대로 고쳐 보거나, AI로 나눠 주세요. (AI가 글을 한 번 다시 적어서 긴 기록은 비용이 들어요)<div class="mv-row"><button class="btn" data-mv="ai">AI로 나누기</button></div></div>` : ''}
+      ${T.err ? `<div class="err" role="alert">${esc(T.err)}</div>` : ''}</section>`;
+    const n = T.msgs.length;
+    const shown = T.all || n <= 12 ? T.msgs.map((m, i) => [m, i]) : [...T.msgs.slice(0, 5).map((m, i) => [m, i]), null, ...T.msgs.slice(-5).map((m, i) => [m, n - 5 + i])];
+    const uCount = T.msgs.filter((m) => m.role === 'user').length;
+    return `${top}<section class="mk-card"><div class="mv-head"><h2>메시지 ${n.toLocaleString()}개</h2><span class="muted" style="font-size:12px">나 ${uCount} · ${esc(charName())} ${n - uCount}${T.how === 'ai' ? ' · AI로 나눔' : ''}</span></div>
+      <p class="hint">말한 사람이 틀렸으면 이름표를 눌러 바꿔요.</p>
+      <div class="mv-msgs">${shown.map((x) => x ? `<div class="mv-msg ${x[0].role === 'user' ? 'u' : 'c'}"><button class="mv-who" data-flip="${x[1]}">${x[0].role === 'user' ? '나' : esc(charName() || '캐릭터')}</button><p>${esc(x[0].content.slice(0, 160))}${x[0].content.length > 160 ? '…' : ''}</p><button class="icon-btn" data-mdel="${x[1]}" aria-label="메시지 빼기">${ICON.trash}</button></div>` : `<button class="btn mv-more" data-mv="all">가운데 ${n - 10}개 더 보기</button>`).join('')}</div></section>
+      <section class="mk-card"><h2>어떻게 이어 갈까요?</h2>
+      <label class="mk-field"><span class="lbl">방 이름</span><input class="field" id="mvTitle" value="${esc(T.title)}" placeholder="${esc(charName())} · 이사 온 이야기"></label>
+      <label class="mv-check"><input type="checkbox" id="mvStory" ${T.story ? 'checked' : ''}><span><b>지금까지 줄거리 만들기</b><small>AI가 기록을 읽고 줄거리·관계·남은 떡밥·마지막 장면을 정리해요. 기억이 켜져 있으면 장기 기억 #1로, 꺼져 있으면 유저노트로 들어가요. 옛 대화를 다시 요약하지 않아서 긴 이야기도 바로 이어 갈 수 있어요.</small></span></label>
+      <label class="mv-check"><input type="checkbox" id="mvGreet" ${T.greet ? 'checked' : ''}><span><b>캐릭터 첫 메시지를 맨 앞에 넣기</b><small>기록에 첫 장면이 빠져 있을 때만요.</small></span></label>
+      ${T.err ? `<div class="err" role="alert">${esc(T.err)}</div>` : ''}
+      <div class="mv-row"><button class="btn" data-mv="reset">다시 넣기</button><button class="btn primary" data-mv="savechat">새 방에서 이어 가기</button></div></section>`;
+  }
+
+  const draw = () => {
+    $app.innerHTML = shell('chars', `<div class="page mv">
+      <div class="page-head"><a class="icon-btn" href="#/" aria-label="뒤로">${ICON.back}</a><h1>숨숨집 이사센터</h1></div>
+      <section class="welcome mv-hero"><img class="welcome-px" src="/art/st-cat-box.webp" alt=""><div><b>다른 집에서 쓰던 것도 데려와요</b><span>캐릭터 설정은 카드·로어북으로, 대화는 새 방으로 옮겨서 그대로 이어 가요.</span></div></section>
+      <div class="mv-tabs"><button class="chip" data-tab="card" aria-pressed="${tab === 'card'}">🏷️ 캐릭터 옮기기</button><button class="chip" data-tab="chat" aria-pressed="${tab === 'chat'}">💬 대화 옮기기</button></div>
+      ${tab === 'card' ? cardTab() : chatTab()}</div>`);
+  };
+  const readDraft = () => {
+    const d = C.draft; if (!d) return;
+    $app.querySelectorAll('[data-ck]').forEach((el) => { d.card[el.dataset.ck] = el.dataset.ck === 'tags' ? el.value.split(',').map((x) => x.trim()).filter(Boolean) : el.value; });
+    $app.querySelectorAll('[data-alt]').forEach((el) => { d.card.alternate_greetings[+el.dataset.alt] = el.value; });
+    d.lore.forEach((e, i) => {
+      const g = (a) => $app.querySelector(`[${a}="${i}"]`);
+      if (g('data-lt')) { e.title = g('data-lt').value; e.keys = g('data-lk').value.split(',').map((x) => x.trim()).filter(Boolean); e.content = g('data-lx').value; e.constant = g('data-lc').checked; }
+    });
+  };
+  const readChat = () => {
+    const g = (id) => document.getElementById(id);
+    if (g('mvChar')) T.charId = g('mvChar').value;
+    if (g('mvPersona')) T.persona = g('mvPersona').value;
+    if (g('mvLog')) T.text = g('mvLog').value;
+    if (g('mvUname')) T.uname = g('mvUname').value;
+    if (g('mvCname')) T.cname = g('mvCname').value;
+    if (g('mvTitle')) T.title = g('mvTitle').value;
+    if (g('mvStory')) T.story = g('mvStory').checked;
+    if (g('mvGreet')) T.greet = g('mvGreet').checked;
+  };
+  const parse = async (ai) => {
+    readChat(); T.err = ''; T.noMarks = false;
+    T.busy = ai ? 'AI가 누가 한 말인지 나누는 중이에요… 긴 기록은 몇 분 걸려요.' : '나누는 중…'; draw();
+    try {
+      const r = await api('/api/migrate/chat/parse', { method: 'POST', body: { text: T.text, user_name: T.uname, char_name: T.cname || charName(), ai: !!ai } });
+      if (r.messages) { T.msgs = r.messages; T.how = r.how; T.all = false; } else T.noMarks = true;
+    } catch (e) { T.err = e.message; }
+    T.busy = ''; draw();
+  };
+
+  $app.oninput = (e) => {
+    if (e.target.id === 'mvText') { C.text = e.target.value; const c = document.getElementById('mvCount'); if (c) c.textContent = `${C.text.length.toLocaleString()}자`; const b = $app.querySelector('[data-mv="split"]'); if (b) b.disabled = !C.text.trim(); }
+    if (e.target.id === 'mvLog') { T.text = e.target.value; const c = document.getElementById('mvLogCount'); if (c) c.textContent = `${T.text.length.toLocaleString()}자`; const b = $app.querySelector('[data-mv="parse"]'); if (b) b.disabled = !T.text.trim(); }
+  };
+  $app.onchange = async (e) => {
+    const f = e.target.files?.[0];
+    if (e.target.id === 'mvFile' && f) { C.text = await f.text(); draw(); }
+    if (e.target.id === 'mvLogFile' && f) { T.text = await f.text(); if (!T.title) T.title = f.name.replace(/\.[^.]+$/, '').slice(0, 60); draw(); }
+    if (e.target.id === 'mvChar') { readChat(); T.cname = charName(); draw(); }
+  };
+  $app.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.tab) { if (tab === 'card') readDraft(); else readChat(); tab = d.tab; draw(); return; }
+    if (d.plat) { C.platform = d.plat; draw(); return; }
+    if (d.ldel != null) { readDraft(); C.draft.lore.splice(+d.ldel, 1); draw(); return; }
+    if (d.flip != null) { readChat(); const m = T.msgs[+d.flip]; m.role = m.role === 'user' ? 'assistant' : 'user'; draw(); return; }
+    if (d.mdel != null) { readChat(); T.msgs.splice(+d.mdel, 1); draw(); return; }
+    const a = d.mv;
+    if (a === 'split') {
+      C.busy = true; C.err = ''; draw();
+      try { C.draft = await api('/api/migrate/card', { method: 'POST', body: { text: C.text, platform: C.platform } }); } catch (err) { C.err = err.message; }
+      C.busy = false; draw();
+    } else if (a === 'empty') { readDraft(); C.showEmpty = !C.showEmpty; draw(); }
+    else if (a === 'addlore') { readDraft(); C.draft.lore.push({ title: '', keys: [], content: '', constant: false }); draw(); }
+    else if (a === 'back') { C.draft = null; C.err = ''; draw(); }
+    else if (a === 'again') { C.draft = null; C.saved = null; C.text = ''; draw(); }
+    else if (a === 'savecard') {
+      readDraft(); C.err = '';
+      if (!C.draft.card.name.trim()) { C.err = '이름을 넣어 주세요.'; draw(); return; }
+      b.disabled = true;
+      try { C.saved = await api('/api/migrate/card/save', { method: 'POST', body: C.draft }); chars.unshift({ id: C.saved.id, name: C.saved.name }); C.draft = null; C.text = ''; } catch (err) { C.err = err.message; }
+      draw();
+    } else if (a === 'parse') parse(false);
+    else if (a === 'ai') parse(true);
+    else if (a === 'all') { readChat(); T.all = true; draw(); }
+    else if (a === 'reset') { readChat(); T.msgs = null; T.err = ''; draw(); }
+    else if (a === 'savechat') {
+      readChat(); T.err = '';
+      T.busy = T.story && T.msgs.length >= 4 ? '새 방을 만들고 지금까지 줄거리를 정리하는 중이에요… 긴 이야기는 몇 분 걸려요.' : '새 방을 만드는 중…'; draw();
+      try {
+        const r = await api('/api/migrate/chat/save', { method: 'POST', body: { character_id: T.charId, persona_id: T.persona || null, title: T.title, messages: T.msgs, story: T.story, keep_greeting: T.greet } });
+        toast(`메시지 ${r.count}개를 옮겼어요.${r.storyIn === 'memory' ? ' 줄거리는 장기 기억 #1에 넣었어요.' : r.storyIn === 'note' ? ' 줄거리는 유저노트에 넣었어요.' : ''}`);
+        location.hash = `#/chat/${r.id}`; return;
+      } catch (err) { T.err = err.message; T.busy = ''; draw(); }
+    }
+  };
+  draw();
+}
+
 async function route() {
   try { pageCleanup?.(); } catch { /* 무시 */ }
   pageCleanup = null;
@@ -3443,6 +3603,7 @@ async function route() {
     else if (h === '/components') await viewComponents(null);
     else if (/^\/components\/[^/]+\/[^/]+$/.test(h)) { const [, , cid, comp] = h.split('/'); await viewComponentEdit(decodeURIComponent(cid), decodeURIComponent(comp)); }
     else if (h.startsWith('/components/')) await viewComponents(decodeURIComponent(h.slice(12)));
+    else if (h === '/move' || h.startsWith('/move?')) await viewMigrate(h.split('?')[1] || '');
     else if (h === '/lore') await viewLoreList();
     else if (h.startsWith('/lore/')) await viewLoreBook(decodeURIComponent(h.slice(6)));
     else if (h.split('?')[0] === '/settings') await viewSettings();

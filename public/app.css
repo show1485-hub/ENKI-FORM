@@ -1480,3 +1480,38 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .hb-hero { display: flex; gap: 12px; align-items: center; padding: 16px 14px; margin: -4px -12px 8px; color: #fff; } .hb-hero span { font-size: 34px; } .hb-hero div { display: flex; flex-direction: column; } .hb-hero b { font-size: 17px; text-shadow: 0 1px 2px rgba(0,0,0,.15); } .hb-hero small { font-size: 12px; opacity: .92; }
 .hb-item { background: var(--ph-card, #fff); border: 1px solid var(--ph-line, #eadfd7); border-radius: 12px; padding: 9px 11px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 2px; } .hb-item b { font-size: 13.5px; } .hb-item small { font-size: 11.5px; color: var(--ph-mut, #8a7d76); } .hb-item p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; }
 .ph-dev.wp-night .cp-memo { background: #3a3350; } .ph-dev.wp-night .cp-memo b { color: #e8c27a; } .ph-dev.wp-night .mp-hero { filter: brightness(.7); }
+
+/* ---------- 숨숨집 이사센터 ---------- */
+.mv .mv-tabs{display:flex;gap:6px}
+.mv .mk-card{display:flex;flex-direction:column;gap:12px}
+.mv-chips{display:flex;flex-wrap:wrap;gap:6px}
+.mv-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mv-row .field{flex:1;min-width:0}
+.mv-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mv-head h2{margin:0}
+.mv-busy{display:flex;flex-direction:column;align-items:center;gap:10px;padding:36px 12px;text-align:center;color:var(--muted)}
+.mv-busy img{width:84px;animation:mvBob 1.4s ease-in-out infinite}
+@keyframes mvBob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-8px) rotate(3deg)}}
+.mv-done{align-items:center;text-align:center}
+.mv-done img{width:96px}
+.mv-done .mv-row{justify-content:center}
+.mv-notes{margin:0;padding:10px 12px 10px 28px;border-radius:12px;background:color-mix(in srgb,var(--ui) 10%,transparent);font-size:13px;line-height:1.6}
+.mv-lore{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px dashed var(--line);border-radius:12px}
+.mv-const{display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}
+.mv-warn{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,#e0a040 16%,transparent);font-size:13px;line-height:1.6;display:flex;flex-direction:column;gap:8px}
+.mv-msgs{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
+.mv-msg{display:flex;gap:8px;align-items:flex-start;padding:8px;border-radius:12px;background:var(--card, rgba(0,0,0,.03))}
+.mv-msg.u{background:color-mix(in srgb,#5b8bd6 10%,transparent)}
+.mv-msg p{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.mv-who{flex:none;border:0;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;cursor:pointer;background:var(--ui);color:#fff;max-width:7em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv-msg.u .mv-who{background:#5b8bd6}
+.mv-more{align-self:center}
+.mv-check{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.mv-check input{margin-top:3px}
+.mv-check span{display:flex;flex-direction:column;gap:2px}
+.mv-check small{color:var(--muted);line-height:1.5}
+.mv-sticky{justify-content:flex-end;padding-bottom:8px}
+.mv-hero{display:flex;align-items:center;gap:14px}
+.mv-hero .welcome-px{position:static;width:72px;height:auto;flex:none;order:-1}
+.mv-msg{align-items:center}
+.mv-msg .icon-btn{width:30px;height:30px;flex:none}

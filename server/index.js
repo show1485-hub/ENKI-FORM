@@ -30,7 +30,7 @@ const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === '1');
 app.disable('x-powered-by');
 const jsonSmall = express.json({ limit: '4mb' });
-app.use((req, res, next) => (req.path === '/api/restore' ? next() : jsonSmall(req, res, next))); // 백업 되살리기만 큰 파일 허용
+app.use((req, res, next) => (req.path === '/api/restore' || req.path.startsWith('/api/migrate/chat/') ? next() : jsonSmall(req, res, next))); // 백업 되살리기만 큰 파일 허용
 
 // ---------- 로그인 ----------
 app.post('/api/login', loginRoute);
@@ -45,6 +45,7 @@ const getChar = (id) => {
   return r ? { ...r, card: parse(r.card, {}) } : null;
 };
 import { searchMessages, exportChat } from './export.js';
+import { PLATFORMS, migrateCard, saveMigratedCard, parseChatLog, splitChatAI, storySoFar, saveMigratedChat } from './migrate.js';
 import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
 import { getConfig as proConfig, saveConfig as proSave, dueChats, markTry, agoText, localNow } from './proactive.js';
 import { hasNaiToken, NAI_MODELS, naiTokenInfo, setNaiToken, getArt, setArt, scenePrompt, placeArtPrompt, PLACE_ART_STYLE, countTags, stripCounts, naiGenerate, saveScene, listScenes, sceneImage, deleteScene } from './scene.js';
@@ -214,6 +215,40 @@ app.post('/api/restore', express.json({ limit: '300mb' }), (req, res) => {
   db.pragma('foreign_keys = ON');
   ensurePersona();
   res.json({ ok: true });
+});
+// ---------- 숨숨집 이사센터 ----------
+app.get('/api/migrate/platforms', (req, res) => res.json(PLATFORMS));
+app.post('/api/migrate/card', express.json({ limit: '5mb' }), async (req, res) => {
+  try { res.json(await migrateCard({ text: req.body?.text, platform: String(req.body?.platform || '') })); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/migrate/card/save', express.json({ limit: '5mb' }), (req, res) => {
+  try { res.json(saveMigratedCard(req.body || {})); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/migrate/chat/parse', express.json({ limit: '60mb' }), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const opt = { userName: String(b.user_name || ''), charName: String(b.char_name || '') };
+    let messages = b.ai ? null : parseChatLog(b.text, opt);
+    let how = 'marks';
+    if (!messages) { if (!b.ai) return res.json({ messages: null }); messages = await splitChatAI(b.text, opt); how = 'ai'; }
+    res.json({ messages, how });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/migrate/chat/save', express.json({ limit: '60mb' }), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const c = getChar(b.character_id);
+    if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
+    let story = null;
+    if (b.story && Array.isArray(b.messages) && b.messages.length >= 4) {
+      const s = getSettings();
+      const pname = b.persona_id ? db.prepare('SELECT name FROM personas WHERE id = ?').get(b.persona_id)?.name : '';
+      story = await storySoFar(b.messages, { userName: pname || s.user_name || '나', charName: c.name });
+    }
+    const r = saveMigratedChat({ characterId: c.id, messages: b.messages, title: b.title, personaId: b.persona_id || null, story, keepGreeting: !!b.keep_greeting });
+    res.json({ ...r, story });
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 // 설정만 (프리셋·페르소나 포함)
 app.get('/api/settings/export', (req, res) => {
