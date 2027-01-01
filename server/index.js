@@ -49,6 +49,7 @@ const getChar = (id) => {
 import { searchMessages, exportChat } from './export.js';
 import { dumpAll, restoreAll, readBundle, listBackups, makeBackup, backupPath, deleteBackup, startAutoBackup, bundleInfo, exportBundle, importBundle } from './backup.js';
 import { getWorld, saveWorld, applyWorld, draftWorld, createWorldCharacter, worldTail, makeWorldState, latestState, saveState, startState, cleanState } from './world.js';
+import { makeOoc } from './ooc.js';
 import { PLATFORMS, migrateCard, saveMigratedCard, parseChatLog, splitChatAI, storySoFar, saveMigratedChat } from './migrate.js';
 import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
 import { getConfig as proConfig, saveConfig as proSave, dueChats, markTry, agoText, localNow } from './proactive.js';
@@ -932,6 +933,17 @@ async function generate(req, res, { chatId, targetId, history, speakerId = null,
   }
   if (!res.destroyed && !res.writableEnded) res.end();
 }
+
+// ---------- OOC 제작소 ----------
+app.post('/api/ooc/make', async (req, res) => {
+  try {
+    const b = req.body || {}; const s = getSettings();
+    const chat = b.chat_id ? db.prepare('SELECT * FROM chats WHERE id = ?').get(b.chat_id) : null;
+    const c = chat ? getChar(chat.character_id) : null;
+    const pname = chat?.persona_id ? db.prepare('SELECT name FROM personas WHERE id = ?').get(chat.persona_id)?.name : '';
+    res.json(await makeOoc({ conn: resolveAux(s.helper_model || '', chat), want: b.want, mode: b.mode, charName: c?.name || '', userName: pname || s.user_name || '' }));
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
 
 // ---------- 세계관 (다인물·시뮬레이터) ----------
 app.post('/api/worlds', (req, res) => res.json({ id: createWorldCharacter(req.body?.title) }));

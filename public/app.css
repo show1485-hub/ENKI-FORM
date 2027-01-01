@@ -1578,3 +1578,6 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .quick{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 6px;border:1px solid var(--line);border-radius:16px;background:var(--bg);font:inherit;font-size:12.5px;font-weight:600;color:inherit;text-decoration:none;cursor:pointer;text-align:center;line-height:1.25}
 .quick span{font-size:22px;line-height:1}
 .quick:hover{border-color:color-mix(in srgb,var(--ui) 45%,var(--line))}
+/* OOC 제작소 */
+.ooc-lab{display:flex;flex-direction:column;gap:8px;margin-top:14px;padding:12px;border-radius:16px;border:1px dashed color-mix(in srgb,var(--ui) 40%,var(--line));background:color-mix(in srgb,var(--ui) 5%,transparent)}
+.ooc-lab-out{display:flex;flex-direction:column;gap:8px}

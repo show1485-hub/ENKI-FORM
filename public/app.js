@@ -2873,6 +2873,7 @@ async function viewChat(chatId, focusId = null) {
   function openOocBox() {
     let box = Array.isArray(settings.ooc_box) ? settings.ooc_box.map((x) => ({ ...x })) : [];
     let editing = null; let folder = '전체';
+    const lab = { want: '', mode: 'short', busy: false, out: null };
     const save = async () => { await api('/api/settings', { method: 'PUT', body: { ooc_box: box } }); settings.ooc_box = box; };
     const bg = document.createElement('div'); bg.className = 'sheet-bg';
     bg.innerHTML = '<div class="model-sheet ooc-sheet" role="dialog" aria-modal="true" aria-label="OOC 보관함"></div>';
@@ -2892,12 +2893,30 @@ async function viewChat(chatId, focusId = null) {
           <button class="btn" data-oocnew style="width:100%;margin-bottom:10px">＋ 새 OOC${$input.value.trim() ? ' (입력창 내용으로)' : ''}</button>
           ${list.length ? list.map((x) => `<div class="ooc-item"><div class="ooc-main"><b>${esc(x.title || '이름 없음')}${x.folder ? ` <small>${esc(x.folder)}</small>` : ''}</b><p>${esc(x.text)}</p></div>
               <div class="ooc-acts"><button class="btn primary" data-oocput="${x.id}">넣기</button><button class="icon-btn" data-oocedit="${x.id}" aria-label="고치기">${ICON.edit}</button><button class="icon-btn" data-oocdel="${x.id}" aria-label="지우기">${ICON.trash}</button></div></div>`).join('')
-            : '<p class="muted" style="margin:8px 0">아직 보관한 OOC가 없어요.</p>'}`}`;
+            : '<p class="muted" style="margin:8px 0">아직 보관한 OOC가 없어요.</p>'}
+          <section class="ooc-lab"><b class="ooc-title"><img src="/art/ghost-shield.webp" alt="">OOC 제작소</b>
+            <p class="note" style="margin:0">바라는 걸 편하게 적으면 AI가 바로 쓸 수 있는 OOC로 다듬어 줘요. 이미 있는 OOC를 붙여 넣고 「압축」을 고르면 짧게 줄여 줘요.</p>
+            <textarea class="field" id="labWant" rows="3" placeholder="예: 시우가 질투하는 티를 좀 더 냈으면 좋겠어. 근데 폭력적이진 않게">${esc(lab.want)}</textarea>
+            <div class="ym-chips">${[['short', '짧게'], ['detail', '자세히'], ['compress', '압축'], ['en', '영어로']].map(([k, l]) => `<button data-labm="${k}" class="${lab.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+            <button class="btn primary" data-labgo ${lab.busy ? 'disabled' : ''}>${lab.busy ? '만드는 중…' : '✨ OOC 만들기'}</button>
+            ${lab.out ? `<div class="ooc-lab-out"><input class="field" id="labTitle" maxlength="40" value="${esc(lab.out.title)}" placeholder="이름"><textarea class="field" id="labText" rows="4">${esc(lab.out.text)}</textarea>
+              <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-labput>바로 넣기</button><button class="btn" data-labkeep>보관하기</button><button class="btn" data-labgo>다시 만들기</button></div></div>` : ''}
+          </section>`}`;
       if (ed) setTimeout(() => sheet.querySelector(ed.title ? '#oocText' : '#oocTitle')?.focus(), 30);
     };
     bg.addEventListener('click', async (e) => {
       if (e.target === bg || e.target.closest('.close')) return bg.remove();
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+      const readLab = () => { const w = sheet.querySelector('#labWant'); if (w) lab.want = w.value; if (lab.out) { const t = sheet.querySelector('#labTitle'); const x = sheet.querySelector('#labText'); if (t) lab.out.title = t.value; if (x) lab.out.text = x.value; } };
+      if (d.labm) { readLab(); lab.mode = d.labm; draw(); return; }
+      if ('labgo' in d) {
+        readLab(); if (!lab.want.trim()) { toast('바라는 걸 적어 주세요.'); return; }
+        lab.busy = true; draw();
+        try { lab.out = await api('/api/ooc/make', { method: 'POST', body: { want: lab.want, mode: lab.mode, chat_id: chatId } }); } catch (err) { toast(err.message); }
+        lab.busy = false; draw(); sheet.querySelector('.ooc-lab')?.scrollIntoView({ block: 'end' }); return;
+      }
+      if ('labput' in d) { readLab(); $input.value = $input.value.trim() ? `${$input.value.trimEnd()}\n${lab.out.text}` : lab.out.text; autoGrow(); bg.remove(); $input.focus(); return; }
+      if ('labkeep' in d) { readLab(); box.unshift({ id: Math.random().toString(36).slice(2, 10), title: lab.out.title || lab.out.text.slice(0, 20), text: lab.out.text, folder: folder === '전체' ? '' : folder }); await save(); lab.out = null; lab.want = ''; draw(); toast('보관했어요.'); return; }
       if (d.oocf) { folder = d.oocf; draw(); return; }
       if ('oocnew' in d) { editing = 'new'; draw(); return; }
       if (d.oocedit) { editing = d.oocedit; draw(); return; }
