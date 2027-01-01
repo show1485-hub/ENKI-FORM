@@ -218,28 +218,36 @@ app.post('/api/restore', express.json({ limit: '300mb' }), (req, res) => {
 });
 // ---------- 숨숨집 이사센터 ----------
 app.get('/api/migrate/platforms', (req, res) => res.json(PLATFORMS));
-app.post('/api/migrate/card', express.json({ limit: '5mb' }), async (req, res) => {
-  try { res.json(await migrateCard({ text: req.body?.text, platform: String(req.body?.platform || '') })); }
-  catch (e) { res.status(400).json({ error: e.message }); }
+// AI 작업은 오래 걸려서(몇 분) 연결이 끊기지 않게 뒤에서 돌리고, 화면은 작업 상태를 물어본다
+const MV_JOBS = new Map(); // id → { status: 'run'|'done'|'error', result, error, at }
+function mvJob(res, fn) {
+  const id = newId();
+  MV_JOBS.set(id, { status: 'run', at: Date.now() });
+  for (const [k, v] of MV_JOBS) if (Date.now() - v.at > 3600_000) MV_JOBS.delete(k);
+  Promise.resolve().then(fn).then((result) => MV_JOBS.set(id, { status: 'done', result, at: Date.now() }))
+    .catch((e) => MV_JOBS.set(id, { status: 'error', error: e.message, at: Date.now() }));
+  res.json({ job: id });
+}
+app.get('/api/migrate/job/:id', (req, res) => {
+  const j = MV_JOBS.get(req.params.id);
+  if (!j) return res.status(404).json({ error: '작업을 찾지 못했어요. 서버가 다시 켜졌을 수 있어요. 한 번 더 해 주세요.' });
+  res.json(j);
 });
+app.post('/api/migrate/card', express.json({ limit: '5mb' }), (req, res) => mvJob(res, () => migrateCard({ text: req.body?.text, platform: String(req.body?.platform || '') })));
 app.post('/api/migrate/card/save', express.json({ limit: '5mb' }), (req, res) => {
   try { res.json(saveMigratedCard(req.body || {})); } catch (e) { res.status(400).json({ error: e.message }); }
 });
-app.post('/api/migrate/chat/parse', express.json({ limit: '60mb' }), async (req, res) => {
-  try {
-    const b = req.body || {};
-    const opt = { userName: String(b.user_name || ''), charName: String(b.char_name || '') };
-    let messages = b.ai ? null : parseChatLog(b.text, opt);
-    let how = 'marks';
-    if (!messages) { if (!b.ai) return res.json({ messages: null }); messages = await splitChatAI(b.text, opt); how = 'ai'; }
-    res.json({ messages, how });
-  } catch (e) { res.status(400).json({ error: e.message }); }
+app.post('/api/migrate/chat/parse', express.json({ limit: '60mb' }), (req, res) => {
+  const b = req.body || {};
+  const opt = { userName: String(b.user_name || ''), charName: String(b.char_name || '') };
+  if (!b.ai) { try { const messages = parseChatLog(b.text, opt); return res.json({ messages, how: 'marks' }); } catch (e) { return res.status(400).json({ error: e.message }); } }
+  mvJob(res, async () => ({ messages: await splitChatAI(b.text, opt), how: 'ai' }));
 });
-app.post('/api/migrate/chat/save', express.json({ limit: '60mb' }), async (req, res) => {
-  try {
-    const b = req.body || {};
-    const c = getChar(b.character_id);
-    if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
+app.post('/api/migrate/chat/save', express.json({ limit: '60mb' }), (req, res) => {
+  const b = req.body || {};
+  const c = getChar(b.character_id);
+  if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
+  mvJob(res, async () => {
     let story = null;
     if (b.story && Array.isArray(b.messages) && b.messages.length >= 4) {
       const s = getSettings();
@@ -247,8 +255,8 @@ app.post('/api/migrate/chat/save', express.json({ limit: '60mb' }), async (req, 
       story = await storySoFar(b.messages, { userName: pname || s.user_name || '나', charName: c.name });
     }
     const r = saveMigratedChat({ characterId: c.id, messages: b.messages, title: b.title, personaId: b.persona_id || null, story, keepGreeting: !!b.keep_greeting });
-    res.json({ ...r, story });
-  } catch (e) { res.status(400).json({ error: e.message }); }
+    return { ...r, story };
+  });
 });
 // 설정만 (프리셋·페르소나 포함)
 app.get('/api/settings/export', (req, res) => {

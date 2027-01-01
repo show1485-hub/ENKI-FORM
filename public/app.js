@@ -3433,6 +3433,19 @@ const MV_FIELDS = [
   ['user_role', '유저 역할', 3], ['first_mes', '첫 메시지', 6], ['mes_example', '예시 대화', 5], ['system_prompt', '시스템 프롬프트 (진행 지침)', 5],
   ['post_history_instructions', '답변 직전 지시', 3], ['creator_notes', '제작자 메모', 3]
 ];
+// 뒤에서 도는 작업: 시작하고 끝날 때까지 몇 초마다 물어본다
+async function mvRun(path, body) {
+  const r = await api(path, { method: 'POST', body });
+  if (!r.job) return r;
+  for (let i = 0; i < 900; i++) {
+    await new Promise((ok) => setTimeout(ok, 2500));
+    let j;
+    try { j = await api(`/api/migrate/job/${r.job}`); } catch (e) { if (/찾지 못했/.test(e.message)) throw e; continue; } // 잠깐 끊긴 건 다시 물어본다
+    if (j.status === 'done') return j.result;
+    if (j.status === 'error') throw new Error(j.error);
+  }
+  throw new Error('너무 오래 걸려요. 잠시 뒤 다시 해 주세요.');
+}
 async function viewMigrate(qs) {
   const q = new URLSearchParams(qs || '');
   let tab = q.get('tab') === 'chat' ? 'chat' : 'card';
@@ -3447,7 +3460,7 @@ async function viewMigrate(qs) {
     if (C.saved) return `<section class="mk-card mv-done"><img src="/art/st-cat-box.webp" alt=""><h2>${esc(C.saved.name)} 이사 완료!</h2>
       <p class="hint">${C.saved.lorebook ? `로어북 항목 ${C.saved.lorebook.count}개도 「${esc(C.saved.name)}의 로어북」으로 만들어 연결했어요.` : '캐릭터 카드를 만들었어요.'} 프로필 사진은 제작 화면에서 넣어 주세요.</p>
       <div class="mv-row"><a class="btn primary" href="#/make/${esc(C.saved.id)}">제작 화면에서 다듬기</a><a class="btn" href="#/move?tab=chat&char=${esc(C.saved.id)}">이 캐릭터 대화도 옮기기</a><button class="btn" data-mv="again">하나 더 옮기기</button></div></section>`;
-    if (C.busy) return busyBox('설정을 칸마다 나누는 중이에요… 글이 길면 1~2분 걸려요.');
+    if (C.busy) return busyBox('설정을 칸마다 나누는 중이에요… 글이 길면 몇 분 걸려요. 이 화면을 켜 둔 채로 기다려 주세요.');
     if (!C.draft) return `<section class="mk-card"><h2>어디서 이사 오나요?</h2>
       <div class="mv-chips">${platforms.map((p) => `<button class="chip" data-plat="${esc(p)}" aria-pressed="${C.platform === p}">${esc(p)}</button>`).join('')}</div>
       <label class="mk-field"><span class="lbl">쓰던 설정 글</span><small>캐릭터 설명, 세계관, 로어북, 첫 메시지, 출력 지침… 칸 구분 없이 통째로 붙여 넣어도 돼요. 글은 고치지 않고 칸만 나눠요. 카드 JSON을 넣으면 AI 없이 바로 읽어요.</small>
@@ -3529,7 +3542,7 @@ async function viewMigrate(qs) {
     readChat(); T.err = ''; T.noMarks = false;
     T.busy = ai ? 'AI가 누가 한 말인지 나누는 중이에요… 긴 기록은 몇 분 걸려요.' : '나누는 중…'; draw();
     try {
-      const r = await api('/api/migrate/chat/parse', { method: 'POST', body: { text: T.text, user_name: T.uname, char_name: T.cname || charName(), ai: !!ai } });
+      const r = await mvRun('/api/migrate/chat/parse', { text: T.text, user_name: T.uname, char_name: T.cname || charName(), ai: !!ai });
       if (r.messages) { T.msgs = r.messages; T.how = r.how; T.all = false; } else T.noMarks = true;
     } catch (e) { T.err = e.message; }
     T.busy = ''; draw();
@@ -3556,7 +3569,7 @@ async function viewMigrate(qs) {
     const a = d.mv;
     if (a === 'split') {
       C.busy = true; C.err = ''; draw();
-      try { C.draft = await api('/api/migrate/card', { method: 'POST', body: { text: C.text, platform: C.platform } }); } catch (err) { C.err = err.message; }
+      try { C.draft = await mvRun('/api/migrate/card', { text: C.text, platform: C.platform }); } catch (err) { C.err = err.message; }
       C.busy = false; draw();
     } else if (a === 'empty') { readDraft(); C.showEmpty = !C.showEmpty; draw(); }
     else if (a === 'addlore') { readDraft(); C.draft.lore.push({ title: '', keys: [], content: '', constant: false }); draw(); }
@@ -3576,7 +3589,7 @@ async function viewMigrate(qs) {
       readChat(); T.err = '';
       T.busy = T.story && T.msgs.length >= 4 ? '새 방을 만들고 지금까지 줄거리를 정리하는 중이에요… 긴 이야기는 몇 분 걸려요.' : '새 방을 만드는 중…'; draw();
       try {
-        const r = await api('/api/migrate/chat/save', { method: 'POST', body: { character_id: T.charId, persona_id: T.persona || null, title: T.title, messages: T.msgs, story: T.story, keep_greeting: T.greet } });
+        const r = await mvRun('/api/migrate/chat/save', { character_id: T.charId, persona_id: T.persona || null, title: T.title, messages: T.msgs, story: T.story, keep_greeting: T.greet });
         toast(`메시지 ${r.count}개를 옮겼어요.${r.storyIn === 'memory' ? ' 줄거리는 장기 기억 #1에 넣었어요.' : r.storyIn === 'note' ? ' 줄거리는 유저노트에 넣었어요.' : ''}`);
         location.hash = `#/chat/${r.id}`; return;
       } catch (err) { T.err = err.message; T.busy = ''; draw(); }
