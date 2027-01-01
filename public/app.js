@@ -2434,10 +2434,69 @@ async function viewChat(chatId, focusId = null) {
     const m = members.find((x) => x.name === name) || (character?.name === name ? { ...character, has_avatar: character.has_avatar } : null);
     return m ? faceOf(m, 'hud-face') : `<span class="hud-face px"><b>${esc([...(name || '?')][0])}</b></span>`;
   }
+  // ⛶ 게임식 상태 화면: 왼쪽 메뉴 · 가운데 캐릭터 그림 · 오른쪽 상태 항목
+  function openHudScreen(mid, start = 0) {
+    const st = statusMap[mid]; if (!st) return;
+    const W0 = WD?.world ? WD : null; const ws = W0?.state || null; const w = W0?.world || null;
+    const u = st.user || {};
+    const units = [...(st.chars || []).map((c) => ({ ...c, me: false })), ...(u.location || u.outfit || u.pose ? [{ ...u, name: u.name || settings.user_name || '나', me: true }] : [])];
+    if (!units.length) return;
+    let cur = Math.min(start, units.length - 1);
+    const tabs = [['info', '상세'], ['rel', '관계'], ...(w && (w.stats.length || w.money.label || ws?.items?.length) ? [['inv', '소지품']] : []), ...(w?.stages.length ? [['quest', '퀘스트']] : []), ...(st.rumors?.length || ws?.next?.due?.length ? [['news', '소식']] : [])];
+    let tab = 'info';
+    const palette = hudOn() ? hudCls() : 'hud-game hud-c-navy';
+    const artOf = (x) => {
+      if (x.me) return '';
+      const m = members.find((y) => y.name === x.name) || (character?.name === x.name ? character : null);
+      return m?.has_avatar ? `/api/characters/${m.id}/avatar` : m ? hashPick(ART.breeds, m.id) : '';
+    };
+    const bar = (v, min, max) => `<span class="hsc-bar"><i style="width:${Math.max(0, Math.min(100, ((v - min) / ((max - min) || 1)) * 100))}%"></i></span>`;
+    const row = (ic, k, v) => (v ? `<div class="hsc-row"><i>${ic}</i><span>${k}</span><b>${esc(v)}</b></div>` : '');
+    const el = document.createElement('div'); el.className = `hud-screen ${palette}`; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '상태 화면');
+    const panel = (x) => {
+      const aff = ws?.affinity?.[x.name];
+      if (tab === 'info') return `<div class="hsc-sec"><h4>✦ 상태</h4>${row('◈', '위치', x.location)}${row('◇', '복장', x.outfit)}${row('◆', '자세', x.pose)}${!x.location && !x.outfit && !x.pose ? '<p class="hsc-empty">기록이 없어요.</p>' : ''}</div>
+`;
+      if (tab === 'rel') return `<div class="hsc-sec"><h4>✦ 관계</h4>${x.me ? '<p class="hsc-empty">나 자신이에요.</p>' : `${row('♥', '관계', x.relation)}${row('✧', '만난 날', x.met)}
+          ${aff && w?.affinity.on ? `<div class="hsc-aff"><div><span>호감도</span><b>${aff.value}</b>${aff.level ? `<small>${esc(aff.level)}</small>` : ''}</div>${bar(aff.value, w.affinity.min, w.affinity.max)}</div>` : ''}
+          ${(x.extra || []).map((e) => row('◇', e.label, e.value)).join('')}`}</div>`;
+      if (tab === 'inv') return `<div class="hsc-sec"><h4>✦ 능력치</h4>${w.stats.map((s) => `<div class="hsc-stat"><span>${esc(s.label)}</span>${bar(ws?.stats?.[s.label] ?? s.start, s.min, s.max)}<b>${ws?.stats?.[s.label] ?? s.start}</b></div>`).join('')}${w.money.label ? `<div class="hsc-row"><i>◎</i><span>${esc(w.money.label)}</span><b>${Number(ws?.money ?? w.money.start).toLocaleString()}${esc(w.money.unit)}</b></div>` : ''}</div>
+        <div class="hsc-sec"><h4>✦ 소지품</h4>${ws?.items?.length ? `<div class="hsc-items">${ws.items.map((i) => `<span>${esc(i)}</span>`).join('')}</div>` : '<p class="hsc-empty">비어 있어요.</p>'}</div>`;
+      if (tab === 'quest') { const g = w.stages[ws?.stage?.index ?? 0]; return `<div class="hsc-sec"><h4>✦ 진행 ${((ws?.stage?.index) ?? 0) + 1} / ${w.stages.length}</h4><div class="hsc-steps">${w.stages.map((_, i) => `<i class="${i < (ws?.stage?.index ?? 0) ? 'done' : i === (ws?.stage?.index ?? 0) ? 'now' : ''}"></i>`).join('')}</div>
+        ${g ? `<b class="hsc-qt">${esc(g.title)}</b>${g.goal ? `<p class="hsc-text">목표 · ${esc(g.goal)}</p>` : ''}${ws?.stage?.note ? `<p class="hsc-text dim">${esc(ws.stage.note)}</p>` : ''}` : ''}</div>`; }
+      return `<div class="hsc-sec"><h4>✦ 주변 소식</h4>${(st.rumors || []).map((r) => `<p class="hsc-text">· ${esc(r)}</p>`).join('') || '<p class="hsc-empty">조용해요.</p>'}</div>
+        ${ws?.next?.due?.length ? `<div class="hsc-sec"><h4>✦ 곧 일어날 일</h4>${ws.next.due.map((d) => `<p class="hsc-text">⚡ ${esc(d.title)}</p>`).join('')}</div>` : ''}`;
+    };
+    const draw = () => {
+      const x = units[cur]; const art = artOf(x);
+      el.innerHTML = `<header class="hsc-head"><span class="hs-gem">✦</span><div><b>상태창</b><small>STATUS</small></div><span class="hsc-time">${esc(st.time || '')}</span><button class="hsc-x" aria-label="닫기">${ICON.close}</button></header>
+        <div class="hsc-main">
+          <div class="hsc-art ${art ? '' : 'none'} ${x.me ? 'me' : ''}" ${art ? `style="background-image:url('${art}')"` : ''}>${!art ? `<span class="hsc-emblem">${x.me ? '✦' : esc([...x.name][0])}</span>` : ''}
+</div>
+          ${x.thought ? `<p class="hsc-quote">${esc(x.thought)}</p>` : ''}
+          <nav class="hsc-rail">${tabs.map(([k, l]) => `<button data-hst="${k}" class="${tab === k ? 'on' : ''}">${l}${tab === k ? '<i>✦</i>' : ''}</button>`).join('')}</nav>
+          <aside class="hsc-panel"><div class="hsc-plate"><span class="hs-gem">◆</span><b>${esc(x.name)}</b>${x.met ? `<em>${esc(x.met)}</em>` : ''}</div>${x.relation && !x.me ? `<div class="hsc-sub">${esc(x.relation)}</div>` : x.me ? '<div class="hsc-sub">나</div>' : ''}
+            <div class="hsc-scroll">${panel(x)}</div>
+            <div class="hsc-btns"><button class="hsc-btn gold" data-hsa="edit">고치기</button><button class="hsc-btn teal" data-hsa="redo">다시 적기</button></div></aside>
+          ${units.length > 1 ? `<div class="hsc-picks">${units.map((y, i) => { const a = artOf(y); return `<button data-hsu="${i}" class="${i === cur ? 'on' : ''}" aria-label="${esc(y.name)}"><span ${a ? `style="background-image:url('${a}')"` : ''}>${a ? '' : y.me ? '✦' : esc([...y.name][0])}</span></button>`; }).join('')}</div>` : ''}
+        </div>`;
+    };
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.classList.contains('hsc-x')) { el.remove(); return; }
+      if (b.dataset.hst) { tab = b.dataset.hst; draw(); }
+      else if (b.dataset.hsu) { cur = Number(b.dataset.hsu); draw(); }
+      else if (b.dataset.hsa === 'edit') { el.remove(); openStatusEdit(mid); }
+      else if (b.dataset.hsa === 'redo') { el.remove(); $inner.querySelector(`[data-act="stredo"][data-id="${mid}"]`)?.click(); }
+    });
+    const onKey = (e) => { if (e.key === 'Escape') { el.remove(); document.removeEventListener('keydown', onKey); } };
+    document.addEventListener('keydown', onKey);
+    draw(); document.body.appendChild(el);
+  }
   function statusCardGame(st, open) {
     const row = (ic, k, v) => (v ? `<div class="hs-row"><i>${ic}</i><span>${k}</span><b>${esc(v)}</b></div>` : '');
-    const chars = (st.chars || []).map((c) => `<section class="hs-unit">
-        <div class="hs-plate">${hudFace(c.name)}<div><b>${esc(c.name)}</b>${c.relation ? `<small>${esc(c.relation)}</small>` : ''}</div>${c.met ? `<em>${esc(c.met)}</em>` : ''}</div>
+    const chars = (st.chars || []).map((c, ci) => `<section class="hs-unit">
+        <div class="hs-plate" data-act="hudbig" data-id="${st.message_id}" data-u="${ci}">${hudFace(c.name)}<div><b>${esc(c.name)}</b>${c.relation ? `<small>${esc(c.relation)}</small>` : ''}</div>${c.met ? `<em>${esc(c.met)}</em>` : ''}</div>
         ${c.thought ? `<p class="hs-quote">${esc(c.thought)}</p>` : ''}
         <div class="hs-stats">${row('◈', '위치', c.location)}${row('◇', '복장', c.outfit)}${row('◆', '자세', c.pose)}</div>
         ${c.extra?.length ? `<div class="hs-tags">${c.extra.map((e) => `<span>${esc(e.label)} <b>${esc(e.value)}</b></span>`).join('')}</div>` : ''}</section>`).join('');
@@ -2446,7 +2505,7 @@ async function viewChat(chatId, focusId = null) {
     return `<details class="st-card hs" ${open ? 'open' : ''}><summary><span class="hs-gem">✦</span><b>${esc(st.time || '상태창')}</b>${st.edited ? '<small>고침</small>' : ''}</summary>
       <div class="hs-body">${chars}${user}
       ${st.rumors?.length ? `<section class="hs-unit hs-news"><div class="hs-title">✧ 주변 소식</div>${st.rumors.map((r) => `<p>${esc(r)}</p>`).join('')}</section>` : ''}
-      <div class="st-tools"><button type="button" class="txt-btn gray" data-act="hudtheme">테마</button><button type="button" class="txt-btn gray" data-act="stedit" data-id="${st.message_id}">고치기</button><button type="button" class="txt-btn gray" data-act="stredo" data-id="${st.message_id}">다시 적기</button></div></div></details>`;
+      <div class="st-tools"><button type="button" class="txt-btn gray" data-act="hudbig" data-id="${st.message_id}">⛶ 크게 보기</button><button type="button" class="txt-btn gray" data-act="hudtheme">테마</button><button type="button" class="txt-btn gray" data-act="stedit" data-id="${st.message_id}">고치기</button><button type="button" class="txt-btn gray" data-act="stredo" data-id="${st.message_id}">다시 적기</button></div></div></details>`;
   }
   function statusCard(st, open) {
     if (hudOn()) return statusCardGame(st, open);
@@ -2460,7 +2519,7 @@ async function viewChat(chatId, focusId = null) {
     return `<details class="st-card" ${open ? 'open' : ''}><summary><span class="st-ic">📋</span><b>${esc(st.time || '상태창')}</b>${st.edited ? '<small>고침</small>' : ''}</summary>
       <div class="st-body">${chars}${user}
       ${st.rumors?.length ? `<div class="st-rumor"><div class="st-name">📢 주변 소식</div>${st.rumors.map((r) => `<p>${esc(r)}</p>`).join('')}</div>` : ''}
-      <div class="st-tools"><button type="button" class="txt-btn gray" data-act="hudtheme">테마</button><button type="button" class="txt-btn gray" data-act="stedit" data-id="${st.message_id}">고치기</button><button type="button" class="txt-btn gray" data-act="stredo" data-id="${st.message_id}">다시 적기</button></div></div></details>`;
+      <div class="st-tools"><button type="button" class="txt-btn gray" data-act="hudbig" data-id="${st.message_id}">⛶ 크게 보기</button><button type="button" class="txt-btn gray" data-act="hudtheme">테마</button><button type="button" class="txt-btn gray" data-act="stedit" data-id="${st.message_id}">고치기</button><button type="button" class="txt-btn gray" data-act="stredo" data-id="${st.message_id}">다시 적기</button></div></div></details>`;
   }
   async function pollStatus() {
     if (!chat.status_on) return;
@@ -3191,6 +3250,7 @@ async function viewChat(chatId, focusId = null) {
       case 'brlist': openBranches(chatId); break;
       case 'stedit': openStatusEdit(id); break;
       case 'hudtheme': openHudTheme(); break;
+      case 'hudbig': openHudScreen(id, Number(b.dataset.u || 0)); break;
       case 'trans': {
         if (transMode() !== 'off') { if (!transMap[tKey(m)]) translateMsg(m); else openTransMenu(); break; }
         if (transShow.has(id)) { transShow.delete(id); drawMessages(); break; }
