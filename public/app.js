@@ -1072,7 +1072,8 @@ async function viewComponentEdit(charId, compId) {
     timer = setTimeout(async () => {
       const v = readForm(); const el = document.getElementById('compPrev'); if (!el || !v) return;
       stopPreview?.();
-      stopPreview = await previewInto(el, { lang: v.tag || 'preview', code: v.code, sample: v.sample });
+      stopPreview = await previewInto(el, { lang: v.tag || 'preview', code: v.code, sample: v.sample, charName: c?.name || '캐릭터' });
+      if (v.tag && v.tag !== 'jsx' && !String(v.sample || '').trim()) el.insertAdjacentHTML('beforeend', '<div class="jsx-note">💡 「예시 데이터」 칸이 비어 있어서 빈 화면(…)으로 보여요. 채팅에서 이 블록 안에 들어갈 글을 예시 데이터에 적으면 실제처럼 그려져요.</div>');
     }, delay);
   }
 

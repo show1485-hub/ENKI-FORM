@@ -33,7 +33,10 @@ async function transpile(src) {
 
 function srcdoc(code, color) {
   const safe = JSON.stringify(code).replace(/</g, '\\u003c');
-  return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent;color:${color};font:14px/1.5 'Pretendard Variable',Pretendard,system-ui,sans-serif}#s{padding:6px 8px;font:12px/1.4 ui-monospace,monospace;opacity:.7;white-space:pre-wrap}</style>
+  // 루미버스 JSX 러너식 「// @background 색」 지시문: 미리보기·채팅의 바탕색
+  const bgm = String(code).match(/\/\/\s*@background\s+([#\w(),.% -]{1,40})/);
+  const bg = bgm ? bgm[1].trim().replace(/[;<>"']/g, '') : 'transparent';
+  return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:${bg};color:${color};font:14px/1.5 'Pretendard Variable',Pretendard,system-ui,sans-serif}#s{padding:6px 8px;font:12px/1.4 ui-monospace,monospace;opacity:.7;white-space:pre-wrap}</style>
 <script src="${ORIGIN}/vendor/react.production.min.js"><\/script><script src="${ORIGIN}/vendor/react-dom.production.min.js"><\/script></head><body><div id="root"></div><div id="s"></div><script>
 var S=document.getElementById('s');
 window.lumi=(function(){var q=0,p={},L=[];addEventListener('message',function(e){var d=e.data;if(!d)return;if(d.__jsxRes===1&&p[d.id]){(d.ok?p[d.id].r:p[d.id].j)(d.ok?d.data:new Error(d.error));delete p[d.id];return}if(d.__jsxEvent){L.forEach(function(f){try{f(d.__jsxEvent,d.payload)}catch(_){}})}});function c(m,a){return new Promise(function(r,j){var i=++q;p[i]={r:r,j:j};parent.postMessage({__jsxReq:1,id:i,method:m,args:a||[]},'*');setTimeout(function(){if(p[i]){p[i].j(new Error('bridge timeout'));delete p[i]}},8000)})}return{messages:function(n){return c('messages',[n])},lastMessage:function(){return c('lastMessage')},chat:function(){return c('chat')},character:function(){return c('character')},get:function(k){return c('get',[k])},set:function(k,v){return c('set',[k,v])},vars:function(){return c('vars')},getGlobal:function(k){return c('getGlobal',[k])},setGlobal:function(k,v){return c('setGlobal',[k,v])},onChange:function(cb){L.push(cb);return function(){var i=L.indexOf(cb);if(i>=0)L.splice(i,1)}}}})();
@@ -175,7 +178,11 @@ export function createRunner(ctx) {
 }
 
 // 컴포넌트 미리보기처럼 iframe 하나만 그릴 때
-export async function previewInto(el, { lang, code, sample, avatars = [] }) {
+function previewMsgs(sample, name) {
+  const text = String(sample || '').trim() || `"…왔어?"\n${name}이(가) 고개를 들었다.`;
+  return [{ role: 'user', name: '나', content: '안녕!' }, { role: 'assistant', name, content: text }];
+}
+export async function previewInto(el, { lang, code, sample, avatars = [], charName = '캐릭터' }) {
   const isTemplate = lang && lang !== 'jsx';
   const src = isTemplate ? `var AVATARS=${JSON.stringify(avatars)};\n${buildTemplate(lang, sample || '', { [lang]: code })}` : code;
   el.innerHTML = '<div class="jsx-note">미리보기를 그리는 중…</div>';
@@ -199,8 +206,11 @@ export async function previewInto(el, { lang, code, sample, avatars = [] }) {
     else if (d.method === 'vars') data = { ...mem.chat };
     else if (d.method === 'getGlobal') data = mem.global[a[0]] ?? null;
     else if (d.method === 'setGlobal') { mem.global[a[0]] = a[1]; data = true; }
-    else if (d.method === 'messages') data = [];
-    else if (d.method === 'chat' || d.method === 'character') data = { id: 'preview', name: '미리보기' };
+    // 미리보기에서도 그럴듯한 대화가 보이게: 예시 데이터를 마지막 메시지로 쓴다
+    else if (d.method === 'messages') data = previewMsgs(sample, charName).slice(-(Number(a[0]) || 20));
+    else if (d.method === 'lastMessage') data = previewMsgs(sample, charName).at(-1);
+    else if (d.method === 'chat') data = { id: 'preview', title: '미리보기', character: charName };
+    else if (d.method === 'character') data = { id: 'preview', name: charName };
     try { e.source.postMessage({ __jsxRes: 1, id: d.id, ok: true, data, error: '' }, '*'); } catch { /* 무시 */ }
   };
   window.addEventListener('message', onMsg);

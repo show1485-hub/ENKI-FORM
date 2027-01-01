@@ -1362,3 +1362,22 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .bm-go span { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .bm-acts { display: flex; gap: 4px; flex: none; }
 .bm-row.editing .bm-acts { justify-content: flex-end; margin-top: 6px; }
+
+/* ===== 어두운 테마 손보기 ===== */
+/* 상태창 카드는 늘 밝은 카드: 안의 글자도 카드 색을 따르게 (본문 글자색 변수를 물려받지 않게) */
+.turn .st-card p, .turn .st-card b, .turn .st-card span { color: inherit; }
+.st-rumor p { color: #5a4636; }
+/* 숨숨폰 설정의 글 언어 버튼 */
+.ph-wps button { background: var(--ph-card); color: var(--ph-ink); }
+/* 숨숨폰 밤 배경: 새 앱들 */
+.ph-dev.wp-night .yt-desc, .ph-dev.wp-night .ym-about, .ph-dev.wp-night .yt-pills span { background: var(--ph-card); color: var(--ph-ink); }
+.ph-dev.wp-night .yt-meta small, .ph-dev.wp-night .yt-sub, .ph-dev.wp-night .yt-ch small, .ph-dev.wp-night .yt-cmt small, .ph-dev.wp-night .ym-trk small, .ph-dev.wp-night .ym-trk em, .ph-dev.wp-night .ym-head small, .ph-dev.wp-night .ym-artist, .ph-dev.wp-night .ym-time { color: var(--ph-mut); }
+.ph-dev.wp-night .yt-cmt b { color: var(--ph-mut); }
+.ph-dev.wp-night .yt-ch em, .ph-dev.wp-night .ym-ctrl b { background: #F1EAF7; color: #232032; }
+.ph-dev.wp-night .ym-chips button { background: var(--ph-card); color: var(--ph-ink); border-color: var(--ph-line); }
+.ph-dev.wp-night .ym-chips button.on { background: var(--ph-acc); color: #232032; border-color: var(--ph-acc); }
+.ph-dev.wp-night .ym-bar { background: var(--ph-line); } .ph-dev.wp-night .ym-bar i { background: var(--ph-acc); }
+.ph-dev.wp-night .cl-msg.me > div { background: #8E78C9; color: #fff; }
+.ph-dev.wp-night .yt-av { background: #4a4160; color: #F1EAF7; }
+/* 어두운 화면 테마에서 고스트·번역 안내 */
+.ghost-turn .turn-body { color: var(--cN, inherit); }
