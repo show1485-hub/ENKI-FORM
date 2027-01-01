@@ -1353,6 +1353,7 @@ async function viewSettings() {
       </div>
     </section>
     <section class="set-card"><h2>출력량</h2><p class="hint">답변 본문을 몇 자로 쓸지 정해요. JSX·HTML 코드와 마크다운 기호(*, #, > 등)는 세지 않고, 서술과 대사만 세요. 답변마다 아래쪽에 실제 글자 수가 보여요.</p>
+      ${sw('stream_show', '쓰는 동안 실시간으로 보여주기', '끄면 답변을 다 쓴 뒤 한 번에 보여줘요. 번역·병기를 켠 방에서는 번역까지 끝난 뒤에 보여줘요')}
       ${sw('out_len_on', '출력량 지시 켜기', '켜면 프롬프트 맨 끝에 글자 수 범위를 붙여요 (캐시는 거의 그대로예요)')}
       <div class="two">
         <label class="mk-field"><span class="lbl">최소 글자 수</span><input class="field" type="number" min="0" max="20000" step="100" data-numfield="out_len_min" value="${esc(s.out_len_min ?? 1500)}"></label>
@@ -2329,6 +2330,20 @@ async function viewChat(chatId, focusId = null) {
     bg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'bmNote') bg.querySelector('[data-bmsave]')?.click(); });
     document.body.appendChild(bg); drawList();
   }
+  // 실시간 보여주기를 끈 경우: 다 쓸 때까지(병기면 번역까지) 답변을 가려 둔다
+  let holdId = null;
+  const holdOn = () => settings.stream_show === false;
+  const holdHtml = (n) => `<div class="hold-wait"><img src="${ART.HELPER}" alt=""><span>다 쓰면 한 번에 보여 드릴게요…${n ? ` <small>${n0(n)}자</small>` : ''}</span></div>`;
+  async function releaseHold() {
+    if (!holdId) return;
+    const m = messages.find((x) => x.id === holdId);
+    if (m && m.role === 'assistant' && (transMode() !== 'off' || transShow.has(m.id)) && textLines(m.content).length) {
+      const el = document.querySelector(`#m-${CSS.escape(m.id)} .turn-body`); if (el) el.innerHTML = holdHtml(0).replace('다 쓰면 한 번에 보여 드릴게요…', '번역하는 중이에요…');
+      await translateMsg(m, true);
+    }
+    const id = holdId; holdId = null; drawMessages();
+    const t = document.getElementById(`m-${id}`); if (t && view.autoScroll) { programmatic = true; t.scrollIntoView({ block: 'start', behavior: 'smooth' }); setTimeout(() => { programmatic = false; }, 600); }
+  }
   let statusMap = Object.fromEntries((data.status || []).map((x) => [x.message_id, x])); let statusBusy = false; let statusErr = null;
   // 상태창 카드 (답변 아래, 기록에는 안 남는다)
   function statusCard(st, open) {
@@ -2581,7 +2596,7 @@ async function viewChat(chatId, focusId = null) {
     if (ghostOn || ghost.length) setTimeout(drawGhost, 0);
     for (const m of messages) {
       const body = document.querySelector(`#m-${CSS.escape(m.id)} .turn-body`);
-      if (body) paintBody(body, displayText(m));
+      if (body) { if (m.id === holdId) body.innerHTML = holdHtml(m.content.length); else paintBody(body, displayText(m)); }
     }
     runner.changed();
   }
@@ -2615,7 +2630,7 @@ async function viewChat(chatId, focusId = null) {
         el = t && t.querySelector('.turn-body'); lastId = lv.id;
         if (t) t.classList.add('streaming');
       }
-      if (el) { const f = view.autoScroll && atBottom(); paintBody(el, lv.text); if (f) toBottom(); }
+      if (el) { const f = view.autoScroll && atBottom(); if (holdOn()) { holdId = lv.id || holdId; el.innerHTML = holdHtml(lv.text.length); } else paintBody(el, lv.text); if (f) toBottom(); }
       await sleep(700);
     }
     if (!document.body.contains($story)) return;
@@ -2623,6 +2638,7 @@ async function viewChat(chatId, focusId = null) {
     try { messages = (await api(`/api/chats/${chatId}`)).messages; drawMessages(); } catch { /* 무시 */ }
     if (view.autoScroll) toBottom();
     setTimeout(refreshCache, 400);
+    if (holdId) await releaseHold();
     pollStatus(); autoTrans();
   }
   // 다른 앱 갔다 오면: 끊겼을지 모르는 연결은 놓고 서버를 따라간다
@@ -2659,7 +2675,8 @@ async function viewChat(chatId, focusId = null) {
             messages = fresh.messages; drawMessages();
             const turnEl = document.getElementById(`m-${d.id}`);
             target = turnEl && turnEl.querySelector('.turn-body');
-            if (target) { turnEl.classList.add('streaming'); paintBody(target, ''); }
+            if (holdOn()) holdId = d.id;
+            if (target) { turnEl.classList.add('streaming'); if (holdId) target.innerHTML = holdHtml(0); else paintBody(target, ''); }
             thinkEl = null;
             if (view.autoScroll) toBottom();
           } else if (ev === 'think') {
@@ -2672,7 +2689,7 @@ async function viewChat(chatId, focusId = null) {
           } else if (ev === 'delta') {
             text += d.t;
             const follow = view.autoScroll && atBottom();
-            if (target) paintBody(target, text);
+            if (target) { if (holdId) target.innerHTML = holdHtml(text.length); else paintBody(target, text); }
             if (follow) toBottom();
           } else if (ev === 'done') {
             if (d.receipt) { const mm = messages.find((x) => x.id === d.id); if (mm) mm.receipt = d.receipt; }
@@ -2699,8 +2716,9 @@ async function viewChat(chatId, focusId = null) {
     const fresh = await api(`/api/chats/${chatId}`);
     messages = fresh.messages; drawMessages();
     if (errBox.textContent) $inner.appendChild(errBox);
-    if (view.autoScroll) toBottom();
+    if (view.autoScroll && !holdId) toBottom();
     setTimeout(refreshCache, 400);
+    if (holdId) await releaseHold();
     if (!errBox.textContent) { pollStatus(); autoTrans(); }
   }
 

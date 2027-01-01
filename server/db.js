@@ -111,6 +111,7 @@ const DEFAULT_SETTINGS = {
   max_tokens: 1200,
   conn_folder_order: [],     // 연결 폴더 순서
   ooc_box: [],               // OOC 보관함 [{ id, title, text, folder }]
+  stream_show: true,         // 답변을 쓰는 동안 실시간으로 보여주기
   out_len_on: false,         // 출력량(글자 수) 지시
   out_len_min: 1500,
   out_len_max: 2000,
