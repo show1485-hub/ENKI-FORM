@@ -3452,7 +3452,7 @@ async function viewMigrate(qs) {
       <div class="mv-chips">${platforms.map((p) => `<button class="chip" data-plat="${esc(p)}" aria-pressed="${C.platform === p}">${esc(p)}</button>`).join('')}</div>
       <label class="mk-field"><span class="lbl">쓰던 설정 글</span><small>캐릭터 설명, 세계관, 로어북, 첫 메시지, 출력 지침… 칸 구분 없이 통째로 붙여 넣어도 돼요. 글은 고치지 않고 칸만 나눠요. 카드 JSON을 넣으면 AI 없이 바로 읽어요.</small>
         <textarea class="field" id="mvText" rows="12" placeholder="여기에 붙여 넣기">${esc(C.text)}</textarea><span class="mk-count" id="mvCount">${C.text.length.toLocaleString()}자</span></label>
-      <div class="mv-row"><label class="btn">파일로 넣기<input type="file" id="mvFile" accept=".txt,.md,.json,text/plain,application/json" class="sr"></label><button class="btn primary" data-mv="split" ${C.text.trim() ? '' : 'disabled'}>칸 나누기</button></div>
+      <div class="mv-row"><label class="btn" style="display:inline-flex;align-items:center">파일로 넣기<input type="file" id="mvFile" accept=".txt,.md,.json,text/plain,application/json" class="sr"></label><button class="btn primary" data-mv="split" ${C.text.trim() ? '' : 'disabled'}>칸 나누기</button></div>
       ${C.err ? `<div class="err" role="alert">${esc(C.err)}</div>` : ''}
       <p class="hint">PNG 카드 파일은 캐릭터 화면의 「카드 가져오기」가 더 빨라요. 칸 나누기는 설정의 「이사센터」 보조 모델(비우면 도우미 모델)을 써요.</p></section>`;
     const d = C.draft;
@@ -3481,7 +3481,7 @@ async function viewMigrate(qs) {
         <textarea class="field" id="mvLog" rows="10" placeholder="대화 기록 붙여 넣기">${esc(T.text)}</textarea><span class="mk-count" id="mvLogCount">${T.text.length.toLocaleString()}자</span></label>
       <div class="two"><label class="mk-field"><span class="lbl">기록 속 내 이름</span><input class="field" id="mvUname" value="${esc(T.uname)}" placeholder="예: 희"></label>
         <label class="mk-field"><span class="lbl">기록 속 캐릭터 이름</span><input class="field" id="mvCname" value="${esc(T.cname || charName())}"></label></div>
-      <div class="mv-row"><label class="btn">파일로 넣기<input type="file" id="mvLogFile" accept=".jsonl,.json,.txt,.md,text/plain,application/json" class="sr"></label><button class="btn primary" data-mv="parse" ${T.text.trim() ? '' : 'disabled'}>나누기</button></div>
+      <div class="mv-row"><label class="btn" style="display:inline-flex;align-items:center">파일로 넣기<input type="file" id="mvLogFile" accept=".jsonl,.json,.txt,.md,text/plain,application/json" class="sr"></label><button class="btn primary" data-mv="parse" ${T.text.trim() ? '' : 'disabled'}>나누기</button></div>
       ${T.noMarks ? `<div class="mv-warn">말한 사람 표시를 찾지 못했어요. 이름 칸을 기록에 쓰인 그대로 고쳐 보거나, AI로 나눠 주세요. (AI가 글을 한 번 다시 적어서 긴 기록은 비용이 들어요)<div class="mv-row"><button class="btn" data-mv="ai">AI로 나누기</button></div></div>` : ''}
       ${T.err ? `<div class="err" role="alert">${esc(T.err)}</div>` : ''}</section>`;
     const n = T.msgs.length;
