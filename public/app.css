@@ -1809,3 +1809,18 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
   .hsc-picks{left:130px}
 }
 .hud-game .hs-plate[data-act]{cursor:pointer}
+/* 휴대폰: 상태 항목 접었다 펴기 */
+.hsc-panel{transition:transform .28s ease}
+.hsc-art{transition:right .28s ease}
+.hsc-quote{transition:right .28s ease}
+.hsc-fold{position:absolute;z-index:6;top:46%;left:calc(42% - 38px);width:64px;padding:0;border:0;background:none;cursor:pointer;transition:left .28s ease;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
+.hsc-fold img{width:100%;display:block;image-rendering:pixelated;animation:hscBob 2.4s ease-in-out infinite}
+.hsc-fold i{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);font-style:normal;font-size:10px;color:var(--gm);text-shadow:0 1px 3px rgba(0,0,0,.8)}
+@keyframes hscBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.hsc-main.folded .hsc-panel{transform:translateX(100%)}
+.hsc-main.folded .hsc-fold{left:calc(100% - 70px)}
+.hsc-main.folded .hsc-art{right:0}
+.hsc-main.folded .hsc-quote{right:16px}
+.hsc-main.folded .hsc-picks{z-index:5}
+@media (min-width:760px){ .hsc-fold{display:none} .hsc-main.folded .hsc-panel{transform:none} .hsc-main.folded .hsc-art{right:380px} .hsc-main.folded .hsc-quote{right:400px} }
+.hsc-main.folded .hsc-art{-webkit-mask-image:none;mask-image:none}

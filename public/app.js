@@ -2444,6 +2444,7 @@ async function viewChat(chatId, focusId = null) {
     let cur = Math.min(start, units.length - 1);
     const tabs = [['info', '상세'], ['rel', '관계'], ...(w && (w.stats.length || w.money.label || ws?.items?.length) ? [['inv', '소지품']] : []), ...(w?.stages.length ? [['quest', '퀘스트']] : []), ...(st.rumors?.length || ws?.next?.due?.length ? [['news', '소식']] : [])];
     let tab = 'info';
+    let fold = (() => { try { return localStorage.getItem('hscFold') === '1'; } catch { return false; } })();
     const palette = hudOn() ? hudCls() : 'hud-game hud-c-navy';
     const artOf = (x) => {
       if (x.me) return '';
@@ -2470,7 +2471,8 @@ async function viewChat(chatId, focusId = null) {
     const draw = () => {
       const x = units[cur]; const art = artOf(x);
       el.innerHTML = `<header class="hsc-head"><span class="hs-gem">✦</span><div><b>상태창</b><small>STATUS</small></div><span class="hsc-time">${esc(st.time || '')}</span><button class="hsc-x" aria-label="닫기">${ICON.close}</button></header>
-        <div class="hsc-main">
+        <div class="hsc-main ${fold ? 'folded' : ''}">
+          <button class="hsc-fold" data-hsfold aria-label="${fold ? '상태 항목 펴기' : '상태 항목 접기'}" aria-expanded="${!fold}"><img src="/art/status-fold.webp" alt=""><i>${fold ? '◀' : '▶'}</i></button>
           <div class="hsc-art ${art ? '' : 'none'} ${x.me ? 'me' : ''}" ${art ? `style="background-image:url('${art}')"` : ''}>${!art ? `<span class="hsc-emblem">${x.me ? '✦' : esc([...x.name][0])}</span>` : ''}
 </div>
           ${x.thought ? `<p class="hsc-quote">${esc(x.thought)}</p>` : ''}
@@ -2484,7 +2486,8 @@ async function viewChat(chatId, focusId = null) {
     el.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.classList.contains('hsc-x')) { el.remove(); return; }
-      if (b.dataset.hst) { tab = b.dataset.hst; draw(); }
+      if ('hsfold' in b.dataset) { fold = !fold; try { localStorage.setItem('hscFold', fold ? '1' : '0'); } catch { /* 저장 못 해도 괜찮다 */ } draw(); return; }
+      if (b.dataset.hst) { tab = b.dataset.hst; if (fold) { fold = false; } draw(); }
       else if (b.dataset.hsu) { cur = Number(b.dataset.hsu); draw(); }
       else if (b.dataset.hsa === 'edit') { el.remove(); openStatusEdit(mid); }
       else if (b.dataset.hsa === 'redo') { el.remove(); $inner.querySelector(`[data-act="stredo"][data-id="${mid}"]`)?.click(); }
