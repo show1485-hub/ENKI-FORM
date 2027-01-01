@@ -1531,3 +1531,45 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .bd-row .thumb{width:36px;height:36px;border-radius:10px;flex:none;background:var(--line) center/cover;display:grid;place-items:center;font-size:12px;overflow:hidden}
 .bd-row>span:last-child{display:flex;flex-direction:column}
 .bd-row small{color:var(--muted);font-size:11px}
+
+/* ---------- 세계관 공방 ---------- */
+.wd-tabs{flex-wrap:wrap}
+.wd-ai{display:flex;gap:8px;align-items:center}
+.wd-ai .field{flex:1;min-width:0}
+.wd-ai .btn{white-space:nowrap}
+.wd-item{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.wd-item.open{border-color:color-mix(in srgb,var(--ui) 45%,var(--line))}
+.wd-item-head{display:flex;align-items:center;gap:6px;padding:6px 8px}
+.wd-toggle{flex:1;min-width:0;text-align:left;border:0;background:none;font:inherit;font-weight:700;cursor:pointer;display:flex;flex-direction:column;gap:1px;padding:4px;color:inherit}
+.wd-toggle small{font-weight:400;color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wd-item-head .icon-btn{width:30px;height:30px;font-size:11px}
+.wd-item-head .chip{padding:2px 8px}
+.wd-body{display:flex;flex-direction:column;gap:10px;padding:4px 12px 12px}
+/* 대화방 세계 띠 · 패널 */
+.wd-bar{display:flex;align-items:center;gap:10px;margin:0 auto;padding:5px 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font:inherit;font-size:12px;color:var(--ink,inherit);cursor:pointer;max-width:calc(100% - 24px);overflow:hidden;white-space:nowrap;position:relative;z-index:2;margin-top:6px}
+.wd-bar[hidden]{display:none}
+.wd-bar span{overflow:hidden;text-overflow:ellipsis}
+.wd-bar.off{opacity:.6}
+.wd-bar .wd-err{color:#c0392b}
+.wd-spin{display:inline-block;animation:wdSpin 2s linear infinite}
+@keyframes wdSpin{to{transform:rotate(360deg)}}
+.wd-sheet{display:flex;flex-direction:column;gap:12px;max-height:86vh;overflow:auto}
+.wd-sec{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--ui) 6%,transparent)}
+.wd-sec h3{margin:0;font-size:13px;color:var(--muted);font-weight:700}
+.wd-now{display:flex;flex-wrap:wrap;gap:12px;font-weight:700}
+.wd-chips{display:flex;flex-wrap:wrap;gap:6px}
+.wd-chips span{padding:3px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--line);font-size:12px}
+.wd-stat{display:grid;grid-template-columns:5.5em 1fr auto;align-items:center;gap:8px;font-size:13px}
+.wd-stat small{grid-column:2/-1;color:var(--muted);font-size:11px;margin-top:-4px}
+.wd-stat.unmet{opacity:.45}
+.wd-stat .field{grid-column:2/-1;padding:6px 10px}
+.wd-barv{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.wd-barv i{display:block;height:100%;border-radius:99px;background:var(--ui)}
+.wd-money{grid-column:2/-1;text-align:right}
+.wd-steps{display:flex;gap:4px}
+.wd-steps i{flex:1;height:6px;border-radius:99px;background:var(--line)}
+.wd-steps i.done{background:color-mix(in srgb,var(--ui) 55%,var(--line))}
+.wd-steps i.now{background:var(--ui)}
+.wd-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.wd-foot .btn{display:inline-flex;align-items:center;text-decoration:none}
+.wd-foot .un-sw{margin-right:auto}

@@ -696,6 +696,7 @@ async function viewList() {
         <a class="btn" href="#/move" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">🚚 이사센터</a>
         <label class="btn" style="display:inline-flex;align-items:center;gap:6px">카드 가져오기<input id="importFile" type="file" accept=".png,.json,image/png,application/json" multiple class="sr"></label>
         <a class="btn primary" href="#/make/new" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">${ICON.plus}캐릭터 만들기</a>
+        <button class="btn" id="newWorld" style="display:inline-flex;align-items:center;gap:6px">🌍 세계관 만들기</button>
       </div>
       <section class="welcome"><img class="welcome-wc" src="${randPick(ART.wide)}" alt=""><img class="welcome-px" src="${randPick([...ART.pairs, '/art/st-cat-box.webp'])}" alt=""><div><b>오늘은 누구랑 숨어 볼까요?</b><span>${chars.length ? `숨숨집에 ${chars.length}명이 기다리고 있어요` : '첫 식구를 데려와 주세요'}</span></div></section>
       ${recent ? `<section style="display:flex;flex-direction:column;gap:10px"><div class="muted" style="font-size:12px;letter-spacing:.06em">이어 읽기</div>
@@ -712,6 +713,7 @@ async function viewList() {
         : `<div class="empty">아직 캐릭터가 없어요.<br>「캐릭터 만들기」로 새로 만들거나, 실리태번·루미버스에서 쓰던 PNG·JSON 카드를 「카드 가져오기」로 넣어 주세요.</div>`}
     </div>`);
     $app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; draw(); }));
+    document.getElementById('newWorld').onclick = async () => { const t = prompt('세계 이름을 정해 주세요 (나중에 바꿀 수 있어요)', ''); if (t == null) return; const r = await api('/api/worlds', { method: 'POST', body: { title: t } }); location.hash = `#/world/${r.id}`; };
     document.getElementById('importFile').onchange = async (e) => {
       for (const f of e.target.files) {
         try { const r = await api('/api/characters/import', { method: 'POST', body: await f.arrayBuffer(), headers: { 'Content-Type': 'application/octet-stream' } }); toast(r.lorebook ? `${r.name}을(를) 가져왔어요. 카드 속 로어북 ${r.lorebook.count}개 항목도 연결했어요.` : `${r.name}을(를) 가져왔어요.`); }
@@ -745,6 +747,7 @@ async function viewChar(id) {
           ${chats[0] ? `<a class="btn primary" style="display:inline-flex;align-items:center;text-decoration:none" href="#/chat/${esc(chats[0].id)}">이어 읽기 · ${esc(chats[0].title)}</a>` : ''}
           <button class="btn ${chats[0] ? '' : 'primary'}" id="newChat">새 장 시작</button>
           <a class="btn" href="#/make/${esc(c.id)}" style="display:inline-flex;align-items:center;text-decoration:none">수정</a>
+          <a class="btn" href="#/world/${esc(c.id)}" style="display:inline-flex;align-items:center;text-decoration:none">🌍 세계관</a>
           <a class="btn" href="/api/characters/${esc(c.id)}/export.${c.has_avatar ? 'png' : 'json'}" download style="display:inline-flex;align-items:center;text-decoration:none">카드 내보내기</a>
           <button class="btn" id="delChar">캐릭터 지우기</button>
         </div>
@@ -1282,7 +1285,7 @@ async function viewSettings() {
       ${editing ? '' : '<button class="btn" type="button" data-cnew style="align-self:flex-start">+ 새 연결</button>'}
     </section>
     <section class="set-card"><h2>보조 작업 연결</h2><p class="hint">비워 두면 그 대화에서 쓰는 연결을 그대로 따라요. 싼 모델을 골라 두면 비용을 아낄 수 있어요.</p>
-      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}${auxSel('scene_model', '장면 → 그림 태그')}${auxSel('phone_model', '숨숨폰')}${auxSel('status_model', '상태창')}${auxSel('translate_model', '번역·병기')}${auxSel('migrate_model', '이사센터')}</div>
+      <div class="two">${auxSel('mem_model', '기억 정리')}${auxSel('community_model', '익명 커뮤니티')}${auxSel('helper_model', '도우미 숨숨이')}${auxSel('place_model', '장소 도안')}${auxSel('scene_model', '장면 → 그림 태그')}${auxSel('phone_model', '숨숨폰')}${auxSel('status_model', '상태창')}${auxSel('translate_model', '번역·병기')}${auxSel('migrate_model', '이사센터')}${auxSel('world_model', '세계 상태·세계관 공방')}</div>
       <label class="mk-field"><span class="lbl">번역할 언어</span><small>번역·병기를 켠 방에서 이 언어로 옮겨요</small><input class="field" data-text="translate_lang" value="${esc(s.translate_lang || '한국어')}" placeholder="한국어" style="max-width:220px"></label></section>
     <section class="set-card"><h2>장면 이미지 <small>NovelAI</small></h2><p class="hint">채팅에서 메시지의 🎨 버튼을 누르면 그 장면을 NAI로 그려요. 먼저 보조 모델이 장면을 영어 태그로 바꾸고(영수증에 「장면 태그」), 그 태그로 NAI가 그림을 그려요. NAI 비용은 NAI 구독·Anlas에서 나가요.</p>
       <div class="mk-field"><span class="lbl">NAI 토큰</span><small>NovelAI 웹 → 설정 → 계정 → 「Get Persistent API Token」. 암호화해서 저장하고 화면에는 끝 4자리만 보여요.</small>
@@ -2473,6 +2476,7 @@ async function viewChat(chatId, focusId = null) {
         <button class="icon-btn" id="roomBtn" aria-label="이 대화방 메뉴 (기억·펫·커뮤니티·영수증)">${ICON.menu}</button>
         <button class="icon-btn aa" id="aa" aria-label="보기 설정">Aa</button>
       </header>
+      <button class="wd-bar" id="wdBar" type="button" hidden aria-label="세계 패널 열기"></button>
       <div class="story" id="story"><div class="story-inner" id="storyInner"></div></div>
       <div class="jump-btns"><button class="jump" id="jumpTop" aria-label="맨 위로" hidden>▲</button><button class="jump" id="jumpBot" aria-label="맨 아래로" hidden>▼</button></div>
       <div class="composer"><div class="gm-bar" id="gmBar" hidden></div><div class="composer-inner">
@@ -2515,8 +2519,82 @@ async function viewChat(chatId, focusId = null) {
     toast(on ? '사칭 ON — 캐릭터가 내 대사·행동도 함께 써요.' : '사칭 OFF — 캐릭터가 내 대사·행동을 쓰지 않고, 쓰면 그 줄부터 잘라요.');
   };
   $imp.onclick = toggleImp; drawImp();
+  // 🌍 세계 패널: 세계관이 붙은 캐릭터면 시간·장소·단계를 머리 아래 띠로, 누르면 자세히
+  let WD = null; let wdBusy = false;
+  const $wdBar = document.getElementById('wdBar');
+  function drawWdBar() {
+    if (!WD?.world) { $wdBar.hidden = true; return; }
+    const st = WD.state || {}; const w = WD.world;
+    const g = st.stage && w.stages[st.stage.index];
+    $wdBar.hidden = false;
+    $wdBar.classList.toggle('off', !WD.on);
+    $wdBar.innerHTML = WD.on ? `${wdBusy ? '<span class="wd-spin">🌍</span>' : '🌍'}${st.time ? `<span>⏰ ${esc(st.time.replace(/^\d{4}\//, ''))}</span>` : ''}${st.location ? `<span>📍 ${esc(st.location)}</span>` : ''}${g ? `<span>🎬 ${st.stage.index + 1}. ${esc(g.title)}</span>` : ''}${WD.error ? '<span class="wd-err">⚠ 정리 실패</span>' : ''}${!st.time && !st.location && !g ? '<span>세계 패널</span>' : ''}`
+      : '🌍 <span>세계 진행 꺼짐</span>';
+  }
+  async function loadWorld() { WD = await api(`/api/chats/${chatId}/world`).catch(() => null); wdBusy = !!WD?.busy; drawWdBar(); if (wdBusy) pollWorld(); }
+  async function pollWorld() {
+    if (!WD?.world || !WD.on) return;
+    wdBusy = true; drawWdBar();
+    for (let i = 0; i < 40 && document.body.contains($story); i++) {
+      await sleep(i ? 2500 : 2000);
+      const r = await api(`/api/chats/${chatId}/world`).catch(() => null); if (!r) continue;
+      WD = r; if (!r.busy) break;
+    }
+    wdBusy = false; if (document.body.contains($story)) { drawWdBar(); const open = document.querySelector('.wd-sheet'); if (open) openWorldPanel(true); }
+  }
+  function openWorldPanel(refreshOnly = false) {
+    document.querySelector('.wd-sheet')?.closest('.sheet-bg')?.remove();
+    if (refreshOnly && !WD) return;
+    const w = WD.world; let st = structuredClone(WD.state || {}); let edit = false;
+    const bar = (v, min, max) => `<span class="wd-barv"><i style="width:${Math.max(0, Math.min(100, ((v - min) / ((max - min) || 1)) * 100))}%"></i></span>`;
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    const render = () => {
+      const g = st.stage && w.stages[st.stage.index];
+      const affs = Object.entries(st.affinity || {}).sort((a, b) => (st.met?.includes(b[0]) ? 1 : 0) - (st.met?.includes(a[0]) ? 1 : 0));
+      const inp = (k, v, type = 'text') => `<input class="field" data-we="${k}" type="${type}" value="${esc(v ?? '')}">`;
+      bg.innerHTML = `<div class="model-sheet wd-sheet" role="dialog" aria-modal="true" aria-label="세계 패널"><div class="vhead"><b>🌍 ${esc(w.title || '세계')}</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+        ${WD.start ? '<p class="note" style="margin:0">첫 답변 전 시작 상태예요. 답변이 끝날 때마다 AI가 정리해요.</p>' : ''}
+        ${WD.error ? `<div class="err" role="alert">정리하지 못했어요: ${esc(WD.error.error)}</div>` : ''}
+        <section class="wd-sec"><h3>지금</h3>${edit ? `<div class="two"><label class="mk-field"><span class="lbl">시간</span>${inp('time', st.time)}</label><label class="mk-field"><span class="lbl">장소</span>${inp('location', st.location)}</label></div><label class="mk-field"><span class="lbl">곁에 있는 인물 (쉼표)</span>${inp('present', (st.present || []).join(', '))}</label>`
+          : `<div class="wd-now">${st.time ? `<span>⏰ ${esc(st.time)}</span>` : ''}${st.location ? `<span>📍 ${esc(st.location)}</span>` : ''}</div>${st.present?.length ? `<div class="wd-chips">${st.present.map((n) => `<span>👤 ${esc(n)}</span>`).join('')}</div>` : ''}`}
+          ${st.log && !edit ? `<p class="note" style="margin:0">방금: ${esc(st.log)}</p>` : ''}</section>
+        ${w.stages.length ? `<section class="wd-sec"><h3>진행 단계 ${(st.stage?.index ?? 0) + 1} / ${w.stages.length}</h3>${edit ? `<select class="field" data-we="stage">${w.stages.map((x, i) => `<option value="${i}" ${i === st.stage?.index ? 'selected' : ''}>${i + 1}. ${esc(x.title)}</option>`).join('')}</select>`
+          : `<div class="wd-steps">${w.stages.map((x, i) => `<i class="${i < st.stage.index ? 'done' : i === st.stage.index ? 'now' : ''}"></i>`).join('')}</div>${g ? `<b>${esc(g.title)}</b>${g.goal ? `<p class="note" style="margin:0">목표: ${esc(g.goal)}</p>` : ''}${st.stage.note ? `<p class="note" style="margin:0">진행: ${esc(st.stage.note)}</p>` : ''}` : ''}`}</section>` : ''}
+        ${w.stats.length || w.money.label ? `<section class="wd-sec"><h3>${esc(settings.user_name || '나')}의 수치</h3>${w.stats.map((x) => `<div class="wd-stat"><span>${esc(x.label)}</span>${edit ? inp(`stat:${x.label}`, st.stats?.[x.label] ?? x.start, 'number') : `${bar(st.stats?.[x.label] ?? x.start, x.min, x.max)}<b>${st.stats?.[x.label] ?? x.start}</b>`}</div>`).join('')}
+          ${w.money.label ? `<div class="wd-stat"><span>${esc(w.money.label)}</span>${edit ? inp('money', st.money ?? 0, 'number') : `<b class="wd-money">${Number(st.money ?? 0).toLocaleString()}${esc(w.money.unit)}</b>`}</div>` : ''}</section>` : ''}
+        <section class="wd-sec"><h3>소지품</h3>${edit ? inp('items', (st.items || []).join(', ')) : st.items?.length ? `<div class="wd-chips">${st.items.map((n) => `<span>🎒 ${esc(n)}</span>`).join('')}</div>` : '<p class="note" style="margin:0">비어 있어요.</p>'}</section>
+        ${w.affinity.on && affs.length ? `<section class="wd-sec"><h3>호감도</h3>${affs.map(([n, a]) => `<div class="wd-stat ${st.met?.includes(n) || st.present?.includes(n) ? '' : 'unmet'}"><span>${esc(n)}</span>${edit ? inp(`aff:${n}`, a.value, 'number') : `${bar(a.value, w.affinity.min, w.affinity.max)}<b>${a.value}</b>${a.level ? `<small>${esc(a.level)}</small>` : ''}`}</div>`).join('')}</section>` : ''}
+        ${!edit && (st.next?.may_appear?.length || st.next?.due?.length) ? `<section class="wd-sec"><h3>다음 장면에 챙길 것</h3>${(st.next.may_appear || []).map((x) => `<p class="note" style="margin:0">👤 ${esc(x.name)}${x.why ? ` — ${esc(x.why)}` : ''}</p>`).join('')}${(st.next.due || []).map((x) => `<p class="note" style="margin:0">⚡ ${esc(x.title)}${x.why ? ` — ${esc(x.why)}` : ''}</p>`).join('')}</section>` : ''}
+        <div class="wd-foot">${edit ? '<button class="btn" data-wa="cancel">취소</button><button class="btn primary" data-wa="save">저장</button>'
+          : `<label class="un-sw"><span>진행</span><button type="button" class="switch" data-wa="on" aria-pressed="${!!WD.on}" aria-label="세계 진행"></button></label><a class="btn" href="#/world/${esc(chat.character_id)}">공방</a><button class="btn" data-wa="edit">고치기</button><button class="btn primary" data-wa="refresh" ${wdBusy || WD.start ? 'disabled' : ''}>${wdBusy ? '정리 중…' : '다시 정리'}</button>`}</div></div>`;
+    };
+    const readEdit = () => {
+      bg.querySelectorAll('[data-we]').forEach((el) => {
+        const k = el.dataset.we; const v = el.value;
+        if (k === 'time' || k === 'location') st[k] = v;
+        else if (k === 'present' || k === 'items') st[k] = v.split(',').map((x) => x.trim()).filter(Boolean);
+        else if (k === 'stage') st.stage = { ...(st.stage || {}), index: Number(v) };
+        else if (k === 'money') st.money = Number(v) || 0;
+        else if (k.startsWith('stat:')) st.stats = { ...(st.stats || {}), [k.slice(5)]: Number(v) || 0 };
+        else if (k.startsWith('aff:')) { const n = k.slice(4); st.affinity = { ...(st.affinity || {}), [n]: { ...(st.affinity?.[n] || {}), value: Number(v) || 0 } }; }
+      });
+    };
+    bg.addEventListener('click', async (e) => {
+      if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      const a = e.target.closest('[data-wa]')?.dataset.wa; if (!a) return;
+      if (a === 'edit') { edit = true; render(); }
+      else if (a === 'cancel') { edit = false; st = structuredClone(WD.state || {}); render(); }
+      else if (a === 'save') { readEdit(); await api(`/api/chats/${chatId}/world`, { method: 'PUT', body: { state: st } }); WD.state = st; edit = false; render(); drawWdBar(); toast('고쳤어요. 다음 답변부터 반영돼요.'); }
+      else if (a === 'on') { WD.on = !WD.on; await api(`/api/chats/${chatId}/world`, { method: 'PUT', body: { on: WD.on } }); render(); drawWdBar(); toast(WD.on ? '세계 진행을 켰어요.' : '세계 진행을 껐어요. 세계 규칙은 로어북으로만 들어가요.'); }
+      else if (a === 'refresh') { wdBusy = true; render(); drawWdBar(); try { await api(`/api/chats/${chatId}/world/refresh`, { method: 'POST' }); } catch (err) { toast(err.message); } wdBusy = false; await loadWorld(); st = structuredClone(WD.state || {}); render(); }
+    });
+    render(); document.body.appendChild(bg);
+  }
+  $wdBar.onclick = () => WD && openWorldPanel();
+  loadWorld();
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'unote', label: `유저노트${chat.user_note && chat.user_note_on !== 0 ? ' ●' : ''}`, icon: ICON.edit, run: openUserNote },
+    ...(WD?.world ? [{ key: 'world', label: '세계 패널', icon: '<b style="font-size:16px">🌍</b>', run: () => openWorldPanel() }] : []),
     { key: 'bookmarks', label: '북마크', icon: ICON.bmark, run: openBookmarks },
     { key: 'trans', label: '번역·병기', icon: ICON.globe2, run: openTransMenu },
     { key: 'status', label: chat.status_on ? '상태창 ON → 끄기' : '상태창 OFF → 켜기', icon: '<b style="font-size:16px">📋</b>', run: async () => {
@@ -2685,7 +2763,7 @@ async function viewChat(chatId, focusId = null) {
     if (view.autoScroll) toBottom();
     setTimeout(refreshCache, 400);
     if (holdId) await releaseHold();
-    pollStatus(); autoTrans();
+    pollStatus(); pollWorld(); autoTrans();
   }
   // 다른 앱 갔다 오면: 끊겼을지 모르는 연결은 놓고 서버를 따라간다
   let detach = null;
@@ -2765,7 +2843,7 @@ async function viewChat(chatId, focusId = null) {
     if (view.autoScroll && !holdId) toBottom();
     setTimeout(refreshCache, 400);
     if (holdId) await releaseHold();
-    if (!errBox.textContent) { pollStatus(); autoTrans(); }
+    if (!errBox.textContent) { pollStatus(); pollWorld(); autoTrans(); }
   }
 
   // 🗒️ 유저노트: 이 대화방에서만 쓰는 설정·진행 상황 메모. 매 답변 직전에 붙는다
@@ -3471,6 +3549,95 @@ async function viewPet(chatId) {
 }
 
 // ---------- 길 찾기 ----------
+// ---------- 세계관 공방 (다인물·시뮬레이터) ----------
+const WD_TABS = [['base', '🌍 개요'], ['cast', '👥 인물'], ['places', '🗺️ 장소·세력'], ['sim', '📊 수치·시간'], ['flow', '🎬 사건·단계']];
+const WD_LIST = {
+  cast: { label: '인물', key: 'name', blank: { name: '', alias: [], role: '', look: '', personality: '', speech: '', background: '', where: '', when: '', relation: '', affinity: 0, key: false },
+    fields: [['name', '이름'], ['alias', '다른 이름 (쉼표)', 0, 'list'], ['role', '역할·직업'], ['look', '외모', 2], ['personality', '성격', 2], ['speech', '말투', 2], ['background', '배경', 3], ['relation', '{{user}}와의 관계'], ['where', '주로 있는 곳', 0, '', '장소 이름이면 그 장소에서 잘 나와요'], ['when', '나타나는 때·조건', 0, '', '예: 평일 저녁, 2단계부터, 비 오는 날'], ['affinity', '시작 호감도', 0, 'num']] },
+  places: { label: '장소', key: 'name', blank: { name: '', alias: [], desc: '', links: [], people: '' }, fields: [['name', '이름'], ['alias', '다른 이름 (쉼표)', 0, 'list'], ['desc', '설명', 3], ['links', '이어진 곳 (쉼표)', 0, 'list'], ['people', '자주 보이는 인물']] },
+  factions: { label: '세력', key: 'name', blank: { name: '', alias: [], desc: '' }, fields: [['name', '이름'], ['alias', '다른 이름 (쉼표)', 0, 'list'], ['desc', '설명', 3]] },
+  stats: { label: '수치', key: 'label', blank: { label: '', start: 50, min: 0, max: 100, note: '' }, fields: [['label', '이름 (예: 체력)'], ['start', '시작', 0, 'num'], ['min', '최소', 0, 'num'], ['max', '최대', 0, 'num'], ['note', '바뀌는 규칙 (선택)']] },
+  events: { label: '사건', key: 'title', blank: { title: '', when: '', where: '', who: '', desc: '', once: true }, fields: [['title', '제목'], ['when', '언제·조건', 0, '', '예: 3일째 밤, 호감 50 넘으면'], ['where', '어디서'], ['who', '누가'], ['desc', '내용', 3], ['once', '한 번만 일어나기', 0, 'bool']] },
+  stages: { label: '단계', key: 'title', blank: { title: '', goal: '', clear: '', rules: '' }, fields: [['title', '제목'], ['goal', '목표', 2], ['clear', '넘어가는 조건', 2], ['rules', '이 단계만의 규칙', 2]] }
+};
+async function viewWorld(charId) {
+  const d = await api(`/api/characters/${charId}/world`);
+  let W = d.world || { on: true, title: d.name, genre: '', overview: '', rules: '', narration: '', cast: [], places: [], factions: [], stats: [], money: { label: '', unit: '', start: 0 }, items: [], affinity: { on: true, start: 0, min: -100, max: 100, levels: '' }, time: { on: true, start: '', step: '' }, events: [], stages: [] };
+  let tab = 'base', dirty = false, busy = '', open = new Set();
+  const idea = {};
+  const get = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), W);
+  const setP = (path, v) => { const ks = path.split('.'); const last = ks.pop(); const o = ks.reduce((x, k) => x[k], W); o[last] = v; dirty = true; };
+  const fld = (path, label, rows = 0, kind = '', sub = '') => {
+    const v = get(path);
+    if (kind === 'bool') return `<label class="mv-check"><input type="checkbox" data-wp="${path}" data-kind="bool" ${v ? 'checked' : ''}><span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></label>`;
+    const val = kind === 'list' ? (v || []).join(', ') : v ?? '';
+    return `<label class="mk-field"><span class="lbl">${esc(label)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}${rows ? `<textarea class="field" rows="${rows}" data-wp="${path}" data-kind="${kind}">${esc(val)}</textarea>` : `<input class="field" ${kind === 'num' ? 'type="number" inputmode="decimal"' : ''} data-wp="${path}" data-kind="${kind}" value="${esc(val)}">`}</label>`;
+  };
+  const aiBox = (sec, hint) => `<div class="wd-ai"><input class="field" data-idea="${sec}" value="${esc(idea[sec] || '')}" placeholder="${esc(hint)}"><button class="btn" data-ai="${sec}">✨ AI로 채우기</button></div>`;
+  const listBlock = (name) => {
+    const L = WD_LIST[name]; const items = W[name] || [];
+    return `<section class="mk-card"><div class="mv-head"><h2>${L.label} ${items.length}</h2><button class="btn" data-add="${name}">+ ${L.label}</button></div>
+      ${items.map((it, i) => { const k = `${name}.${i}`; const isOpen = open.has(k) || !it[L.key]; return `<div class="wd-item ${isOpen ? 'open' : ''}"><div class="wd-item-head"><button class="wd-toggle" data-open="${k}">${esc(it[L.key] || `새 ${L.label}`)}${name === 'cast' && it.role ? `<small>${esc(it.role)}</small>` : ''}${name === 'events' && it.when ? `<small>${esc(it.when)}</small>` : ''}</button>
+        ${name === 'stages' ? `<span class="muted" style="font-size:11px">${i + 1}단계</span>` : ''}${name === 'cast' ? `<button class="chip" data-keyc="${i}" aria-pressed="${!!it.key}" title="주요 인물">★</button>` : ''}
+        <button class="icon-btn" data-up="${k}" aria-label="위로">▲</button><button class="icon-btn" data-del="${k}" aria-label="빼기">${ICON.trash}</button></div>
+        ${isOpen ? `<div class="wd-body">${L.fields.map(([f, lab, rows, kind, sub]) => fld(`${k}.${f}`, lab, rows, kind, sub)).join('')}</div>` : ''}</div>`; }).join('') || `<p class="hint">아직 ${L.label}이(가) 없어요.</p>`}</section>`;
+  };
+  function body() {
+    if (busy) return `<div class="mv-busy"><img src="/art/st-cat-box.webp" alt=""><span>${esc(busy)}</span></div>`;
+    if (tab === 'base') return `<section class="mk-card"><h2>✨ 아이디어로 한 번에</h2><p class="hint">한두 줄 아이디어만 적으면 AI가 비어 있는 칸을 채우고 인물·장소·사건·단계를 더해요. 이미 적은 건 바꾸지 않아요.</p>
+        <textarea class="field" rows="3" data-idea="all" placeholder="예: 1920년대 경성의 비밀 찻집. 손님마다 사연이 있고, 주인공은 새로 온 점원. 30일 동안 찻집을 지키는 게임">${esc(idea.all || '')}</textarea>
+        <div class="mv-row"><button class="btn primary" data-ai="all">✨ 세계 초안 만들기</button></div></section>
+      <section class="mk-card"><div class="mv-head"><h2>세계</h2><label class="mv-const" style="font-size:13px"><input type="checkbox" data-wp="on" data-kind="bool" ${W.on ? 'checked' : ''}>대화에 쓰기</label></div>
+        ${fld('title', '세계 이름')}${fld('genre', '장르·분위기')}${fld('overview', '세계 설명', 8)}${fld('rules', '세계 규칙·시스템', 5, '', '마법 규칙, 금기, 게임 시스템 같은 것. 늘 프롬프트에 들어가요')}${fld('narration', '진행 방식', 3, '', '예: 장면마다 선택지 3개를 준다 / 시점은 3인칭 / 전투는 주사위로')}</section>`;
+    if (tab === 'cast') return `${aiBox('cast', 'AI에게: 예) 주인공을 의심하는 형사 한 명 더')}${listBlock('cast')}`;
+    if (tab === 'places') return `${aiBox('places', 'AI에게: 예) 시장 주변 골목들')}${listBlock('places')}${aiBox('factions', 'AI에게: 세력 만들기')}${listBlock('factions')}`;
+    if (tab === 'sim') return `${aiBox('stats', 'AI에게: 예) 생존 게임에 맞는 수치')}${listBlock('stats')}
+      <section class="mk-card"><h2>돈 · 소지품</h2><div class="two">${fld('money.label', '돈 이름 (비우면 안 씀)')}${fld('money.unit', '단위')}</div>${fld('money.start', '처음 가진 돈', 0, 'num')}${fld('items', '시작 소지품 (쉼표)', 0, 'list')}</section>
+      <section class="mk-card"><h2>호감도</h2>${fld('affinity.on', '인물별 호감도 쓰기', 0, 'bool')}<div class="two">${fld('affinity.min', '최소', 0, 'num')}${fld('affinity.max', '최대', 0, 'num')}</div>${fld('affinity.levels', '관계 단계 기준', 2, '', '예: -50 이하 적대, 0 남남, 30 친구, 70 썸, 90 연인')}</section>
+      <section class="mk-card"><h2>시간</h2>${fld('time.on', '날짜·시간 흐르게 하기', 0, 'bool')}${fld('time.start', '시작 날짜·시각', 0, '', '예: 1925/04/01 (수) 오전 09:00')}${fld('time.step', '시간이 흐르는 규칙', 2, '', '예: 장면 하나에 30분~2시간, 잠들면 다음 날 아침')}</section>`;
+    return `${aiBox('events', 'AI에게: 예) 3일째에 일어날 큰 사건')}${listBlock('events')}${aiBox('stages', 'AI에게: 예) 탈출 게임 5단계')}${listBlock('stages')}`;
+  }
+  const draw = () => {
+    $app.innerHTML = shell('chars', `<div class="page mv wd">
+      <div class="page-head"><a class="icon-btn" href="#/char/${esc(charId)}" aria-label="뒤로">${ICON.back}</a><h1>세계관 공방</h1></div>
+      <p class="hint" style="margin:0">${esc(d.name)} 카드에 세계를 붙여요. 대화방에선 진행자가 여러 인물을 맡고, 시간·장소·수치·호감도·단계가 답변마다 정리돼요.</p>
+      <div class="mv-tabs wd-tabs">${WD_TABS.map(([k, l]) => `<button class="chip" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>
+      ${body()}
+      <div class="mv-row mv-sticky"><span class="muted" style="font-size:12px;flex:1">${dirty ? '저장하지 않은 변경이 있어요' : ''}</span><button class="btn" data-save>저장</button><button class="btn primary" data-apply>저장하고 로어북에 펼치기</button></div></div>`);
+  };
+  const save = async () => { W = await api(`/api/characters/${charId}/world`, { method: 'PUT', body: W }); dirty = false; };
+  $app.oninput = (e) => {
+    const t = e.target;
+    if (t.dataset.idea) { idea[t.dataset.idea] = t.value; return; }
+    const p = t.dataset.wp; if (!p) return;
+    const k = t.dataset.kind;
+    setP(p, k === 'bool' ? t.checked : k === 'num' ? Number(t.value) || 0 : k === 'list' ? t.value.split(',').map((x) => x.trim()).filter(Boolean) : t.value);
+    if (t.type === 'checkbox') draw();
+  };
+  $app.onchange = $app.oninput;
+  $app.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const ds = b.dataset;
+    if (ds.tab) { tab = ds.tab; draw(); return; }
+    if (ds.open) { open.has(ds.open) ? open.delete(ds.open) : open.add(ds.open); draw(); return; }
+    if (ds.add) { const L = WD_LIST[ds.add]; W[ds.add] = [...(W[ds.add] || []), structuredClone(L.blank)]; open.add(`${ds.add}.${W[ds.add].length - 1}`); dirty = true; draw(); return; }
+    if (ds.del) { const [n, i] = ds.del.split('.'); if (!confirm('이 항목을 뺄까요?')) return; W[n].splice(+i, 1); open.clear(); dirty = true; draw(); return; }
+    if (ds.up) { const [n, i] = ds.up.split('.'); const j = +i; if (j > 0) { [W[n][j - 1], W[n][j]] = [W[n][j], W[n][j - 1]]; open.clear(); dirty = true; draw(); } return; }
+    if (ds.keyc != null) { W.cast[+ds.keyc].key = !W.cast[+ds.keyc].key; dirty = true; draw(); return; }
+    if (ds.ai) {
+      busy = ds.ai === 'all' ? 'AI가 세계를 짓는 중이에요… 1~3분 걸려요. 화면을 켜 둔 채로 기다려 주세요.' : 'AI가 채우는 중이에요…'; draw();
+      try { W = await mvRun(`/api/characters/${charId}/world/draft`, { idea: idea[ds.ai] || '', section: ds.ai, world: W }); dirty = true; toast('채웠어요. 마음에 들면 저장해 주세요.'); } catch (err) { toast(err.message); }
+      busy = ''; draw(); return;
+    }
+    if ('save' in ds) { try { await save(); toast('저장했어요.'); } catch (err) { toast(err.message); } draw(); return; }
+    if ('apply' in ds) {
+      try { await save(); const r = await api(`/api/characters/${charId}/world/apply`, { method: 'POST' }); toast(`저장하고 로어북 항목 ${r.count}개로 펼쳤어요.`); } catch (err) { toast(err.message); }
+      draw();
+    }
+  };
+  draw();
+}
+
 // ---------- 숨숨집 이사센터 ----------
 const MV_FIELDS = [
   ['name', '이름', 1], ['tagline', '한 줄 소개', 1], ['description', '캐릭터 설명', 6], ['personality', '성격·말투', 4], ['scenario', '상황·배경', 4],
@@ -3660,6 +3827,7 @@ async function route() {
     else if (h === '/components') await viewComponents(null);
     else if (/^\/components\/[^/]+\/[^/]+$/.test(h)) { const [, , cid, comp] = h.split('/'); await viewComponentEdit(decodeURIComponent(cid), decodeURIComponent(comp)); }
     else if (h.startsWith('/components/')) await viewComponents(decodeURIComponent(h.slice(12)));
+    else if (h.startsWith('/world/')) await viewWorld(decodeURIComponent(h.slice(7)));
     else if (h === '/move' || h.startsWith('/move?')) await viewMigrate(h.split('?')[1] || '');
     else if (h === '/lore') await viewLoreList();
     else if (h.startsWith('/lore/')) await viewLoreBook(decodeURIComponent(h.slice(6)));

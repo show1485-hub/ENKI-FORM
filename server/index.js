@@ -48,6 +48,7 @@ const getChar = (id) => {
 };
 import { searchMessages, exportChat } from './export.js';
 import { dumpAll, restoreAll, readBundle, listBackups, makeBackup, backupPath, deleteBackup, startAutoBackup, bundleInfo, exportBundle, importBundle } from './backup.js';
+import { getWorld, saveWorld, applyWorld, draftWorld, createWorldCharacter, worldTail, makeWorldState, latestState, saveState, startState, cleanState } from './world.js';
 import { PLATFORMS, migrateCard, saveMigratedCard, parseChatLog, splitChatAI, storySoFar, saveMigratedChat } from './migrate.js';
 import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
 import { getConfig as proConfig, saveConfig as proSave, dueChats, markTry, agoText, localNow } from './proactive.js';
@@ -330,6 +331,7 @@ app.put('/api/characters/:id', (req, res) => {
   if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
   try {
     const card = normalizeCard({ ...c.card, ...(req.body || {}) });
+    if (c.card.extensions?.sumsum_world) card.extensions = { ...card.extensions, sumsum_world: c.card.extensions.sumsum_world }; // 세계 정의는 세계관 공방에서만 바뀐다
     db.prepare('UPDATE characters SET name = ?, card = ?, updated_at = ? WHERE id = ?').run(card.name, JSON.stringify(card), now(), c.id);
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: e.message }); }
@@ -796,6 +798,7 @@ function assemble(chatId, history, sem = null, speakerId = null, note = '') {
     lore = { front: [...new Set(all.map((l) => l.front).filter(Boolean))].join('\n\n'), tail: [...new Set(all.flatMap((l) => l.tail))], used: all.flatMap((l) => l.used).filter((u) => !seenUsed.has(u.id) && seenUsed.add(u.id)) };
   }
   const group = cards ? { cards: cards.map((x) => ({ name: x.name, card: x.card })), speaker: { name: speaker.name, card: speaker.card } } : null;
+  const W0 = getWorld(chat.character_id);
   const { messages, dropped } = buildMessages({
     settings: s, card: c.card, history, loreFront: lore.front, group,
     tail: (dropped) => [
@@ -811,6 +814,7 @@ function assemble(chatId, history, sem = null, speakerId = null, note = '') {
       ...(chat.char_lang ? [chat.lang_scope === 'speech'
         ? `[언어] 서술은 한국어로 쓴다. 큰따옴표 안의 대사만 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 대사도 ${chat.char_lang}로 오간 것이다.`
         : `[언어] 이 이야기의 대사와 서술은 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 말도 ${chat.char_lang}로 오간 것이다.`] : []),
+      ...(chat.world_on && W0?.on ? [worldTail(W0, latestState(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)) || startState(chatId, W0), s.user_name || '나')] : []),
       ...(chat.status_on ? [statusTail(latestStatus(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)), s.user_name || '나')].filter(Boolean) : []),
       ...(lengthRule(s) ? [lengthRule(s)] : [])
     ],
@@ -915,7 +919,7 @@ async function generate(req, res, { chatId, targetId, history, speakerId = null,
       }
     }
     // 상태창이 켜진 방이면 마지막 답변의 상태를 뒤에서 만든다
-    if (!ctrl.signal.aborted) kickStatus(chatId);
+    if (!ctrl.signal.aborted) { kickStatus(chatId); kickWorld(chatId); }
     // 답변이 끝나면 밀린 기억을 뒤에서 만든다 (화면은 기다리지 않음)
     catchUp(chatId, orKey()).then((made) => { if (made.length) console.log(`기억 생성 ${chatId}: ${made.join(', ')}`); })
       .catch((e) => console.warn(`기억 생성 실패 ${chatId}: ${e.message}`));
@@ -926,6 +930,75 @@ async function generate(req, res, { chatId, targetId, history, speakerId = null,
   }
   if (!res.destroyed && !res.writableEnded) res.end();
 }
+
+// ---------- 세계관 (다인물·시뮬레이터) ----------
+app.post('/api/worlds', (req, res) => res.json({ id: createWorldCharacter(req.body?.title) }));
+app.get('/api/characters/:id/world', (req, res) => {
+  const c = getChar(req.params.id);
+  if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
+  res.json({ name: c.name, world: getWorld(c.id) });
+});
+app.put('/api/characters/:id/world', (req, res) => { try { res.json(saveWorld(req.params.id, req.body || {})); } catch (e) { res.status(400).json({ error: e.message }); } });
+app.post('/api/characters/:id/world/apply', (req, res) => { try { res.json(applyWorld(req.params.id)); } catch (e) { res.status(400).json({ error: e.message }); } });
+app.post('/api/characters/:id/world/draft', (req, res) => {
+  if (!getChar(req.params.id)) return res.status(404).json({ error: '캐릭터가 없어요.' });
+  const s = getSettings();
+  mvJob(res, () => draftWorld({ conn: resolveAux(s.world_model || s.helper_model || '', null), idea: req.body?.idea, section: req.body?.section, world: req.body?.world || getWorld(req.params.id) || {} }));
+});
+const WORLD_BUSY = new Set();
+const WORLD_ERR = new Map();
+async function runWorld(chatId, messageId) {
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
+  const w = getWorld(chat.character_id);
+  if (!w?.on) throw new Error('이 캐릭터엔 세계관이 없어요.');
+  const msgs = listMessages(chatId);
+  const idx = msgs.findIndex((m) => m.id === messageId);
+  if (idx < 0) throw new Error('메시지가 없어요.');
+  const P = phoneCtx(chatId);
+  const hist = historyFor(chatId, msgs.slice(0, idx + 1));
+  const recent = hist.slice(-6).map((h) => `${h.role === 'user' ? P.ctx.userName : '진행'}: ${h.content.trim().slice(0, 3000)}`).join('\n\n');
+  const prev = latestState(chatId, msgs.slice(0, idx).map((m) => m.id)) || startState(chatId, w);
+  const st = await makeWorldState({ conn: resolveAux(P.s.world_model || P.s.status_model, P.chat), chatId, w, ctx: { ...P.ctx, recent }, prev });
+  return saveState(chatId, messageId, st);
+}
+function kickWorld(chatId, messageId = null) {
+  const chat = db.prepare('SELECT world_on, character_id FROM chats WHERE id = ?').get(chatId);
+  if (!chat?.world_on || WORLD_BUSY.has(chatId) || !getWorld(chat.character_id)?.on) return false;
+  const mid = messageId || lastAssistantId(chatId); if (!mid) return false;
+  WORLD_BUSY.add(chatId); WORLD_ERR.delete(chatId);
+  runWorld(chatId, mid).catch((e) => { WORLD_ERR.set(chatId, { message_id: mid, error: e.message }); console.warn(`세계 상태 실패 ${chatId}: ${e.message}`); }).finally(() => WORLD_BUSY.delete(chatId));
+  return true;
+}
+app.get('/api/chats/:id/world', (req, res) => {
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  const w = getWorld(chat.character_id);
+  if (!w?.on) return res.json({ world: null });
+  const ids = listMessages(chat.id).map((m) => m.id);
+  const st = latestState(chat.id, ids);
+  res.json({ world: w, on: !!chat.world_on, busy: WORLD_BUSY.has(chat.id), error: WORLD_ERR.get(chat.id) || null, state: st || startState(chat.id, w), start: !st });
+});
+app.put('/api/chats/:id/world', (req, res) => {
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  if ('on' in (req.body || {})) db.prepare('UPDATE chats SET world_on = ? WHERE id = ?').run(req.body.on ? 1 : 0, chat.id);
+  if (req.body?.state) {
+    const w = getWorld(chat.character_id);
+    const st = cleanState(req.body.state, w);
+    const cur = latestState(chat.id, listMessages(chat.id).map((m) => m.id));
+    if (cur) saveState(chat.id, cur.message_id, st, true);
+    else db.prepare('UPDATE chats SET world_start = ? WHERE id = ?').run(JSON.stringify(st), chat.id);
+  }
+  res.json({ ok: true });
+});
+app.post('/api/chats/:id/world/refresh', async (req, res) => {
+  const chatId = req.params.id;
+  if (WORLD_BUSY.has(chatId)) return res.status(409).json({ error: '세계 상태를 정리하는 중이에요.' });
+  const mid = lastAssistantId(chatId);
+  if (!mid) return res.status(400).json({ error: '아직 답변이 없어요.' });
+  WORLD_BUSY.add(chatId); WORLD_ERR.delete(chatId);
+  try { res.json(await runWorld(chatId, mid)); } catch (e) { WORLD_ERR.set(chatId, { message_id: mid, error: e.message }); res.status(400).json({ error: e.message }); } finally { WORLD_BUSY.delete(chatId); }
+});
 
 // ---------- 상태창 ----------
 if (!db.prepare('PRAGMA table_info(messages)').all().some((x) => x.name === 'bookmark')) db.exec('ALTER TABLE messages ADD COLUMN bookmark INTEGER NOT NULL DEFAULT 0');
