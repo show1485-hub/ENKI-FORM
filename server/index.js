@@ -472,6 +472,8 @@ app.patch('/api/chats/:id', (req, res) => {
   if ('status_on' in (req.body || {})) db.prepare('UPDATE chats SET status_on = ? WHERE id = ?').run(req.body.status_on ? 1 : 0, req.params.id);
   if ('impersonate' in (req.body || {})) db.prepare('UPDATE chats SET impersonate = ? WHERE id = ?').run(req.body.impersonate ? 1 : 0, req.params.id);
   if (typeof req.body?.title === 'string') db.prepare('UPDATE chats SET title = ? WHERE id = ?').run(req.body.title.slice(0, 100), req.params.id);
+  if (['', 'game'].includes(req.body?.hud_theme)) db.prepare('UPDATE chats SET hud_theme = ? WHERE id = ?').run(req.body.hud_theme, req.params.id);
+  if (typeof req.body?.hud_color === 'string' && /^[a-z]{2,12}$/.test(req.body.hud_color)) db.prepare('UPDATE chats SET hud_color = ? WHERE id = ?').run(req.body.hud_color, req.params.id);
   res.json({ ok: true });
 });
 

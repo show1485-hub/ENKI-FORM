@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS world_state (
 CREATE INDEX IF NOT EXISTS world_state_chat ON world_state(chat_id, created_at);
 `);
 if (!db.prepare('PRAGMA table_info(chats)').all().some((x) => x.name === 'world_on')) db.exec('ALTER TABLE chats ADD COLUMN world_on INTEGER NOT NULL DEFAULT 1');
+for (const [col, def] of [['hud_theme', "''"], ['hud_color', "'navy'"]]) if (!db.prepare('PRAGMA table_info(chats)').all().some((x) => x.name === col)) db.exec(`ALTER TABLE chats ADD COLUMN ${col} TEXT NOT NULL DEFAULT ${def}`); // 상태창·세계 패널 테마
 if (!db.prepare('PRAGMA table_info(chats)').all().some((x) => x.name === 'world_start')) db.exec("ALTER TABLE chats ADD COLUMN world_start TEXT NOT NULL DEFAULT ''"); // 첫 답변 전에 손본 시작 상태
 
 const str = (v, n = 4000) => String(v ?? '').slice(0, n);

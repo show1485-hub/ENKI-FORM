@@ -2404,7 +2404,52 @@ async function viewChat(chatId, focusId = null) {
   }
   let statusMap = Object.fromEntries((data.status || []).map((x) => [x.message_id, x])); let statusBusy = false; let statusErr = null;
   // 상태창 카드 (답변 아래, 기록에는 안 남는다)
+  // 🎨 상태창·세계 패널 테마 (대화방마다)
+  const HUD_COLORS = [['navy', '남색·금', '#232741', '#d8b46a'], ['noir', '흑·은', '#1b1b1e', '#c9ccd2'], ['wine', '자주·금', '#3a1a28', '#e0b872'], ['crimson', '진홍·금', '#3a1417', '#e6b85c'], ['forest', '숲·동', '#1c2e22', '#c89b62'], ['frost', '푸른·은', '#1d3346', '#cfe3f0'], ['cream', '크림·금', '#fbf1e1', '#c39a55']];
+  const hudOn = () => chat.hud_theme === 'game';
+  const hudCls = () => (hudOn() ? `hud-game hud-c-${HUD_COLORS.some((c) => c[0] === chat.hud_color) ? chat.hud_color : 'navy'}` : '');
+  function applyHud() {
+    const el = document.querySelector('.chat-main'); if (!el) return;
+    el.className = `chat-main ${hudCls()}`.trim();
+  }
+  function openHudTheme(after) {
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    const draw = () => {
+      bg.innerHTML = `<div class="model-sheet hud-pick" role="dialog" aria-modal="true" aria-label="상태창 테마"><div class="vhead"><b>🎨 상태창 테마</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+        <p class="note" style="margin:0">상태창과 세계 패널에 같이 적용돼요. 이 대화방에만 적용돼요.</p>
+        <div class="ym-chips"><button data-hth="" class="${hudOn() ? '' : 'on'}">🐾 기본 (숨숨집)</button><button data-hth="game" class="${hudOn() ? 'on' : ''}">⚔️ 게임풍</button></div>
+        ${hudOn() ? `<div class="hud-swatches">${HUD_COLORS.map(([k, l, a, b]) => `<button data-hcol="${k}" class="${(chat.hud_color || 'navy') === k ? 'on' : ''}"><i style="background:linear-gradient(135deg,${a} 55%,${b} 55%)"></i><small>${l}</small></button>`).join('')}</div>` : ''}</div>`;
+    };
+    bg.addEventListener('click', async (e) => {
+      if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.hth != null) { chat.hud_theme = b.dataset.hth; if (!chat.hud_color) chat.hud_color = 'navy'; }
+      else if (b.dataset.hcol) chat.hud_color = b.dataset.hcol; else return;
+      await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { hud_theme: chat.hud_theme, hud_color: chat.hud_color } });
+      applyHud(); drawMessages(); drawWdBar?.(); after?.(); draw();
+    });
+    draw(); document.body.appendChild(bg);
+  }
+  function hudFace(name) {
+    const m = members.find((x) => x.name === name) || (character?.name === name ? { ...character, has_avatar: character.has_avatar } : null);
+    return m ? faceOf(m, 'hud-face') : `<span class="hud-face px"><b>${esc([...(name || '?')][0])}</b></span>`;
+  }
+  function statusCardGame(st, open) {
+    const row = (ic, k, v) => (v ? `<div class="hs-row"><i>${ic}</i><span>${k}</span><b>${esc(v)}</b></div>` : '');
+    const chars = (st.chars || []).map((c) => `<section class="hs-unit">
+        <div class="hs-plate">${hudFace(c.name)}<div><b>${esc(c.name)}</b>${c.relation ? `<small>${esc(c.relation)}</small>` : ''}</div>${c.met ? `<em>${esc(c.met)}</em>` : ''}</div>
+        ${c.thought ? `<p class="hs-quote">${esc(c.thought)}</p>` : ''}
+        <div class="hs-stats">${row('◈', '위치', c.location)}${row('◇', '복장', c.outfit)}${row('◆', '자세', c.pose)}</div>
+        ${c.extra?.length ? `<div class="hs-tags">${c.extra.map((e) => `<span>${esc(e.label)} <b>${esc(e.value)}</b></span>`).join('')}</div>` : ''}</section>`).join('');
+    const u = st.user || {};
+    const user = u.location || u.outfit || u.pose ? `<section class="hs-unit me"><div class="hs-plate"><span class="hud-face px me"><b>✦</b></span><div><b>${esc(u.name || settings.user_name || '나')}</b><small>나</small></div></div><div class="hs-stats">${row('◈', '위치', u.location)}${row('◇', '복장', u.outfit)}${row('◆', '자세', u.pose)}</div></section>` : '';
+    return `<details class="st-card hs" ${open ? 'open' : ''}><summary><span class="hs-gem">✦</span><b>${esc(st.time || '상태창')}</b>${st.edited ? '<small>고침</small>' : ''}</summary>
+      <div class="hs-body">${chars}${user}
+      ${st.rumors?.length ? `<section class="hs-unit hs-news"><div class="hs-title">✧ 주변 소식</div>${st.rumors.map((r) => `<p>${esc(r)}</p>`).join('')}</section>` : ''}
+      <div class="st-tools"><button type="button" class="txt-btn gray" data-act="hudtheme">테마</button><button type="button" class="txt-btn gray" data-act="stedit" data-id="${st.message_id}">고치기</button><button type="button" class="txt-btn gray" data-act="stredo" data-id="${st.message_id}">다시 적기</button></div></div></details>`;
+  }
   function statusCard(st, open) {
+    if (hudOn()) return statusCardGame(st, open);
     const row = (k, v) => (v ? `<div class="st-row"><span>${k}</span><b>${esc(v)}</b></div>` : '');
     const chars = (st.chars || []).map((c) => `<div class="st-who"><div class="st-name">${esc(c.name)}</div>
         ${row('위치', c.location)}${row('복장', c.outfit)}${row('자세', c.pose)}
@@ -2415,7 +2460,7 @@ async function viewChat(chatId, focusId = null) {
     return `<details class="st-card" ${open ? 'open' : ''}><summary><span class="st-ic">📋</span><b>${esc(st.time || '상태창')}</b>${st.edited ? '<small>고침</small>' : ''}</summary>
       <div class="st-body">${chars}${user}
       ${st.rumors?.length ? `<div class="st-rumor"><div class="st-name">📢 주변 소식</div>${st.rumors.map((r) => `<p>${esc(r)}</p>`).join('')}</div>` : ''}
-      <div class="st-tools"><button type="button" class="txt-btn gray" data-act="stedit" data-id="${st.message_id}">고치기</button><button type="button" class="txt-btn gray" data-act="stredo" data-id="${st.message_id}">다시 적기</button></div></div></details>`;
+      <div class="st-tools"><button type="button" class="txt-btn gray" data-act="hudtheme">테마</button><button type="button" class="txt-btn gray" data-act="stedit" data-id="${st.message_id}">고치기</button><button type="button" class="txt-btn gray" data-act="stredo" data-id="${st.message_id}">다시 적기</button></div></div></details>`;
   }
   async function pollStatus() {
     if (!chat.status_on) return;
@@ -2668,8 +2713,9 @@ async function viewChat(chatId, focusId = null) {
     if (refreshOnly && !WD) return;
     const w = WD.world; let st = structuredClone(WD.state || {}); let edit = false;
     const bar = (v, min, max) => `<span class="wd-barv"><i style="width:${Math.max(0, Math.min(100, ((v - min) / ((max - min) || 1)) * 100))}%"></i></span>`;
-    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    const bg = document.createElement('div'); bg.className = `sheet-bg ${hudCls()}`;
     const render = () => {
+      bg.className = `sheet-bg ${hudCls()}`;
       const g = st.stage && w.stages[st.stage.index];
       const affs = Object.entries(st.affinity || {}).sort((a, b) => (st.met?.includes(b[0]) ? 1 : 0) - (st.met?.includes(a[0]) ? 1 : 0));
       const inp = (k, v, type = 'text') => `<input class="field" data-we="${k}" type="${type}" value="${esc(v ?? '')}">`;
@@ -2687,7 +2733,7 @@ async function viewChat(chatId, focusId = null) {
         ${w.affinity.on && affs.length ? `<section class="wd-sec"><h3>호감도</h3>${affs.map(([n, a]) => `<div class="wd-stat ${st.met?.includes(n) || st.present?.includes(n) ? '' : 'unmet'}"><span>${esc(n)}</span>${edit ? inp(`aff:${n}`, a.value, 'number') : `${bar(a.value, w.affinity.min, w.affinity.max)}<b>${a.value}</b>${a.level ? `<small>${esc(a.level)}</small>` : ''}`}</div>`).join('')}</section>` : ''}
         ${!edit && (st.next?.may_appear?.length || st.next?.due?.length) ? `<section class="wd-sec"><h3>다음 장면에 챙길 것</h3>${(st.next.may_appear || []).map((x) => `<p class="note" style="margin:0">👤 ${esc(x.name)}${x.why ? ` — ${esc(x.why)}` : ''}</p>`).join('')}${(st.next.due || []).map((x) => `<p class="note" style="margin:0">⚡ ${esc(x.title)}${x.why ? ` — ${esc(x.why)}` : ''}</p>`).join('')}</section>` : ''}
         <div class="wd-foot">${edit ? '<button class="btn" data-wa="cancel">취소</button><button class="btn primary" data-wa="save">저장</button>'
-          : `<label class="un-sw"><span>진행</span><button type="button" class="switch" data-wa="on" aria-pressed="${!!WD.on}" aria-label="세계 진행"></button></label><a class="btn" href="#/world/${esc(chat.character_id)}">공방</a><button class="btn" data-wa="edit">고치기</button><button class="btn primary" data-wa="refresh" ${wdBusy || WD.start ? 'disabled' : ''}>${wdBusy ? '정리 중…' : '다시 정리'}</button>`}</div></div>`;
+          : `<label class="un-sw"><span>진행</span><button type="button" class="switch" data-wa="on" aria-pressed="${!!WD.on}" aria-label="세계 진행"></button></label><a class="btn" href="#/world/${esc(chat.character_id)}">공방</a><button class="btn" data-wa="theme">테마</button><button class="btn" data-wa="edit">고치기</button><button class="btn primary" data-wa="refresh" ${wdBusy || WD.start ? 'disabled' : ''}>${wdBusy ? '정리 중…' : '다시 정리'}</button>`}</div></div>`;
     };
     const readEdit = () => {
       bg.querySelectorAll('[data-we]').forEach((el) => {
@@ -2703,6 +2749,7 @@ async function viewChat(chatId, focusId = null) {
     bg.addEventListener('click', async (e) => {
       if (e.target === bg || e.target.closest('.close')) return bg.remove();
       const a = e.target.closest('[data-wa]')?.dataset.wa; if (!a) return;
+      if (a === 'theme') { openHudTheme(render); return; }
       if (a === 'edit') { edit = true; render(); }
       else if (a === 'cancel') { edit = false; st = structuredClone(WD.state || {}); render(); }
       else if (a === 'save') { readEdit(); await api(`/api/chats/${chatId}/world`, { method: 'PUT', body: { state: st } }); WD.state = st; edit = false; render(); drawWdBar(); toast('고쳤어요. 다음 답변부터 반영돼요.'); }
@@ -2712,10 +2759,11 @@ async function viewChat(chatId, focusId = null) {
     render(); document.body.appendChild(bg);
   }
   $wdBar.onclick = () => WD && openWorldPanel();
-  loadWorld();
+  loadWorld(); applyHud();
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'unote', label: `유저노트${chat.user_note && chat.user_note_on !== 0 ? ' ●' : ''}`, icon: ICON.edit, run: openUserNote },
     ...(WD?.world ? [{ key: 'world', label: '세계 패널', icon: '<b style="font-size:16px">🌍</b>', run: () => openWorldPanel() }] : []),
+    { key: 'hud', label: '상태창 테마', icon: '<b style="font-size:16px">🎨</b>', run: () => openHudTheme() },
     { key: 'events', label: '이벤트 카드', icon: '<b style="font-size:16px">🎲</b>', run: openEvents },
     { key: 'chron', label: '관계도·연표', icon: '<b style="font-size:16px">🗺️</b>', run: openChronicle },
     { key: 'bookmarks', label: '북마크', icon: ICON.bmark, run: openBookmarks },
@@ -3142,6 +3190,7 @@ async function viewChat(chatId, focusId = null) {
       case 'trnow': translateMsg(m); break;
       case 'brlist': openBranches(chatId); break;
       case 'stedit': openStatusEdit(id); break;
+      case 'hudtheme': openHudTheme(); break;
       case 'trans': {
         if (transMode() !== 'off') { if (!transMap[tKey(m)]) translateMsg(m); else openTransMenu(); break; }
         if (transShow.has(id)) { transShow.delete(id); drawMessages(); break; }
