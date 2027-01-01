@@ -12,7 +12,7 @@ const str = (v) => (typeof v === 'string' ? v : v == null ? '' : String(v));
 const arr = (v) => (Array.isArray(v) ? v : []);
 const MAX_IN = 60000;
 
-export const PLATFORMS = ['유니챗', '제타', '크랙', '케이브덕', '티팟', '루덴서', '루모', '리루', '팅글챗', '로판AI', '이세계 트럭', '우마이', '블루 페어리', '실리태번', '기타'];
+export const PLATFORMS = ['유니챗', '제타', '크랙', '케이브덕', '티팟', '루덴서', '루모', '리루', '팅글챗', '로판AI', '이세계 트럭', '우마이', '실리태번', '기타'];
 
 function auxConn() {
   const s = getSettings();
