@@ -32,7 +32,7 @@ const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === '1');
 app.disable('x-powered-by');
 const jsonSmall = express.json({ limit: '4mb' });
-app.use((req, res, next) => (req.path === '/api/restore' || req.path === '/api/bundle/import' || req.path.startsWith('/api/migrate/chat/') ? next() : jsonSmall(req, res, next))); // 백업 되살리기만 큰 파일 허용
+app.use((req, res, next) => (req.path === '/api/restore' || req.path === '/api/bundle/import' || /^\/api\/(chats\/[^/]+\/salon|salon\/[^/]+\/say)$/.test(req.path) || req.path.startsWith('/api/migrate/chat/') ? next() : jsonSmall(req, res, next))); // 백업 되살리기만 큰 파일 허용
 
 // ---------- 로그인 ----------
 app.post('/api/login', loginRoute);
@@ -50,6 +50,7 @@ import { searchMessages, exportChat } from './export.js';
 import { dumpAll, restoreAll, readBundle, listBackups, makeBackup, backupPath, deleteBackup, startAutoBackup, bundleInfo, exportBundle, importBundle } from './backup.js';
 import { getWorld, saveWorld, applyWorld, draftWorld, createWorldCharacter, worldTail, makeWorldState, latestState, saveState, startState, cleanState } from './world.js';
 import { makeOoc } from './ooc.js';
+import { startSession, getSession, liveSession, listSessions, listMsgs, sessionRow, setPos, addMsg, react as salonReact, finish as salonFinish, salonTail } from './salon.js';
 import { EVENT_MOODS, makeEvents, checkCard, cardStats, compareCards } from './review.js';
 import { getChronicle, buildChronicle, resetChronicle } from './chronicle.js';
 import { PLATFORMS, migrateCard, saveMigratedCard, parseChatLog, splitChatAI, storySoFar, saveMigratedChat } from './migrate.js';
@@ -821,6 +822,7 @@ function assemble(chatId, history, sem = null, speakerId = null, note = '') {
       ...(chat.char_lang ? [chat.lang_scope === 'speech'
         ? `[언어] 서술은 한국어로 쓴다. 큰따옴표 안의 대사만 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 대사도 ${chat.char_lang}로 오간 것이다.`
         : `[언어] 이 이야기의 대사와 서술은 ${chat.char_lang}로 쓴다. ${s.user_name || '나'}의 말도 ${chat.char_lang}로 오간 것이다.`] : []),
+      ...(salonTail(chatId) ? [salonTail(chatId)] : []),
       ...(chat.world_on && W0?.on ? [worldTail(W0, latestState(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)) || startState(chatId, W0), s.user_name || '나')] : []),
       ...(chat.status_on ? [statusTail(latestStatus(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)), s.user_name || '나')].filter(Boolean) : []),
       ...(lengthRule(s) ? [lengthRule(s)] : [])
@@ -987,6 +989,60 @@ app.post('/api/characters/compare', (req, res) => {
   if (a.id === b.id) return res.status(400).json({ error: '서로 다른 캐릭터를 골라 주세요.' });
   const s = getSettings();
   mvJob(res, () => compareCards({ conn: resolveAux(s.helper_model || '', null), a: { card: a.card, lore: loreOf(a.id) }, b: { card: b.card, lore: loreOf(b.id) } }));
+});
+
+// ---------- 🍿 숨숨살롱 (동반 감상) ----------
+function salonCtx(chatId) {
+  const P = phoneCtx(chatId);
+  const c = getChar(P.chat.character_id);
+  return { P, charName: c?.name || P.cast[0]?.name || '캐릭터', conn: resolveChat(P.chat) };
+}
+app.get('/api/chats/:id/salon', (req, res) => {
+  const chat = db.prepare('SELECT id FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  const live = liveSession(chat.id);
+  res.json({ live: live ? sessionRow(live, true) : null, msgs: live ? listMsgs(live.id) : [], history: listSessions(chat.id).filter((x) => x.status === 'done') });
+});
+app.post('/api/chats/:id/salon', express.json({ limit: '30mb' }), (req, res) => {
+  try { res.json(startSession(req.params.id, req.body || {})); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.put('/api/salon/:sid/pos', (req, res) => { setPos(req.params.sid, req.body?.pos); res.json({ ok: true }); });
+app.patch('/api/salon/:sid', (req, res) => {
+  if ('remember' in (req.body || {})) db.prepare('UPDATE salon_sessions SET remember = ? WHERE id = ?').run(req.body.remember ? 1 : 0, req.params.sid);
+  res.json(sessionRow(getSession(req.params.sid)));
+});
+app.delete('/api/salon/:sid', (req, res) => {
+  db.prepare('DELETE FROM salon_msgs WHERE session_id = ?').run(req.params.sid);
+  db.prepare('DELETE FROM salon_sessions WHERE id = ?').run(req.params.sid);
+  res.json({ ok: true });
+});
+app.post('/api/salon/:sid/say', express.json({ limit: '12mb' }), async (req, res) => {
+  try {
+    const ses = getSession(req.params.sid);
+    if (!ses || ses.status !== 'live') return res.status(404).json({ error: '진행 중인 감상이 없어요.' });
+    const b = req.body || {};
+    const mode = ['talk', 'scene', 'note', 'page', 'pause', 'start'].includes(b.mode) ? b.mode : 'talk';
+    if (b.pos != null) setPos(ses.id, b.pos);
+    const image = typeof b.image === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(b.image) && b.image.length < 11_000_000 ? b.image : null;
+    let user = null;
+    if (['talk', 'scene', 'note'].includes(mode)) {
+      const text = String(b.text || '').trim();
+      if (!text && !image) return res.status(400).json({ error: '할 말을 적어 주세요.' });
+      user = addMsg(ses.id, mode === 'talk' ? 'user' : mode, text || '(장면 캡처)', getSession(ses.id).pos, image);
+    }
+    if (mode === 'note' || b.silent) return res.json({ user, reply: null });
+    const { P, charName, conn } = salonCtx(ses.chat_id);
+    const text = await salonReact({ conn, ctx: P.ctx, charName, ses: getSession(ses.id), mode, image });
+    res.json({ user, reply: addMsg(ses.id, 'char', text, getSession(ses.id).pos) });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/salon/:sid/end', async (req, res) => {
+  try {
+    const ses = getSession(req.params.sid);
+    if (!ses) return res.status(404).json({ error: '감상이 없어요.' });
+    const { P, charName, conn } = salonCtx(ses.chat_id);
+    res.json(await salonFinish({ conn, ctx: P.ctx, charName, ses }));
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 // ---------- OOC 제작소 ----------

@@ -2,6 +2,7 @@
 import { renderInto, renderStory, proseLength, textLines, linesHash, withTranslation } from './story.js';
 import { createRunner, previewInto } from './jsx/runner.js';
 import { VIEW_DEFAULT, PRESETS, loadView, saveView, applyView, getMode, setMode } from './view.js';
+import { openSalon } from './salon.js';
 import { ART, hashPick, randPick } from './art.js';
 
 const $app = document.getElementById('app');
@@ -2833,6 +2834,7 @@ async function viewChat(chatId, focusId = null) {
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'unote', label: `유저노트${chat.user_note && chat.user_note_on !== 0 ? ' ●' : ''}`, icon: ICON.edit, run: openUserNote },
     ...(WD?.world ? [{ key: 'world', label: '세계 패널', icon: '<b style="font-size:16px">🌍</b>', run: () => openWorldPanel() }] : []),
+    { key: 'salon', label: '숨숨살롱', icon: '<img src="/art/salon-s.webp" alt="" style="width:24px;height:24px">', run: () => openSalon({ chatId, api, esc, toast, ICON, character, userName: settings.user_name || '나' }) },
     { key: 'hud', label: '상태창 테마', icon: '<b style="font-size:16px">🎨</b>', run: () => openHudTheme() },
     { key: 'events', label: '이벤트 카드', icon: '<b style="font-size:16px">🎲</b>', run: openEvents },
     { key: 'chron', label: '관계도·연표', icon: '<b style="font-size:16px">🗺️</b>', run: openChronicle },
