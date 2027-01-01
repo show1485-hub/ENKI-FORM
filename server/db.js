@@ -186,6 +186,9 @@ const DEFAULT_SETTINGS = {
   nai_style: '', nai_user_tags: '',
   translate_model: '',       // 번역 모델 (비우면 대화 연결)
   translate_lang: '한국어',   // 번역할 언어
+  backup_auto: true,         // 자동 백업
+  backup_every_h: 24,        // 몇 시간마다
+  backup_keep: 7,            // 자동 백업 몇 개 남길지
   migrate_model: '',         // 이사센터 모델 (비우면 도우미 → 기본 연결)
   status_model: '',          // 상태창 모델 (비우면 대화 연결)
   place_model: '',           // 장소 도안 모델 (비우면 대화 연결)          // 도우미 봇 모델 (비우면 대화 모델)       // 익명 커뮤니티용 모델 (비우면 대화 모델)

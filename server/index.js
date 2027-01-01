@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import zlib from 'node:zlib';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +32,7 @@ const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === '1');
 app.disable('x-powered-by');
 const jsonSmall = express.json({ limit: '4mb' });
-app.use((req, res, next) => (req.path === '/api/restore' || req.path.startsWith('/api/migrate/chat/') ? next() : jsonSmall(req, res, next))); // 백업 되살리기만 큰 파일 허용
+app.use((req, res, next) => (req.path === '/api/restore' || req.path === '/api/bundle/import' || req.path.startsWith('/api/migrate/chat/') ? next() : jsonSmall(req, res, next))); // 백업 되살리기만 큰 파일 허용
 
 // ---------- 로그인 ----------
 app.post('/api/login', loginRoute);
@@ -45,6 +47,7 @@ const getChar = (id) => {
   return r ? { ...r, card: parse(r.card, {}) } : null;
 };
 import { searchMessages, exportChat } from './export.js';
+import { dumpAll, restoreAll, readBundle, listBackups, makeBackup, backupPath, deleteBackup, startAutoBackup, bundleInfo, exportBundle, importBundle } from './backup.js';
 import { PLATFORMS, migrateCard, saveMigratedCard, parseChatLog, splitChatAI, storySoFar, saveMigratedChat } from './migrate.js';
 import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
 import { getConfig as proConfig, saveConfig as proSave, dueChats, markTry, agoText, localNow } from './proactive.js';
@@ -183,41 +186,42 @@ app.delete('/api/presets/:id', (req, res) => { db.prepare('DELETE FROM presets W
 // ---------- 백업 ----------
 // 전체 데이터: 모든 표를 JSON으로. 그림(BLOB)은 base64로 바꿔 담는다.
 app.get('/api/backup', (req, res) => {
-  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((t) => t.name);
-  const out = { app: 'sumsum-house', version: 1, at: Date.now(), tables: {} };
-  for (const t of tables) {
-    out.tables[t] = db.prepare(`SELECT * FROM "${t}"`).all().map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Buffer.isBuffer(v) ? { __b64: v.toString('base64') } : v])));
-  }
-  const d = new Date();
-  res.setHeader('Content-Disposition', `attachment; filename="sumsum-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json"`);
-  res.json(out);
+  res.setHeader('Content-Disposition', `attachment; filename="sumsum-backup-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json"`);
+  res.json(dumpAll());
 });
-app.post('/api/restore', express.json({ limit: '300mb' }), (req, res) => {
-  const b = req.body;
-  if (b?.app !== 'sumsum-house' || !b.tables) return res.status(400).json({ error: '숨숨집 백업 파일이 아니에요.' });
-  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((t) => t.name);
-  db.pragma('foreign_keys = OFF');
+app.post('/api/restore', express.raw({ type: '*/*', limit: '300mb' }), (req, res) => {
   try {
-    db.transaction(() => {
-      for (const t of tables) {
-        if (!Array.isArray(b.tables[t])) continue;
-        const cols = db.prepare(`PRAGMA table_info("${t}")`).all().map((c) => c.name);
-        db.prepare(`DELETE FROM "${t}"`).run();
-        for (const row of b.tables[t]) {
-          const keys = Object.keys(row).filter((k) => cols.includes(k));
-          if (!keys.length) continue;
-          db.prepare(`INSERT INTO "${t}"(${keys.map((k) => `"${k}"`).join(',')}) VALUES(${keys.map(() => '?').join(',')})`)
-            .run(...keys.map((k) => (row[k] && typeof row[k] === 'object' && '__b64' in row[k] ? Buffer.from(row[k].__b64, 'base64') : row[k])));
-        }
-      }
-    })();
-  } catch (e) { db.pragma('foreign_keys = ON'); return res.status(500).json({ error: `되살리지 못했어요: ${e.message}` }); }
-  db.pragma('foreign_keys = ON');
+    const b = readBundle(req.body);
+    if (b?.app !== 'sumsum-house' || !b.tables) throw new Error('숨숨집 백업 파일이 아니에요.');
+    makeBackup(); // 덮어쓰기 전에 지금 상태를 한 번 남겨 둔다
+    restoreAll(b);
+  } catch (e) { return res.status(400).json({ error: `되살리지 못했어요: ${e.message}` }); }
   ensurePersona();
   res.json({ ok: true });
 });
-// ---------- 숨숨집 이사센터 ----------
-app.get('/api/migrate/platforms', (req, res) => res.json(PLATFORMS));
+// 서버 안 백업 파일 (자동·수동)
+app.get('/api/backups', (req, res) => res.json(listBackups()));
+app.post('/api/backups', (req, res) => { try { res.json(makeBackup()); } catch (e) { res.status(500).json({ error: `백업하지 못했어요: ${e.message}` }); } });
+app.get('/api/backups/:name', (req, res) => { try { res.download(backupPath(req.params.name)); } catch (e) { res.status(404).json({ error: e.message }); } });
+app.post('/api/backups/:name/restore', (req, res) => {
+  try { const b = readBundle(fs.readFileSync(backupPath(req.params.name))); makeBackup(); restoreAll(b); ensurePersona(); res.json({ ok: true }); }
+  catch (e) { res.status(400).json({ error: `되살리지 못했어요: ${e.message}` }); }
+});
+app.delete('/api/backups/:name', (req, res) => { try { deleteBackup(req.params.name); res.json({ ok: true }); } catch (e) { res.status(404).json({ error: e.message }); } });
+// 캐릭터 묶음: 골라서 내보내기·가져오기
+app.get('/api/bundle/info', (req, res) => res.json(bundleInfo()));
+app.get('/api/bundle', (req, res) => {
+  try {
+    const b = exportBundle(String(req.query.ids || '').split(',').filter(Boolean), { chats: req.query.chats !== '0' });
+    const label = (b.names.length === 1 ? b.names[0] : `${b.names[0]} 외 ${b.names.length - 1}명`).replace(/[\\/:*?"<>|]+/g, '').slice(0, 40);
+    res.setHeader('Content-Type', 'application/gzip');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`숨숨집 묶음 ${label}.sumsum.gz`)}`);
+    res.end(zlib.gzipSync(JSON.stringify(b)));
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/bundle/import', express.raw({ type: '*/*', limit: '300mb' }), (req, res) => {
+  try { res.json(importBundle(readBundle(req.body))); } catch (e) { res.status(400).json({ error: e.message }); }
+});
 // AI 작업은 오래 걸려서(몇 분) 연결이 끊기지 않게 뒤에서 돌리고, 화면은 작업 상태를 물어본다
 const MV_JOBS = new Map(); // id → { status: 'run'|'done'|'error', result, error, at }
 function mvJob(res, fn) {
@@ -1586,6 +1590,7 @@ app.get('/sw.js', (req, res, next) => { res.setHeader('Cache-Control', 'no-cache
 app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'] }));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 
+startAutoBackup();
 app.listen(PORT, () => {
   console.log(`SUMSUM HOUSE: http://localhost:${PORT}`);
   if (!authEnabled) console.warn('경고: SUMSUM_PASSWORD가 비어 있어서 로그인 없이 열려 있어요. 서버에 올릴 땐 꼭 정해 주세요.');

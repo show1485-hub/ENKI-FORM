@@ -1513,9 +1513,20 @@ async function viewSettings() {
     <section class="set-card"><h2>설정 내보내기 · 가져오기</h2><p class="hint">설정·프리셋·페르소나만 담아요. 다른 서버로 옮기거나 남과 나눌 때 써요. (캐릭터·대화는 빠져요)</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="/api/settings/export" download style="display:inline-flex;align-items:center;text-decoration:none">설정 내보내기</a>
         <label class="btn" style="display:inline-flex;align-items:center">설정 가져오기<input type="file" accept=".json,application/json" class="sr" id="setImport"></label></div></section>
-    <section class="set-card"><h2>전체 백업</h2><p class="hint">캐릭터, 대화, 기억, 로어북, 펫, 커뮤니티, 영수증, 설정까지 전부 파일 하나에 담아요. 되살리면 <b>지금 데이터는 모두 지워지고</b> 백업으로 바뀌어요.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="/api/backup" download style="display:inline-flex;align-items:center;text-decoration:none">백업 받기</a>
-        <label class="btn" style="display:inline-flex;align-items:center">백업으로 되살리기<input type="file" accept=".json,application/json" class="sr" id="restoreFile"></label></div></section>
+    <section class="set-card"><h2>💾 자동 백업</h2><p class="hint">서버 안 <code>data/backups</code> 폴더에 숨숨집 전체를 압축해서 쌓아 둬요. 업데이트나 실수로 날아가도 여기서 되살릴 수 있어요. (서버 디스크가 통째로 망가지면 같이 사라지니까, 가끔은 「받기」로 휴대폰이나 PC에도 한 부 챙겨 두세요)</p>
+      <div class="row"><div class="lab">자동 백업<small>켜 두면 정한 시간마다 한 번씩 백업해요</small></div><button type="button" class="switch" data-bksw aria-pressed="${!!s.backup_auto}" aria-label="자동 백업"></button></div>
+      <div class="two"><label class="mk-field"><span class="lbl">얼마마다</span><select class="field" data-bksel="backup_every_h">${[[6, '6시간'], [12, '12시간'], [24, '하루'], [72, '사흘'], [168, '일주일']].map(([v, l]) => `<option value="${v}" ${Number(s.backup_every_h) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="mk-field"><span class="lbl">자동 백업 몇 개 남길지</span><select class="field" data-bksel="backup_keep">${[3, 5, 7, 14, 30].map((v) => `<option value="${v}" ${Number(s.backup_keep) === v ? 'selected' : ''}>${v}개</option>`).join('')}</select></label></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-bknow>지금 백업하기</button></div>
+      <div id="bkList" class="bk-list"><span class="muted" style="font-size:12px">백업 목록을 불러오는 중…</span></div></section>
+    <section class="set-card"><h2>📦 골라서 내보내기 · 가져오기</h2><p class="hint">고른 캐릭터를 <b>카드 + 로어북 + 대화 + 기억 + 상태창 + 숨숨폰 기록 + 북마크</b>까지 한 묶음으로 받아요. 가져올 때는 <b>지금 데이터를 지우지 않고 더해요.</b> 이미 있는 캐릭터면 사본으로 들어가요.</p>
+      <div id="bdList" class="bd-list"><span class="muted" style="font-size:12px">캐릭터 목록을 불러오는 중…</span></div>
+      <label class="mv-check"><input type="checkbox" id="bdChats" checked><span><b>대화도 같이 담기</b><small>끄면 카드·로어북·기억 노트만 담아요.</small></span></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-bdexp>고른 캐릭터 내보내기</button>
+        <label class="btn" style="display:inline-flex;align-items:center">묶음 가져오기<input type="file" accept=".gz,.sumsum,.json,application/gzip,application/json" class="sr" id="bdImport"></label></div></section>
+    <section class="set-card"><h2>전체 백업 파일</h2><p class="hint">숨숨집 전부를 파일 하나로 받아요. 되살리면 <b>지금 데이터는 모두 지워지고</b> 백업으로 바뀌어요. (바꾸기 직전 상태는 자동으로 서버 백업에 한 부 남겨요)</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="/api/backup" download style="display:inline-flex;align-items:center;text-decoration:none">백업 받기</a>
+        <label class="btn" style="display:inline-flex;align-items:center">백업으로 되살리기<input type="file" accept=".json,.gz,application/json,application/gzip" class="sr" id="restoreFile"></label></div></section>
     <section class="set-card"><h2>계정</h2><button class="btn" type="button" id="logout" style="align-self:flex-start">로그아웃</button></section>`;
 
   // ---------- 탭: 업데이트 ----------
@@ -1576,6 +1587,22 @@ async function viewSettings() {
     if (tab === 'conn') api('/api/fx').then((f) => { const el = document.getElementById('fxNow'); if (el) el.textContent = `지금: USD 1 = ₩${Number(f.rate).toLocaleString('ko-KR', { maximumFractionDigits: 2 })} · ${f.source}${f.date ? ` · ${f.date}` : ''}`; }).catch(() => {});
     if (tab === 'style') { const p = document.getElementById('stylePreview'); if (p) p.textContent = styleLocal(); }
     if (tab === 'regex') for (const el of document.querySelectorAll('[data-rtest]')) testRegex(el.dataset.rtest);
+    if (tab === 'data') fillData();
+  }
+  const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
+  async function fillData() {
+    const bk = document.getElementById('bkList'); const bd = document.getElementById('bdList');
+    api('/api/backups').then((l) => {
+      if (!bk) return;
+      bk.innerHTML = l.length ? l.map((b) => `<div class="bk-row"><div><b>${esc(new Date(b.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</b><small>${b.auto ? '자동' : '직접'} · ${kb(b.size)}</small></div>
+        <a class="btn" href="/api/backups/${encodeURIComponent(b.name)}" download>받기</a><button class="btn" type="button" data-bkrestore="${esc(b.name)}">되살리기</button><button class="icon-btn" type="button" data-bkdel="${esc(b.name)}" aria-label="이 백업 지우기">${ICON.trash}</button></div>`).join('')
+        : '<span class="muted" style="font-size:12px">아직 서버에 백업이 없어요. 「지금 백업하기」를 눌러 보세요.</span>';
+    }).catch((e) => { if (bk) bk.innerHTML = `<span class="err">${esc(e.message)}</span>`; });
+    api('/api/bundle/info').then((l) => {
+      if (!bd) return;
+      bd.innerHTML = l.length ? l.map((c) => `<label class="bd-row"><input type="checkbox" data-bdc="${esc(c.id)}"><span class="thumb" ${avatarStyle(c)}>${c.has_avatar ? '' : initial(c)}</span><span><b>${esc(c.name)}</b><small>대화 ${c.chats}개</small></span></label>`).join('')
+        : '<span class="muted" style="font-size:12px">캐릭터가 없어요.</span>';
+    }).catch(() => {});
   }
   function testRegex(id) {
     const r = s.regex_scripts.find((x) => x.id === id); const inp = document.querySelector(`[data-rtest="${id}"]`); const out = document.querySelector(`[data-rout="${id}"]`);
@@ -1621,7 +1648,8 @@ async function viewSettings() {
   };
   $app.onchange = async (e) => {
     const t = e.target; const d = t.dataset;
-    if (d.sel) set(d.sel, t.value);
+    if (d.bksel) { s = { ...s, ...(await api('/api/settings', { method: 'PUT', body: { [d.bksel]: Number(t.value) } })) }; toast('저장했어요.'); }
+    else if (d.sel) set(d.sel, t.value);
     else if ('pvModel' in d) { epModel.g = t.value; draw(); }
     else if (d.cf === 'provider' && draft) { draft.provider = t.value; modelOpen = false; draw(); }
     else if (d.cwhere) {
@@ -1630,10 +1658,16 @@ async function viewSettings() {
       draw();
     } else if (t.id === 'setImport' && t.files[0]) {
       try { await api('/api/settings/import', { method: 'POST', body: JSON.parse(await t.files[0].text()) }); s = await api('/api/settings'); await reload(); toast('설정을 가져왔어요.'); draw(); } catch (err) { toast(err.message || '파일을 읽지 못했어요.'); }
+    } else if (t.id === 'bdImport' && t.files[0]) {
+      try {
+        const r = await api('/api/bundle/import', { method: 'POST', body: await t.files[0].arrayBuffer(), headers: { 'Content-Type': 'application/octet-stream' } });
+        toast(`${r.names.join(', ') || '캐릭터'}${r.copied ? ' (사본)' : ''}을(를) 들였어요. 대화 ${r.chats}개도 같이요.`); fillData();
+      } catch (err) { toast(err.message); }
+      t.value = '';
     } else if (t.id === 'restoreFile' && t.files[0]) {
       if (!confirm('지금 데이터를 모두 지우고 백업으로 바꿀까요? 되돌릴 수 없어요.')) { t.value = ''; return; }
       try {
-        const res = await fetch('/api/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: await t.files[0].text() });
+        const res = await fetch('/api/restore', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: await t.files[0].arrayBuffer() });
         const j = await res.json(); if (!res.ok) throw new Error(j.error || '실패');
         toast('백업으로 되살렸어요.'); setTimeout(() => location.reload(), 800);
       } catch (err) { toast(err.message); }
@@ -1659,6 +1693,16 @@ async function viewSettings() {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.tab) { if (dirty.size && !confirm('저장하지 않은 변경이 있어요. 그냥 넘어갈까요?')) return; if (dirty.size) { s = await api('/api/settings'); dirty.clear(); } tab = d.tab; history.replaceState(null, '', `#/settings?tab=${tab}`); draw(); if (tab === 'update') loadUpd(false); return; }
+    if ('bksw' in d) { s = { ...s, ...(await api('/api/settings', { method: 'PUT', body: { backup_auto: !s.backup_auto } })) }; b.setAttribute('aria-pressed', String(!!s.backup_auto)); toast(s.backup_auto ? '자동 백업을 켰어요.' : '자동 백업을 껐어요.'); return; }
+    if ('bknow' in d) { b.disabled = true; try { await api('/api/backups', { method: 'POST' }); toast('백업했어요.'); } catch (err) { toast(err.message); } fillData(); b.disabled = false; return; }
+    if (d.bkrestore) { if (!confirm('지금 데이터를 모두 지우고 이 백업으로 바꿀까요?\n(바꾸기 직전 상태는 새 백업으로 한 부 남겨 둬요)')) return; try { await api(`/api/backups/${encodeURIComponent(d.bkrestore)}/restore`, { method: 'POST' }); toast('백업으로 되살렸어요.'); setTimeout(() => location.reload(), 800); } catch (err) { toast(err.message); } return; }
+    if (d.bkdel) { if (!confirm('이 백업 파일을 지울까요?')) return; try { await api(`/api/backups/${encodeURIComponent(d.bkdel)}`, { method: 'DELETE' }); } catch (err) { toast(err.message); } fillData(); return; }
+    if ('bdexp' in d) {
+      const ids = [...document.querySelectorAll('[data-bdc]:checked')].map((x) => x.dataset.bdc);
+      if (!ids.length) { toast('내보낼 캐릭터를 골라 주세요.'); return; }
+      const a = document.createElement('a'); a.href = `/api/bundle?ids=${ids.map(encodeURIComponent).join(',')}&chats=${document.getElementById('bdChats').checked ? 1 : 0}`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+      return;
+    }
     if ('updgo' in d) { startUpdate(); return; }
     if ('naitokSave' in d) { const v = document.getElementById('naiTok').value.trim(); if (!v) { toast('토큰을 넣어 주세요.'); return; } nai.token = (await api('/api/nai/token', { method: 'PUT', body: { token: v } })).token; toast('NAI 토큰을 저장했어요.'); draw(); return; }
     if ('naitokDel' in d) { if (!confirm('NAI 토큰을 지울까요?')) return; nai.token = (await api('/api/nai/token', { method: 'PUT', body: { token: '' } })).token; draw(); return; }
