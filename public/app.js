@@ -110,6 +110,12 @@ function frameEars(key) {
   if (e.band) return `<img class="cf-band ${key}" src="/art/frame-${e.band}.webp" alt="">`;
   return `<img class="cf-ear l ${e.kind}" src="/art/frame-${e.l}.webp" alt=""><img class="cf-ear r ${e.kind}" src="/art/frame-${e.r}.webp" alt="">`;
 }
+// 카드 틀: 고양이 귀는 머리띠 뒤에서 자라난 것처럼 (귀를 지운 띠 그림을 귀 위에 덮는다)
+function frameArt(key) {
+  const e = EAR_SETS[key];
+  if (e?.kind === 'cat') return `${frameEars(key)}<img class="cframe-img" src="/art/frame-cat-band.webp" alt="">`;
+  return `<img class="cframe-img" src="/art/frame-cat.webp" alt="">${frameEars(key)}`;
+}
 const initial = (c) => (c.has_avatar ? '' : `<img class="thumb-px" src="${hashPick(ART.stickers, c.id || c.name)}" alt="">`);
 
 // ---------- 공통 틀 ----------
@@ -709,7 +715,7 @@ async function viewList() {
         <button class="chip" data-f="recent" aria-pressed="${filter === 'recent'}">최근 대화</button>
       </div>
       ${shown.length ? `<div class="grid">${shown.map((c) => `<a class="card" href="#/char/${esc(c.id)}">
-          <div class="cframe"><div class="thumb" ${avatarStyle(c)}>${initial(c)}</div><img class="cframe-img" src="/art/frame-cat.webp" alt="">${frameEars(c.frame_ears)}</div><div class="name">${esc(c.name)}</div>
+          <div class="cframe"><div class="thumb" ${avatarStyle(c)}>${initial(c)}</div>${frameArt(c.frame_ears)}</div><div class="name">${esc(c.name)}</div>
           ${c.tagline ? `<div class="tags" style="color:var(--ui)">${esc(c.tagline)}</div>` : ''}
           <div class="tags">${c.tags.length ? esc(c.tags.slice(0, 4).map((t) => '#' + t).join(' ')) : c.tagline ? '' : esc(c.intro)}</div></a>`).join('')}</div>`
         : `<div class="empty">아직 캐릭터가 없어요.<br>「캐릭터 만들기」로 새로 만들거나, 실리태번·루미버스에서 쓰던 PNG·JSON 카드를 「카드 가져오기」로 넣어 주세요.</div>`}
@@ -833,7 +839,7 @@ async function viewMaker(charId) {
           <div style="display:flex;gap:6px"><button class="btn" type="button" id="mkPick">이미지 고르기</button>${avatarUrl() ? '<button class="btn" type="button" id="mkNoPhoto">빼기</button>' : ''}</div></div>
         <input type="file" id="mkFile" accept="image/*" class="sr"></div>
       <div class="mk-field"><span class="lbl">카드 틀 귀</span><small>캐릭터 목록의 창틀에 붙는 귀예요</small>
-        <div class="ear-pick">${Object.entries(EAR_SETS).map(([k, e]) => `<button type="button" data-ears="${k}" aria-pressed="${(card.frame_ears || '') === k}" aria-label="${e.label}"><span class="cframe mini"><img class="cframe-img" src="/art/frame-cat.webp" alt="">${frameEars(k)}</span><small>${e.label}</small></button>`).join('')}</div></div>
+        <div class="ear-pick">${Object.entries(EAR_SETS).map(([k, e]) => `<button type="button" data-ears="${k}" aria-pressed="${(card.frame_ears || '') === k}" aria-label="${e.label}"><span class="cframe mini">${frameArt(k)}</span><small>${e.label}</small></button>`).join('')}</div></div>
       ${field('name', '이름', { req: true, ph: '예: 제르델', max: 60 })}
       ${field('tagline', '한 줄 소개', { req: true, ph: '예: 동굴에 사는 츤데레 드래곤', max: 120 })}
       <div class="mk-field"><span class="lbl">태그</span><small>Enter나 쉼표로 추가해요</small><div class="mk-tags" id="mkTags">${card.tags.map((t, i) => `<span>#${esc(t)}<button type="button" data-untag="${i}" aria-label="${esc(t)} 태그 빼기">×</button></span>`).join('')}<input id="mkTagIn" placeholder="${card.tags.length ? '' : '드래곤, 츤데레'}" aria-label="태그 입력"></div></div>

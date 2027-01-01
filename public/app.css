@@ -1111,8 +1111,8 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 
 /* 카드 틀 귀 부품 (틀 크기에 대한 %) */
 .cframe .cf-ear, .cframe .cf-band { position: absolute; pointer-events: none; height: auto; }
-.cframe .cf-ear.cat.l { left: 6.83%; width: 33.85%; bottom: 80.45%; }
-.cframe .cf-ear.cat.r { left: 59.94%; width: 33.85%; bottom: 80.45%; }
+.cframe .cf-ear.cat.l { left: 4.5%; width: 31%; top: -3%; }
+.cframe .cf-ear.cat.r { left: 64.5%; width: 31%; top: -3%; }
 .cframe .cf-ear.dog.l { left: 0.62%; width: 46.58%; top: -4.89%; }
 .cframe .cf-ear.dog.r { left: 52.80%; width: 46.58%; top: -4.89%; }
 .cframe .cf-band.bunny { left: 23.29%; width: 53.42%; bottom: 86.97%; }
