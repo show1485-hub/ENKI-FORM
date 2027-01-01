@@ -50,6 +50,7 @@ import { searchMessages, exportChat } from './export.js';
 import { dumpAll, restoreAll, readBundle, listBackups, makeBackup, backupPath, deleteBackup, startAutoBackup, bundleInfo, exportBundle, importBundle } from './backup.js';
 import { getWorld, saveWorld, applyWorld, draftWorld, createWorldCharacter, worldTail, makeWorldState, latestState, saveState, startState, cleanState } from './world.js';
 import { makeOoc } from './ooc.js';
+import { EVENT_MOODS, makeEvents, checkCard, cardStats, compareCards } from './review.js';
 import { getChronicle, buildChronicle, resetChronicle } from './chronicle.js';
 import { PLATFORMS, migrateCard, saveMigratedCard, parseChatLog, splitChatAI, storySoFar, saveMigratedChat } from './migrate.js';
 import { PUSH_PUBLIC, subscribe, unsubscribe, pushAll, pushCount } from './push.js';
@@ -956,6 +957,34 @@ app.post('/api/chats/:id/chronicle', (req, res) => {
   CHRON_BUSY.set(chat.id, { step: 0, of: 0 });
   mvJob(res, () => buildChronicle({ conn: resolveAux(s.mem_model || s.helper_model || '', chat), chatId: chat.id, lines, userName, charName: c?.name || '', onStep: (step, of) => CHRON_BUSY.set(chat.id, { step, of }) })
     .finally(() => CHRON_BUSY.delete(chat.id)));
+});
+
+// ---------- 🎲 이벤트 카드 · 🔍 캐릭터 점검 · ⚖️ 비교 ----------
+app.post('/api/chats/:id/events', async (req, res) => {
+  try {
+    const P = phoneCtx(req.params.id);
+    const mood = EVENT_MOODS.includes(req.body?.mood) ? req.body.mood : '아무거나';
+    res.json(await makeEvents({ conn: resolveAux(P.s.helper_model || '', P.chat), chatId: P.chat.id, ctx: P.ctx, mood, wish: String(req.body?.wish || '').slice(0, 300) }));
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+const loreOf = (cid) => { const ids = booksFor(cid).filter((b) => !b.global).map((b) => b.id); return ids.length ? db.prepare(`SELECT * FROM lore_entries WHERE book_id IN (${ids.map(() => '?').join(',')}) AND enabled = 1`).all(...ids).map(entryRow) : []; };
+app.get('/api/characters/:id/stats', (req, res) => {
+  const c = getChar(req.params.id);
+  if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
+  res.json(cardStats(c.card, loreOf(c.id)));
+});
+app.post('/api/characters/:id/check', (req, res) => {
+  const c = getChar(req.params.id);
+  if (!c) return res.status(404).json({ error: '캐릭터가 없어요.' });
+  const s = getSettings();
+  mvJob(res, () => checkCard({ conn: resolveAux(s.helper_model || '', null), card: c.card, lore: loreOf(c.id) }));
+});
+app.post('/api/characters/compare', (req, res) => {
+  const a = getChar(req.body?.a), b = getChar(req.body?.b);
+  if (!a || !b) return res.status(404).json({ error: '비교할 캐릭터 둘을 골라 주세요.' });
+  if (a.id === b.id) return res.status(400).json({ error: '서로 다른 캐릭터를 골라 주세요.' });
+  const s = getSettings();
+  mvJob(res, () => compareCards({ conn: resolveAux(s.helper_model || '', null), a: { card: a.card, lore: loreOf(a.id) }, b: { card: b.card, lore: loreOf(b.id) } }));
 });
 
 // ---------- OOC 제작소 ----------

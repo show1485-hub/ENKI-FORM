@@ -1614,3 +1614,52 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .cr-tl-f span{font-size:11px;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
 .cr-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
 .cr-foot>span{margin-right:auto}
+/* 이벤트 카드 */
+.ev-sheet{display:flex;flex-direction:column;gap:10px;max-height:88vh;overflow:auto}
+.ev-cards{display:flex;flex-direction:column;gap:10px}
+.ev-card{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:18px;border:1.5px solid var(--line);background:var(--bg);box-shadow:0 2px 0 var(--line)}
+.ev-card.k-설렘{border-color:#e7a3bd}.ev-card.k-위기{border-color:#e08a7a}.ev-card.k-미스터리{border-color:#a99bd6}.ev-card.k-반전{border-color:#7fb3c9}.ev-card.k-코믹{border-color:#e9c46a}.ev-card.k-감동{border-color:#9cc9a1}
+.ev-top{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.ev-size{letter-spacing:2px;color:var(--ui)}
+.ev-card p{margin:0;font-size:13.5px;line-height:1.6}
+.ev-hook{color:var(--muted)}
+.ev-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+/* 캐릭터 점검·비교 */
+.ck-head{flex-direction:row!important;align-items:center;gap:16px!important}
+.ck-head>div:not(.ck-score){flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.ck-head p{margin:0;font-size:13.5px;line-height:1.6}
+.ck-score{flex:none;width:76px;height:76px;border-radius:50%;display:grid;place-content:center;text-align:center;background:conic-gradient(var(--ui) calc(var(--p)*1%),var(--line) 0);position:relative}
+.ck-score::before{content:'';position:absolute;inset:7px;border-radius:50%;background:var(--bg)}
+.ck-score b,.ck-score small{position:relative;line-height:1}
+.ck-score b{font-size:22px}
+.ck-score small{font-size:10px;color:var(--muted)}
+.ck-issue{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);border-left:5px solid var(--c);background:var(--bg)}
+.ck-top{display:flex;gap:8px;align-items:center;font-size:12px}
+.ck-kind{font-weight:700;color:var(--c)}
+.ck-lv{color:var(--c);font-weight:900;letter-spacing:1px}
+.ck-field{margin-left:auto;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.ck-issue blockquote{margin:0;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--c) 8%,transparent);font-size:12.5px;color:var(--muted)}
+.ck-issue p{margin:0;font-size:13.5px;line-height:1.6}
+.ck-fix{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,#6fae7c 10%,transparent)}
+.ck-fix b{font-size:12px}
+.ck-fix .txt-btn{align-self:flex-end}
+.ck-size{display:flex;flex-direction:column;gap:8px}
+.ck-size>div{display:grid;grid-template-columns:7.5em 1fr 4em;gap:8px;align-items:center;font-size:13px}
+.ck-size i{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.ck-size i b{display:block;height:100%;background:var(--ui);border-radius:99px}
+.ck-size em{font-style:normal;text-align:right;color:var(--muted);font-size:12px}
+.ck-vs{display:flex;align-items:center;gap:10px}
+.ck-vs span{color:var(--muted);font-weight:700}
+.ck-vs .field{flex:1;min-width:0}
+.ck-table{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ck-tr{display:grid;grid-template-columns:4.8em 1fr 1fr;gap:8px;padding:8px 10px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.55}
+.ck-tr:first-child{border-top:0}
+.ck-th{background:color-mix(in srgb,var(--ui) 10%,transparent);font-size:13px}
+.ck-tr span{font-weight:700;display:flex;flex-direction:column}
+.ck-tr span small{font-weight:400;color:var(--muted);font-size:10.5px}
+.ck-tr p{margin:0}
+.ck-tr.same{background:color-mix(in srgb,#e9c46a 10%,transparent)}
+.ck-ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13.5px;line-height:1.55}
+.ck .mk-card p{font-size:13.5px;line-height:1.6;margin:0}
+.ev-sheet>*,.cr-sheet>*,.wd-sheet>*{flex-shrink:0}
+.ev-sheet .ym-chips{flex-wrap:wrap}

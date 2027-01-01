@@ -750,6 +750,7 @@ async function viewChar(id) {
           <button class="btn ${chats[0] ? '' : 'primary'}" id="newChat">새 장 시작</button>
           <a class="btn" href="#/make/${esc(c.id)}" style="display:inline-flex;align-items:center;text-decoration:none">수정</a>
           <a class="btn" href="#/world/${esc(c.id)}" style="display:inline-flex;align-items:center;text-decoration:none">🌍 세계관</a>
+          <a class="btn" href="#/check/${esc(c.id)}" style="display:inline-flex;align-items:center;text-decoration:none">🔍 점검·비교</a>
           <a class="btn" href="/api/characters/${esc(c.id)}/export.${c.has_avatar ? 'png' : 'json'}" download style="display:inline-flex;align-items:center;text-decoration:none">카드 내보내기</a>
           <button class="btn" id="delChar">캐릭터 지우기</button>
         </div>
@@ -2521,6 +2522,39 @@ async function viewChat(chatId, focusId = null) {
     toast(on ? '사칭 ON — 캐릭터가 내 대사·행동도 함께 써요.' : '사칭 OFF — 캐릭터가 내 대사·행동을 쓰지 않고, 쓰면 그 줄부터 잘라요.');
   };
   $imp.onclick = toggleImp; drawImp();
+  // 🎲 이벤트 카드: 이야기에 던질 사건 세 장
+  function openEvents() {
+    const E = { mood: '아무거나', wish: '', cards: null, busy: false, err: '' };
+    const MOODS = ['아무거나', '설렘', '위기', '미스터리', '일상', '반전', '코믹', '감동'];
+    const KIND = { 설렘: '💗', 위기: '⚠️', 미스터리: '🔮', 일상: '☕', 반전: '🌀', 코믹: '🤭', 감동: '🥹' };
+    const bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = '<div class="model-sheet ev-sheet" role="dialog" aria-modal="true" aria-label="이벤트 카드"></div>';
+    const sheet = bg.firstChild;
+    const draw = () => {
+      sheet.innerHTML = `<div class="vhead"><b>🎲 이벤트 카드</b><button class="icon-btn close" aria-label="닫기">${ICON.close}</button></div>
+        <p class="note" style="margin:0">이야기가 잔잔할 때 사건을 던져요. 고른 카드는 OOC로 입력창에 들어가요.</p>
+        <div class="ym-chips">${MOODS.map((m) => `<button data-evm="${m}" class="${E.mood === m ? 'on' : ''}">${KIND[m] || '🎲'} ${m}</button>`).join('')}</div>
+        <input class="field" id="evWish" value="${esc(E.wish)}" placeholder="바라는 것 (선택) 예: 비 오는 날, 옛 친구 등장">
+        <button class="btn primary" data-evgo ${E.busy ? 'disabled' : ''}>${E.busy ? '카드 섞는 중…' : E.cards ? '🎲 다시 뽑기' : '🎲 카드 뽑기'}</button>
+        ${E.err ? `<div class="err" role="alert">${esc(E.err)}</div>` : ''}
+        ${E.cards ? `<div class="ev-cards">${E.cards.map((c, i) => `<article class="ev-card k-${esc(c.kind)}"><div class="ev-top"><span class="ev-kind">${KIND[c.kind] || '🎲'} ${esc(c.kind)}</span><span class="ev-size" aria-label="크기 ${c.size}">${'●'.repeat(c.size)}${'○'.repeat(3 - c.size)}</span></div>
+          <b>${esc(c.title)}</b><p>${esc(c.desc)}</p>${c.hook ? `<p class="ev-hook">→ ${esc(c.hook)}</p>` : ''}
+          <div class="ev-acts"><button class="btn" data-evput="${i}">입력창에 넣기</button><button class="btn primary" data-evsend="${i}">바로 일으키기</button></div></article>`).join('')}</div>` : ''}`;
+    };
+    bg.addEventListener('click', async (e) => {
+      if (e.target === bg || e.target.closest('.close')) return bg.remove();
+      const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+      const w = sheet.querySelector('#evWish'); if (w) E.wish = w.value;
+      if (d.evm) { E.mood = d.evm; draw(); }
+      else if ('evgo' in d) { E.busy = true; E.err = ''; draw(); try { E.cards = await api(`/api/chats/${chatId}/events`, { method: 'POST', body: { mood: E.mood, wish: E.wish } }); } catch (err) { E.err = err.message; } E.busy = false; draw(); }
+      else if (d.evput != null || d.evsend != null) {
+        const c = E.cards[Number(d.evput ?? d.evsend)];
+        $input.value = $input.value.trim() ? `${$input.value.trimEnd()}\n${c.ooc}` : c.ooc; autoGrow(); bg.remove();
+        if (d.evsend != null) send(); else $input.focus();
+      }
+    });
+    document.body.appendChild(bg); draw();
+  }
   // 🗺️ 인물 관계도·연표
   function openChronicle() {
     let C = null; let tab = 'map'; let pick = null; let busy = ''; let err = '';
@@ -2676,6 +2710,7 @@ async function viewChat(chatId, focusId = null) {
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'unote', label: `유저노트${chat.user_note && chat.user_note_on !== 0 ? ' ●' : ''}`, icon: ICON.edit, run: openUserNote },
     ...(WD?.world ? [{ key: 'world', label: '세계 패널', icon: '<b style="font-size:16px">🌍</b>', run: () => openWorldPanel() }] : []),
+    { key: 'events', label: '이벤트 카드', icon: '<b style="font-size:16px">🎲</b>', run: openEvents },
     { key: 'chron', label: '관계도·연표', icon: '<b style="font-size:16px">🗺️</b>', run: openChronicle },
     { key: 'bookmarks', label: '북마크', icon: ICON.bmark, run: openBookmarks },
     { key: 'trans', label: '번역·병기', icon: ICON.globe2, run: openTransMenu },
@@ -3650,6 +3685,64 @@ async function viewPet(chatId) {
 }
 
 // ---------- 길 찾기 ----------
+// ---------- 🔍 캐릭터 점검 · ⚖️ 비교 ----------
+const CK_KIND = { conflict: ['설정 충돌', '#d9534f'], ooc: ['캐붕 위험', '#e08a3a'], impersonate: ['유저 사칭', '#b35fd1'], waste: ['토큰 낭비', '#5b8bd6'], missing: ['빠진 것', '#6fae7c'], format: ['형식', '#9a8f84'] };
+const CK_FIELD = Object.fromEntries([['name', '이름'], ['tagline', '한 줄 소개'], ['description', '설명'], ['personality', '성격'], ['scenario', '상황'], ['user_role', '유저 역할'], ['first_mes', '첫 메시지'], ['mes_example', '예시 대화'], ['system_prompt', '시스템 프롬프트'], ['post_history_instructions', '답변 직전 지시'], ['creator_notes', '제작자 메모'], ['alternate_greetings', '다른 첫 메시지'], ['lore', '로어북']]);
+const ckMemo = {}; // 화면을 나갔다 와도 결과 유지 (새로 고치기 전까지)
+async function viewCheck(charId, qs) {
+  const [chars, stats] = await Promise.all([api('/api/characters'), api(`/api/characters/${charId}/stats`)]);
+  const me = chars.find((c) => c.id === charId);
+  if (!me) { location.hash = '#/'; return; }
+  const q = new URLSearchParams(qs || '');
+  const S = ckMemo[charId] || (ckMemo[charId] = { tab: q.get('tab') || 'check', check: null, cmp: null, other: chars.find((c) => c.id !== charId)?.id || '', busy: '', err: '' });
+  if (q.get('tab')) S.tab = q.get('tab');
+  const score = (n) => `<div class="ck-score" style="--p:${n}"><b>${n}</b><small>점</small></div>`;
+  function checkTab() {
+    if (!S.check) return `<section class="mk-card"><h2>🔍 카드 점검</h2><p class="hint">AI가 카드와 연결된 로어북을 읽고 설정 충돌, 캐붕 위험, 유저 사칭을 부르는 문장, 토큰 낭비, 빠진 정보, 형식 문제를 찾아 고칠 방향을 알려 줘요.</p><button class="btn primary" data-ck="run">점검하기</button></section>`;
+    const c = S.check;
+    return `<section class="mk-card ck-head">${score(c.score)}<div><b>총평</b><p>${esc(c.summary)}</p>${c.good.length ? `<div class="wd-chips">${c.good.map((g) => `<span>👍 ${esc(g)}</span>`).join('')}</div>` : ''}</div></section>
+      ${c.issues.length ? c.issues.map((x, i) => { const [kl, col] = CK_KIND[x.kind] || ['기타', '#999']; return `<article class="ck-issue" style="--c:${col}"><div class="ck-top"><span class="ck-kind">${kl}</span><span class="ck-lv">${'!'.repeat(x.level)}</span>${x.field ? `<span class="ck-field">${esc(CK_FIELD[x.field] || x.field)}</span>` : ''}</div>
+        ${x.quote ? `<blockquote>${esc(x.quote)}</blockquote>` : ''}<p>${esc(x.problem)}</p>${x.fix ? `<div class="ck-fix"><b>이렇게 고쳐 보세요</b><p>${esc(x.fix)}</p><button class="txt-btn" data-ckcopy="${i}">복사</button></div>` : ''}</article>`; }).join('') : '<section class="mk-card"><p>눈에 띄는 문제가 없어요! 🎉</p></section>'}
+      <div class="mv-row"><a class="btn" href="#/make/${esc(charId)}" style="display:inline-flex;align-items:center;text-decoration:none">제작 화면에서 고치기</a><button class="btn" data-ck="run">다시 점검</button></div>`;
+  }
+  function sizeTab() {
+    const max = Math.max(1, ...stats.rows.map((r) => r.tokens));
+    return `<section class="mk-card"><h2>📏 칸별 분량</h2><p class="hint">대략의 토큰 수예요 (한글 한 글자 ≈ 1토큰). 매 답변마다 들어가는 양은 <b>약 ${stats.base.toLocaleString()}토큰</b>이에요 (첫 메시지·제작자 메모·키워드 로어북 빼고).</p>
+      <div class="ck-size">${stats.rows.map((r) => `<div><span>${esc(r.label)}</span><i><b style="width:${(r.tokens / max) * 100}%"></b></i><em>${r.tokens.toLocaleString()}</em></div>`).join('') || '<p class="note">비어 있는 카드예요.</p>'}</div></section>`;
+  }
+  function cmpTab() {
+    const others = chars.filter((c) => c.id !== charId);
+    if (!others.length) return '<section class="mk-card"><p class="hint">비교할 다른 캐릭터가 없어요.</p></section>';
+    const pick = `<section class="mk-card"><h2>⚖️ 캐릭터 비교</h2><p class="hint">두 캐릭터가 어디서 다르고 어디서 겹치는지 나란히 보여 줘요.</p>
+      <div class="ck-vs"><b>${esc(me.name)}</b><span>vs</span><select class="field" id="ckOther">${others.map((c) => `<option value="${esc(c.id)}" ${c.id === S.other ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+      <button class="btn primary" data-ck="cmp">비교하기</button></section>`;
+    if (!S.cmp) return pick;
+    const r = S.cmp;
+    return `${pick}<section class="mk-card"><p style="margin:0">${esc(r.summary)}</p>
+      <div class="ck-table"><div class="ck-tr ck-th"><span></span><b>${esc(r.a)}</b><b>${esc(r.b)}</b></div>${r.aspects.map((x) => `<div class="ck-tr ${x.same ? 'same' : ''}"><span>${esc(x.label)}${x.same ? '<small>비슷</small>' : ''}</span><p>${esc(x.a)}</p><p>${esc(x.b)}</p></div>`).join('')}</div></section>
+      ${r.diff.length ? `<section class="mk-card"><h2>가장 큰 차이</h2><ul class="ck-ul">${r.diff.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+      ${r.overlap.length ? `<section class="mk-card"><h2>겹치는 점</h2><ul class="ck-ul">${r.overlap.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+      <section class="mk-card"><h2>이럴 땐 누구?</h2><p><b>${esc(r.a)}</b> — ${esc(r.pick.a)}</p><p><b>${esc(r.b)}</b> — ${esc(r.pick.b)}</p></section>
+      ${r.advice.length ? `<section class="mk-card"><h2>더 또렷하게 나누려면</h2><ul class="ck-ul">${r.advice.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}`;
+  }
+  const draw = () => {
+    $app.innerHTML = shell('chars', `<div class="page mv ck">
+      <div class="page-head"><a class="icon-btn" href="#/char/${esc(charId)}" aria-label="뒤로">${ICON.back}</a><h1>${esc(me.name)} 점검</h1></div>
+      <div class="mv-tabs"><button class="chip" data-tab="check" aria-pressed="${S.tab === 'check'}">🔍 점검</button><button class="chip" data-tab="cmp" aria-pressed="${S.tab === 'cmp'}">⚖️ 비교</button><button class="chip" data-tab="size" aria-pressed="${S.tab === 'size'}">📏 분량</button></div>
+      ${S.err ? `<div class="err" role="alert">${esc(S.err)}</div>` : ''}
+      ${S.busy ? `<div class="mv-busy"><img src="/art/st-cat-box.webp" alt=""><span>${esc(S.busy)}</span></div>` : S.tab === 'check' ? checkTab() : S.tab === 'cmp' ? cmpTab() : sizeTab()}</div>`);
+  };
+  $app.onchange = (e) => { if (e.target.id === 'ckOther') { S.other = e.target.value; S.cmp = null; draw(); } };
+  $app.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.tab) { S.tab = d.tab; S.err = ''; draw(); return; }
+    if (d.ckcopy != null) { await navigator.clipboard?.writeText(S.check.issues[+d.ckcopy].fix).catch(() => {}); toast('복사했어요.'); return; }
+    if (d.ck === 'run') { S.busy = '카드를 꼼꼼히 읽는 중이에요… 1분쯤 걸려요.'; S.err = ''; draw(); try { S.check = await mvRun(`/api/characters/${charId}/check`, {}); } catch (err) { S.err = err.message; } S.busy = ''; draw(); }
+    if (d.ck === 'cmp') { S.busy = '두 카드를 나란히 읽는 중이에요…'; S.err = ''; draw(); try { S.cmp = await mvRun('/api/characters/compare', { a: charId, b: S.other }); } catch (err) { S.err = err.message; } S.busy = ''; draw(); }
+  };
+  draw();
+}
+
 // ---------- 세계관 공방 (다인물·시뮬레이터) ----------
 const WD_TABS = [['base', '🌍 개요'], ['cast', '👥 인물'], ['places', '🗺️ 장소·세력'], ['sim', '📊 수치·시간'], ['flow', '🎬 사건·단계']];
 const WD_LIST = {
@@ -3928,6 +4021,7 @@ async function route() {
     else if (h === '/components') await viewComponents(null);
     else if (/^\/components\/[^/]+\/[^/]+$/.test(h)) { const [, , cid, comp] = h.split('/'); await viewComponentEdit(decodeURIComponent(cid), decodeURIComponent(comp)); }
     else if (h.startsWith('/components/')) await viewComponents(decodeURIComponent(h.slice(12)));
+    else if (h.startsWith('/check/')) { const [cid, qs] = h.slice(7).split('?'); await viewCheck(decodeURIComponent(cid), qs); }
     else if (h.startsWith('/world/')) await viewWorld(decodeURIComponent(h.slice(7)));
     else if (h === '/move' || h.startsWith('/move?')) await viewMigrate(h.split('?')[1] || '');
     else if (h === '/lore') await viewLoreList();
