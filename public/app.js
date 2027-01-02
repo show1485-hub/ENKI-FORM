@@ -1145,12 +1145,12 @@ async function viewComponentEdit(charId, compId) {
 // ---------- 대화 목록 ----------
 async function viewChats() {
   const chats = await api('/api/chats');
-  $app.innerHTML = shell('chats', `<div class="page"><div class="page-head"><h1>대화</h1><button class="btn" id="newGroup" style="margin-left:auto">${ICON.paw} 그룹 대화 만들기</button></div>
+  $app.innerHTML = shell('chats', `<div class="page"><div class="page-head"><h1>대화</h1><button class="btn btn-ico" id="newGroup" style="margin-left:auto">${ICON.paw}<span>그룹 대화 만들기</span></button></div>
     <label class="srch">${ICON.search}<span class="sr">모든 대화에서 찾기</span><input id="allQ" placeholder="모든 대화에서 찾기" autocomplete="off"></label>
     <div class="hits" id="allHits" hidden></div>
     ${chats.length ? `<div class="room-list">${chats.map((ch) => `<div class="room-row"><a class="room-main" href="#/chat/${esc(ch.id)}"><img class="room-hide" src="${hashPick(ART.hideouts, ch.id)}" alt="">
       <b>${ch.unread ? `<span class="unread" aria-label="안 읽은 메시지 ${ch.unread}개">${ch.unread}</span>` : ''}${ch.members ? `<span class="gm-faces">${ch.members.slice(0, 4).map((m) => faceOf(m, 'gm-av sm')).join('')}</span>${esc(ch.members.map((m) => m.name).join(' · '))}` : esc(ch.character_name)}</b><span class="muted">${esc(ch.title)} · ${new Date(ch.updated_at).toLocaleString('ko-KR')}</span></a>
-      <div class="room-links">${ROOM_TABS.filter(([k]) => k !== 'chat').map(([k, l, ic]) => `<a href="${roomHref(k, esc(ch.id))}" aria-label="${esc(ch.character_name)} ${esc(ch.title)} ${l}" title="${l}">${ICON[ic]}</a>`).join('')}</div></div>`).join('')}</div>`
+      <div class="room-links">${ROOM_TABS.filter(([k]) => k !== 'chat').map(([k, l, ic]) => `<a href="${roomHref(k, esc(ch.id))}" aria-label="${esc(ch.character_name)} ${esc(ch.title)} ${l}" title="${l}">${ICON[ic]}</a>`).join('')}<button class="room-del" data-delchat="${esc(ch.id)}" data-name="${esc(ch.members ? ch.members.map((m) => m.name).join(' · ') : ch.character_name)} · ${esc(ch.title)}" aria-label="${esc(ch.character_name)} ${esc(ch.title)} 지우기" title="지우기">${ICON.trash}</button></div></div>`).join('')}</div>`
       : '<div class="empty">아직 대화가 없어요.</div>'}</div>`);
   let qt = null;
   document.getElementById('allQ').oninput = (e) => {
@@ -1163,6 +1163,11 @@ async function viewChats() {
       box.innerHTML = hits.length ? `<div class="muted" style="font-size:12px">${hits.length}${hits.length >= 100 ? '+' : ''}개 찾았어요</div>${hits.map((h) => hitRow(h, q, true)).join('')}` : '<div class="empty" style="padding:24px">찾지 못했어요.</div>';
     }, 250);
   };
+  document.querySelector('.room-list')?.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-delchat]'); if (!b) return;
+    if (!confirm(`「${b.dataset.name}」 대화를 지울까요?\n메시지·기억·상태창까지 모두 지워지고 되돌릴 수 없어요.\n(갈림길로 갈라진 대화는 따로 남아요)`)) return;
+    try { await api(`/api/chats/${b.dataset.delchat}`, { method: 'DELETE' }); toast('대화를 지웠어요.'); b.closest('.room-row').remove(); if (!document.querySelector('.room-row')) viewChats(); } catch (err) { toast(err.message); }
+  });
   document.getElementById('newGroup').onclick = () => openMemberSheet({ title: '그룹 대화 만들기', withTitle: true,
     onSave: async ({ members, title, greetings }) => { const r = await api('/api/chats', { method: 'POST', body: { members: members.map((m) => m.id), title, greetings } }); if (members.some((m) => m.muted)) await api(`/api/chats/${r.id}/members`, { method: 'PUT', body: { members } }); location.hash = `#/chat/${r.id}`; } });
 }
