@@ -15,18 +15,27 @@ function receiptOf(receipt, model, usage, t0) {
 // OpenAI 호환(오픈라우터가 아닌) 곳에는 오픈라우터 전용 칸을 빼고 보낸다
 function shapeBody(body, kind, stream) {
   if (kind !== 'openai') return { ...body, stream, usage: { include: true } };
-  const { provider, session_id, usage, reasoning, top_a, ...rest } = body;
+  // repetition_penalty·min_p 등은 오픈라우터 전용. 0인 벌점은 보내지 않는다 (구글처럼 모르는 칸이면 거절하는 곳이 있음)
+  const { provider, session_id, usage, reasoning, top_a, repetition_penalty, min_p, transforms, ...rest } = body;
   const out = { ...rest, stream };
+  for (const k of ['frequency_penalty', 'presence_penalty']) if (!Number(out[k])) delete out[k];
   if (reasoning?.effort) out.reasoning_effort = reasoning.effort;
   if (stream) out.stream_options = { include_usage: true };
   return out;
 }
 const label = (kind) => (kind === 'openai' ? '연결한 서버' : '오픈라우터');
 
-export async function streamChat({ apiKey, body, onDelta, onThink, signal, receipt, base = BASE, kind = 'openrouter' }) {
-  const t0 = Date.now();
-  if (!apiKey && kind !== 'openai') throw new Error('API 키가 없어요. 연결 설정에 키를 넣거나 서버 .env에 OPENROUTER_API_KEY를 넣어 주세요.');
-  const res = await fetch(`${base}/chat/completions`, {
+// 보내기: OpenAI 호환 서버가 「모르는 칸」이라고 거절하면 그 칸을 빼고 한 번 더 보낸다
+const KEEP = new Set(['model', 'messages', 'stream', 'max_tokens']);
+function unknownFields(text) {
+  const out = new Set();
+  for (const m of String(text).matchAll(/Unknown name \\?"([a-z_]+)\\?"|Unrecognized request arguments? supplied:\s*([a-z_, ]+)|[Uu]nsupported (?:parameter|argument)s?:?\s*'?"?([a-z_]+)|'([a-z_]+)' is not (?:supported|permitted)|Extra inputs are not permitted.*?"loc":\s*\[[^\]]*"([a-z_]+)"/g)) {
+    for (const g of m.slice(1)) if (g) g.split(/[ ,]+/).filter(Boolean).forEach((x) => out.add(x));
+  }
+  return [...out].filter((k) => !KEEP.has(k));
+}
+async function post(base, apiKey, payload, signal, kind) {
+  const send = (p) => fetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: {
       ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
@@ -34,12 +43,28 @@ export async function streamChat({ apiKey, body, onDelta, onThink, signal, recei
       'HTTP-Referer': process.env.PUBLIC_URL || 'https://github.com/show1485-hub/SUMSUMHOUSE',
       'X-Title': 'SUMSUM HOUSE'
     },
-    body: JSON.stringify(shapeBody(body, kind, true)),
+    body: JSON.stringify(p),
     signal
   });
-  if (!res.ok || !res.body) {
-    let detail = '';
-    try { detail = await res.text(); } catch { /* 무시 */ }
+  let res = await send(payload);
+  if (kind === 'openai' && res.status === 400) {
+    const text = await res.text().catch(() => '');
+    const drop = unknownFields(text).filter((k) => k in payload);
+    if (!drop.length) return { res, text };
+    const p2 = { ...payload }; drop.forEach((k) => delete p2[k]);
+    res = await send(p2);
+  }
+  return { res, text: null };
+}
+export const _unknownFields = unknownFields;
+
+export async function streamChat({ apiKey, body, onDelta, onThink, signal, receipt, base = BASE, kind = 'openrouter' }) {
+  const t0 = Date.now();
+  if (!apiKey && kind !== 'openai') throw new Error('API 키가 없어요. 연결 설정에 키를 넣거나 서버 .env에 OPENROUTER_API_KEY를 넣어 주세요.');
+  const { res, text: early } = await post(base, apiKey, shapeBody(body, kind, true), signal, kind);
+  if (!res.ok || !res.body || early != null) {
+    let detail = early || '';
+    if (early == null) { try { detail = await res.text(); } catch { /* 무시 */ } }
     throw new Error(`${label(kind)} 오류 ${res.status}: ${detail.slice(0, 400)}`);
   }
 
@@ -63,7 +88,7 @@ export async function streamChat({ apiKey, body, onDelta, onThink, signal, recei
       if (data === '[DONE]') continue;
       let json;
       try { json = JSON.parse(data); } catch { continue; }
-      if (json.error) throw new Error(`오픈라우터 오류: ${json.error.message || JSON.stringify(json.error)}`);
+      if (json.error) throw new Error(`${label(kind)} 오류: ${json.error.message || JSON.stringify(json.error)}`);
       if (json.model) model = json.model;
       if (json.provider) provider = json.provider;
       if (json.service_tier) tier = json.service_tier;
@@ -86,18 +111,8 @@ export async function streamChat({ apiKey, body, onDelta, onThink, signal, recei
 export async function complete({ apiKey, body, signal, receipt, base = BASE, kind = 'openrouter' }) {
   const t0 = Date.now();
   if (!apiKey && kind !== 'openai') throw new Error('API 키가 없어요. 연결 설정에 키를 넣거나 서버 .env에 OPENROUTER_API_KEY를 넣어 주세요.');
-  const res = await fetch(`${base}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      'Content-Type': 'application/json',
-      'HTTP-Referer': process.env.PUBLIC_URL || 'https://github.com/show1485-hub/SUMSUMHOUSE',
-      'X-Title': 'SUMSUM HOUSE'
-    },
-    body: JSON.stringify(shapeBody(body, kind, false)),
-    signal
-  });
-  const data = await res.json().catch(() => ({}));
+  const { res, text: early } = await post(base, apiKey, shapeBody(body, kind, false), signal, kind);
+  const data = early != null ? (() => { try { return JSON.parse(early); } catch { return { error: { message: early.slice(0, 300) } }; } })() : await res.json().catch(() => ({}));
   if (!res.ok || data.error) throw new Error(`${label(kind)} 오류 ${res.status}: ${data.error?.message || JSON.stringify(data).slice(0, 300)}`);
   const u = data.usage ? { ...data.usage, model: data.model || body.model, provider: data.provider || null, service_tier: data.service_tier || null } : null;
   const ch = data.choices?.[0] || {};
