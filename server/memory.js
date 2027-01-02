@@ -70,16 +70,24 @@ async function summarize({ apiKey, settings, guide, len, input, charName, chatId
   const userName = settings.user_name || '나';
   const sys = `${fillMacros(guide, { char: charName, user: userName })}\n\n분량: 한국어 ${len}자 안팎. 제목·머리말·목록 없이 문단 하나로만 써.\n등장인물 이름: ${charName}, ${userName}`;
   const conn = resolveAux(settings.mem_model, db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId));
-  const { text } = await complete({
+  // 생각하는 모델은 생각에 토큰을 다 써서 요약이 중간에 잘릴 수 있다 → 생각은 낮게, 칸은 넉넉히.
+  // 그래도 잘려서 오면(길이 한도) 칸을 더 키워 한 번 더 부른다.
+  const ask = (maxTokens) => complete({
     apiKey: conn.apiKey, base: conn.base, kind: conn.kind,
     receipt: { chatId, kind: 'memory' },
     body: {
       model: conn.model,
       temperature: 0.3,
-      max_tokens: Math.max(256, Math.ceil(len * 2.5)),
+      max_tokens: maxTokens,
+      ...(conn.kind === 'openai' ? {} : { reasoning: { effort: 'low', exclude: true } }),
       messages: [{ role: 'system', content: sys }, { role: 'user', content: input }]
     }
   });
+  let { text, finish } = await ask(Math.max(1500, Math.ceil(len * 5)));
+  if (finish === 'length' || finish === 'MAX_TOKENS' || (text && text.length < len * 0.35 && !/[.!?。…다요]$/.test(text))) {
+    const r2 = await ask(Math.max(4000, Math.ceil(len * 12)));
+    if (r2.text && r2.text.length > (text || '').length) text = r2.text;
+  }
   if (!text) throw new Error('요약이 비어서 왔어요.');
   return text;
 }
