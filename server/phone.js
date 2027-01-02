@@ -527,6 +527,8 @@ export async function claudePeek({ conn, chatId, ctx, owner }) {
 // 결과는 phone_media 에 앱별로 쌓는다 (owner: 'me' | 연락처 id | 'shared')
 // =====================================================================
 export const LIFE_APPS = ['map', 'couple', 'delivery', 'bank', 'shop', 'hobby'];
+// 냥팡 카테고리 (그림: public/art/shop/)
+export const SHOP_CATS = ['패션', '뷰티', '식품·식사', '식재료', '생활·리빙', '디지털·가전', '인테리어', '반려동물', '취미·굿즈', '도서·문구', '유아·키즈', '건강·헬스', '여행·레저', '아웃도어·캠핑', '자동차·모빌리티', 'DIY·수리', '빠른배송', '할인·특가'];
 const s = (v, n = 120) => String(v ?? '').slice(0, n);
 const arr = (v, n = 12) => (Array.isArray(v) ? v.slice(0, n) : []);
 const agoAt = (min) => now() - (num(min, 60 * 24 * 60) || 60) * 60_000;
@@ -571,8 +573,10 @@ export async function lifeApp({ conn, chatId, ctx, owner, app, mode = 'feed', q 
     sys = `${base}은행 앱 「숨숨뱅크」다. ${spy ? `${who}의 은행 앱을 몰래 본다.` : `${who}의 은행 앱.`} 통장 잔액(세계관 화폐, 인물 형편에 맞게)과 최근 거래 8~12개(입금은 +, 출금은 -, 가게·사람 이름은 세계관 속, ${spy ? `${ctx.userName}에게 쓴 돈·몰래 산 선물·이상한 지출 같은 게 드러나면 좋다` : '이야기 속 실제 생활과 맞게'}). 계좌번호는 쓰지 않는다.\nJSON만: {"bank":"숨숨뱅크","account":"입출금 통장 이름","balance":"","currency":"원","tx":[{"title":"","amount":"-12,000","ago_min":90,"memo":""}]}`;
     kind = spy ? 'peek' : 'feed'; title = '통장';
   } else if (app === 'shop') {
-    sys = `${base}쇼핑 앱 「냥팡」이다. ${spy ? `${who}의 쇼핑 앱을 몰래 본다. 장바구니 3~4개, 찜 2~3개, 최근 주문 2~3개 (kind 로 구분). 고민·취향·${ctx.userName}에게 줄 선물 같은 게 드러나면 좋다` : `${q ? `「${q}」 검색 결과 6~8개` : `${who}에게 추천하는 상품 6~8개`}`}. 상품은 세계관 속 가상의 물건.\nJSON만: {"items":[{"name":"","price":"","rating":"4.7","desc":"","kind":"${spy ? '장바구니|찜|주문' : '추천'}","ago_min":600}]}`;
-    kind = spy ? 'peek' : (q ? 'search' : 'feed'); title = q || (spy ? '장바구니' : '추천');
+    const cat = SHOP_CATS.includes(extra?.cat) ? extra.cat : '';
+    sys = `${base}쇼핑 앱 「냥팡」이다. ${spy ? `${who}의 쇼핑 앱을 몰래 본다. 장바구니 3~4개, 찜 2~3개, 최근 주문 2~3개 (kind 로 구분). 고민·취향·${ctx.userName}에게 줄 선물 같은 게 드러나면 좋다` : cat ? `「${cat}」 카테고리의 인기 상품 6~8개 (${who}의 취향·형편에 맞게, 모두 cat="${cat}")` : `${q ? `「${q}」 검색 결과 6~8개` : `${who}에게 추천하는 상품 6~8개`}`}. 상품은 세계관 속 가상의 물건.
+cat: 상품마다 가장 가까운 카테고리 하나 (${SHOP_CATS.join(' | ')}).\nJSON만: {"items":[{"name":"","price":"","rating":"4.7","desc":"","cat":"","kind":"${spy ? '장바구니|찜|주문' : '추천'}","ago_min":600}]}`;
+    kind = spy ? 'peek' : (q || cat ? 'search' : 'feed'); title = cat || q || (spy ? '장바구니' : '추천');
   } else if (app === 'hobby') {
     def = extra && extra.name ? extra : null;
     sys = `${base}${who}의 취미와 관련된 휴대폰 앱 하나를 만든다 (인물 설정·이야기에서 취미를 찾는다. 없으면 성격에 어울리는 취미). ${def ? `앱은 이미 정해져 있다: 「${def.name}」(${def.hobby}). 같은 앱의 새 내용을 만든다.` : '앱 이름(세계관 속 가상의 앱, 실존 앱 이름 X), 어울리는 이모지 아이콘 하나, 대표 색(hex), 한 줄 소개, 취미 이름을 정한다.'} 내용은 그 앱 화면처럼: 섹션 2~3개(예: 기록, 즐겨찾기, 커뮤니티 글, 진행 중인 것), 섹션마다 항목 3~5개(title, sub, note). ${spy ? `몰래 보는 것이니 ${who}의 속마음이 살짝 비치게.` : ''}\nJSON만: {"name":"","icon":"🎣","color":"#7FB3D5","tagline":"","hobby":"","sections":[{"title":"","items":[{"title":"","sub":"","note":""}]}]}`;
@@ -587,7 +591,7 @@ export async function lifeApp({ conn, chatId, ctx, owner, app, mode = 'feed', q 
     : spy ? { orders: arr(o.orders, 8).map((x) => ({ store: s(x.store, 40), items: s(x.items, 120), total: s(x.total, 20), at: agoAt(x.ago_min), note: s(x.note, 120) })) }
       : { stores: arr(o.stores, 10).map((x) => ({ name: s(x.name, 40), cat: s(x.cat, 20), rating: s(x.rating, 6), time: s(x.time, 20), fee: s(x.fee, 30), best: s(x.best, 40) })) };
   else if (app === 'bank') data = { bank: s(o.bank || '숨숨뱅크', 20), account: s(o.account, 40), balance: s(o.balance, 30), currency: s(o.currency || '원', 10), tx: arr(o.tx, 14).map((x) => ({ title: s(x.title, 40), amount: s(x.amount, 20), at: agoAt(x.ago_min), memo: s(x.memo, 80) })) };
-  else if (app === 'shop') data = { items: arr(o.items, 10).map((x) => ({ name: s(x.name, 60), price: s(x.price, 20), rating: s(x.rating, 6), desc: s(x.desc, 140), kind: s(x.kind, 10), at: agoAt(x.ago_min) })) };
+  else if (app === 'shop') data = { items: arr(o.items, 10).map((x) => ({ name: s(x.name, 60), price: s(x.price, 20), rating: s(x.rating, 6), desc: s(x.desc, 140), cat: SHOP_CATS.includes(x.cat) ? x.cat : '', kind: s(x.kind, 10), at: agoAt(x.ago_min) })) };
   else data = { name: s(def?.name || o.name, 30), icon: s(def?.icon || o.icon, 8) || '⭐', color: /^#[0-9a-f]{6}$/i.test(def?.color || o.color) ? (def?.color || o.color) : '#9DB7D8', tagline: s(o.tagline || def?.tagline, 80), hobby: s(def?.hobby || o.hobby, 30), sections: arr(o.sections, 4).map((x) => ({ title: s(x.title, 30), items: arr(x.items, 6).map((y) => ({ title: s(y.title, 60), sub: s(y.sub, 80), note: s(y.note, 160) })) })) };
   return addMedia(chatId, app === 'couple' ? 'shared' : owner, app, kind, title || data.name || app, data);
 }

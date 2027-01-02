@@ -392,14 +392,16 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
       ${lbtn('feed', isMe() ? (b ? '🔄 새로고침' : '🏦 통장 열기') : '👀 통장 훔쳐보기')}</div>`;
   }
   // 냥팡
+  const SHOP_CATS = [['fashion', '패션'], ['beauty', '뷰티'], ['food', '식품·식사'], ['grocery', '식재료'], ['living', '생활·리빙'], ['digital', '디지털·가전'], ['interior', '인테리어'], ['pet', '반려동물'], ['hobby', '취미·굿즈'], ['books', '도서·문구'], ['kids', '유아·키즈'], ['health', '건강·헬스'], ['travel', '여행·레저'], ['camping', '아웃도어·캠핑'], ['car', '자동차·모빌리티'], ['diy', 'DIY·수리'], ['fast', '빠른배송'], ['sale', '할인·특가']];
+  const catIco = (name) => SHOP_CATS.find(([, l]) => l === name)?.[0];
   function screenShop() {
     const list = cache.shop || [];
     const sel = isMe() ? (list.find((m) => m.id === cur().mid) || latest(list, ['feed', 'search'])) : latest(list, ['peek']);
-    const card = (x) => `<div class="sp-item">${stick(x.name, 74)}<div><b>${esc(x.name)}</b><em>${esc(x.price)}</em><small>⭐ ${esc(x.rating)}${!isMe() && x.kind ? ` · ${esc(x.kind)}` : ''}</small>${x.desc ? `<p>${esc(x.desc)}</p>` : ''}</div></div>`;
+    const card = (x) => `<div class="sp-item">${catIco(x.cat) ? `<span class="sp-thumb"><img src="/art/shop/${catIco(x.cat)}.webp" alt="${esc(x.cat)}"></span>` : stick(x.name, 74)}<div><b>${esc(x.name)}</b><em>${esc(x.price)}</em><small>⭐ ${esc(x.rating)}${!isMe() && x.kind ? ` · ${esc(x.kind)}` : ''}</small>${x.desc ? `<p>${esc(x.desc)}</p>` : ''}</div></div>`;
     const groups = !isMe() && sel ? ['장바구니', '찜', '주문'].map((k) => [k, sel.data.items.filter((x) => x.kind.includes(k))]).filter(([, a]) => a.length) : [];
     return `${head(isMe() ? '냥팡' : `${esc(ownerName())}의 냥팡`)}<div class="ph-body lf sp">
-      ${isMe() ? `<form class="wb-bar" id="spForm"><span>🔎</span><input id="spQ" placeholder="냥팡에서 검색" autocomplete="off"></form>${lbtn('feed', '🛍️ 오늘의 추천')}${busy === 'life-search' ? `<div class="ph-empty">${spin('찾는 중…')}</div>` : ''}` : lbtn('feed', '👀 장바구니 훔쳐보기')}
-      ${sel ? (isMe() ? `<div class="ph-sub">${sel.kind === 'search' ? `「${esc(sel.title)}」` : '추천'}</div>${sel.data.items.map(card).join('')}` : groups.map(([k, a]) => `<div class="ph-sub">${k}</div>${a.map(card).join('')}`).join('')) : ''}</div>`;
+      ${isMe() ? `<form class="wb-bar" id="spForm"><span>🔎</span><input id="spQ" placeholder="냥팡에서 검색" autocomplete="off"></form><div class="sp-cats">${SHOP_CATS.map(([k, l]) => `<button type="button" data-spcat="${l}" class="${sel?.title === l ? 'on' : ''}" ${busy ? 'disabled' : ''}><img src="/art/shop/${k}.webp" alt=""><span>${l}</span></button>`).join('')}</div>${lbtn('feed', '🛍️ 오늘의 추천')}${busy === 'life-search' ? `<div class="ph-empty">${spin('찾는 중…')}</div>` : ''}` : lbtn('feed', '👀 장바구니 훔쳐보기')}
+      ${sel ? (isMe() ? `<div class="ph-sub">${sel.kind === 'search' ? (catIco(sel.title) ? `<img class="sp-subico" src="/art/shop/${catIco(sel.title)}.webp" alt="">${esc(sel.title)}` : `「${esc(sel.title)}」`) : '추천'}</div>${sel.data.items.map(card).join('')}` : groups.map(([k, a]) => `<div class="ph-sub">${k}</div>${a.map(card).join('')}`).join('')) : ''}</div>`;
   }
   // 취미 앱
   function screenHobby() {
@@ -511,6 +513,7 @@ export function mountPhone(root, { chatId, api, esc, toast, backHref }) {
   root.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if ('back' in d) { back(); return; }
+    if (d.spcat) { const r = await lifeGo('shop', 'search', '', { cat: d.spcat }); if (r) { cur().mid = r.id; draw(); } return; }
     if ('home' in d) { stack.length = 1; await load(); return; }
     if ('swap' in d) { const chars = data.contacts.filter((c) => c.kind === 'char'); owner = isMe() ? chars[0].id : 'me'; stack.length = 1; await load(); return; }
     if (d.spy) { owner = d.spy; stack.length = 1; await load(); return; }
