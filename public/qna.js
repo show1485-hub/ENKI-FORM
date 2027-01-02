@@ -1,13 +1,6 @@
 // 🐶🐱 멍냥 Q&A — 매일 하나씩 바뀌는 커플 문답.
 // 캐릭터와 내가 각자 답하고, 내가 답해야 둘의 답이 같이 열린다. 열린 뒤엔 댓글로 주고받는다.
-const FACES = `<svg class="qa-faces" viewBox="0 0 120 60" aria-hidden="true">
-  <g transform="translate(34 32)"><path d="M-24 -6c-6-14 2-22 10-18l4 8M24 -6c6-14-2-22-10-18l-4 8" fill="#c98a4b"/><circle r="24" fill="#f3c48c"/><ellipse cx="0" cy="9" rx="12" ry="9" fill="#fff4e3"/>
-    <circle cx="-9" cy="-3" r="3" fill="#4a3322"/><circle cx="9" cy="-3" r="3" fill="#4a3322"/><ellipse cx="0" cy="5" rx="4" ry="3" fill="#4a3322"/><path d="M-4 11q4 4 8 0" stroke="#4a3322" stroke-width="2" fill="none" stroke-linecap="round"/>
-    <circle cx="-16" cy="6" r="4" fill="#f2a9bb" opacity=".7"/><circle cx="16" cy="6" r="4" fill="#f2a9bb" opacity=".7"/></g>
-  <g transform="translate(86 32)"><path d="M-21 -10l-3-19 14 10M21 -10l3-19-14 10" fill="#e6e0ea"/><path d="M-19 -13l-2-11 8 6M19 -13l2-11-8 6" fill="#f2b5c0"/><circle r="24" fill="#f1ecf3"/>
-    <path d="M-12 -2q3-3 6 0M6 -2q3-3 6 0" stroke="#4a3322" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M-2 4h4l-2 2z" fill="#f08aa0"/><path d="M-5 9q2.5 3 5 0q2.5 3 5 0" stroke="#4a3322" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-    <circle cx="-15" cy="6" r="4" fill="#f2a9bb" opacity=".7"/><circle cx="15" cy="6" r="4" fill="#f2a9bb" opacity=".7"/></g>
-</svg>`;
+const FACES = '<img class="qa-faces" src="/art/qna.webp" alt="" draggable="false">';
 
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const dayLabel = (day) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('ko-KR', { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }); };
