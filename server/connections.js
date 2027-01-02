@@ -88,8 +88,8 @@ export function saveConnection(id, body) {
     folder: String(b.folder ?? prev?.folder ?? '').trim().slice(0, 30),
     provider,
     base_url: String(b.base_url ?? prev?.base_url ?? '').trim().slice(0, 300),
-    // api_key: 새 값이 오면 바꾸고, clear_key 면 지우고, 아니면 그대로
-    api_key: b.clear_key ? '' : b.api_key ? sealKey(String(b.api_key).trim()) : prev?.api_key || '',
+    // api_key: 새 값이 오면 그걸로 바꾸고(지우기에 체크돼 있어도), 새 값 없이 clear_key 면 지우고, 아니면 그대로
+    api_key: b.api_key ? sealKey(String(b.api_key).trim()) : b.clear_key ? '' : prev?.api_key || '',
     model: String(b.model ?? prev?.model ?? '').trim().slice(0, 160),
     reasoning_effort: ['', 'minimal', 'low', 'medium', 'high'].includes(b.reasoning_effort) ? b.reasoning_effort : prev?.reasoning_effort || '',
     sort: Number(b.sort ?? prev?.sort ?? ((db.prepare('SELECT MAX(sort) AS m FROM connections').get().m ?? -1) + 1)) || 0, // 새 연결은 맨 아래
@@ -151,7 +151,8 @@ export async function fetchModels({ provider, base_url, apiKey }) {
   const r = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(15000) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`모델 목록을 못 받았어요 (${r.status}) ${j.error?.message || ''}`);
-  return (j.data || j.models || []).map((m) => ({ id: m.id || m.name, name: m.name && m.name !== m.id ? m.name : '', context: m.context_length || m.context_window || 0,
+  // 구글(AI 스튜디오) 호환 주소는 id가 'models/gemini-…' 로 와서 앞부분을 뗀다
+  return (j.data || j.models || []).map((m) => ({ id: String(m.id || m.name || '').replace(/^models\//, ''), name: m.name && m.name !== m.id ? m.name : '', context: m.context_length || m.context_window || 0,
     prompt: Number(m.pricing?.prompt) || 0, completion: Number(m.pricing?.completion) || 0 })).filter((m) => m.id).sort((a, b) => a.id.localeCompare(b.id));
 }
 
