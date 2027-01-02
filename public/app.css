@@ -2151,3 +2151,4 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .bpk-card label.btn,.bpk-card .bpk-open{display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.2;padding-top:0;padding-bottom:0;min-height:44px}
 .bpk-card{word-break:keep-all;overflow-wrap:break-word;text-wrap:pretty}
 .bpk-card p{margin:0}
+.combo-list button.combo-free{background:color-mix(in srgb,var(--accent) 8%,transparent)}
