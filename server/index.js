@@ -32,13 +32,14 @@ const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === '1');
 app.disable('x-powered-by');
 const jsonSmall = express.json({ limit: '4mb' });
-app.use((req, res, next) => (req.path === '/api/restore' || req.path === '/api/bundle/import' || req.path === '/api/keeps/file' || req.path === '/api/keeps/restore' || /^\/api\/(chats\/[^/]+\/salon|salon\/[^/]+\/say)$/.test(req.path) || req.path.startsWith('/api/migrate/chat/') ? next() : jsonSmall(req, res, next))); // 백업 되살리기만 큰 파일 허용
+app.use((req, res, next) => (req.path === '/api/restore' || req.path === '/api/bundle/import' || req.path === '/api/ext/bearpocket' || req.path === '/api/bp/kv' || /^\/api\/(chats\/[^/]+\/salon|salon\/[^/]+\/say)$/.test(req.path) || req.path.startsWith('/api/migrate/chat/') ? next() : jsonSmall(req, res, next))); // 백업 되살리기만 큰 파일 허용
 
 // ---------- 로그인 ----------
 app.post('/api/login', loginRoute);
 app.post('/api/logout', logoutRoute);
 app.get('/api/me', (req, res, next) => requireAuth(req, res, () => res.json({ ok: true, auth: authEnabled, hasKey: !!orKey() || listConnections().some((c) => c.provider === 'openai'), version: APP_SHA.slice(0, 7) })));
 app.use('/api', requireAuth);
+app.use('/ext', requireAuth);
 
 // ---------- 도우미 ----------
 const parse = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
@@ -51,7 +52,7 @@ import { dumpAll, restoreAll, readBundle, listBackups, makeBackup, backupPath, d
 import { getWorld, saveWorld, applyWorld, draftWorld, createWorldCharacter, worldTail, makeWorldState, latestState, saveState, startState, cleanState } from './world.js';
 import { makeOoc } from './ooc.js';
 import { SPECIES, DECOR, loadTank, createTank, act as aquaAct, compat, visit as aquaVisit, aquaTail } from './aqua.js';
-import { listKeeps, getKeep, createKeep, keepMessage, keepChat, parseKeepLog, updateKeep, editKeepMsg, deleteKeep, searchKeep, drawNote, exportKeeps, importKeeps, KEEP_PAPERS } from './keep.js';
+import { bpStatus, bpInstall, bpRemove, bpFile, bpGet, bpSet, bpDel, bpAll } from './ext.js';
 import { PAPERS, getMail, listMail, saveMail, writeLetter, shouldDeliver, mailTail } from './mail.js';
 import { startSession, getSession, liveSession, listSessions, listMsgs, sessionRow, setPos, addMsg, react as salonReact, finish as salonFinish, salonTail } from './salon.js';
 import { EVENT_MOODS, makeEvents, checkCard, cardStats, compareCards } from './review.js';
@@ -1051,31 +1052,16 @@ app.patch('/api/mail/:mid', (req, res) => {
 app.delete('/api/mail/:mid', (req, res) => { db.prepare('DELETE FROM mail WHERE id = ?').run(req.params.mid); res.json({ ok: true }); });
 
 // ---------- 🐟 수족관 ----------
-// 📦 베어포켓 (AI에게는 절대 보내지 않아요)
-const keepBig = express.json({ limit: '60mb' });
-const kerr = (res, e) => res.status(400).json({ error: e.message });
-app.get('/api/keeps', (req, res) => res.json({ ...listKeeps({ q: String(req.query.q || ''), char: String(req.query.char || '') }), papers: KEEP_PAPERS }));
-app.get('/api/keeps/draw', (req, res) => res.json({ note: drawNote({ char: String(req.query.char || ''), not: String(req.query.not || '') }) }));
-app.get('/api/keeps/export', (req, res) => { res.setHeader('Content-Disposition', `attachment; filename="bearpocket-${new Date().toISOString().slice(0, 10)}.json"`); res.json(exportKeeps()); });
-app.post('/api/keeps/restore', keepBig, (req, res) => { try { res.json({ n: importKeeps(req.body) }); } catch (e) { kerr(res, e); } });
-app.post('/api/keeps', (req, res) => { try { res.json(createKeep(req.body || {})); } catch (e) { kerr(res, e); } });
-app.post('/api/keeps/file', keepBig, (req, res) => {
-  try {
-    const b = req.body || {}; const text = String(b.text || '');
-    let msgs = parseKeepLog(text);
-    if (!msgs) msgs = parseChatLog(text, { userName: String(b.user_name || ''), charName: String(b.char_name || '') });
-    if (msgs) msgs = msgs.map((m) => ({ ...m, name: m.name || (m.role === 'user' ? String(b.user_name || '') : String(b.char_name || '')) }));
-    const title = String(b.title || '').trim() || String(b.filename || '').replace(/\.[^.]+$/, '');
-    res.json({ ...createKeep(msgs ? { messages: msgs, title, char_name: b.char_name, char_id: b.char_id } : { text, title, char_name: b.char_name, char_id: b.char_id }), parsed: !!msgs });
-  } catch (e) { kerr(res, e); }
-});
-app.post('/api/keeps/message/:id', (req, res) => { try { res.json(keepMessage(req.params.id)); } catch (e) { kerr(res, e); } });
-app.post('/api/keeps/chat/:id', (req, res) => { try { res.json(keepChat(req.params.id, req.body || {})); } catch (e) { kerr(res, e); } });
-app.get('/api/keeps/:id', (req, res) => { const k = getKeep(req.params.id, { from: Number(req.query.from) || 0, limit: Number(req.query.limit) || 200 }); k ? res.json(k) : res.status(404).json({ error: '찾지 못했어요.' }); });
-app.get('/api/keeps/:id/search', (req, res) => res.json({ hits: searchKeep(req.params.id, String(req.query.q || '')) }));
-app.patch('/api/keeps/:id', (req, res) => { try { res.json(updateKeep(req.params.id, req.body || {})); } catch (e) { kerr(res, e); } });
-app.patch('/api/keeps/:id/msg/:idx', (req, res) => { try { res.json(editKeepMsg(req.params.id, Number(req.params.idx), req.body?.content)); } catch (e) { kerr(res, e); } });
-app.delete('/api/keeps/:id', (req, res) => res.json({ ok: deleteKeep(req.params.id) }));
+// 🐻 베어포켓: 원 제작자의 bearpocket.js를 사용자가 직접 올려서 쓴다 (저장소에는 넣지 않음).
+// 간직한 글은 서버 DB(bp_kv)에 저장 — 폰·PC가 같이 보고, 숨숨집 백업에도 들어간다. AI에게는 보내지 않는다.
+app.get('/api/ext/bearpocket', (req, res) => res.json(bpStatus()));
+app.post('/api/ext/bearpocket', express.raw({ type: () => true, limit: '40mb' }), (req, res) => { try { res.json(bpInstall(req.body, String(req.query.name || ''))); } catch (e) { res.status(400).json({ error: e.message }); } });
+app.delete('/api/ext/bearpocket', (req, res) => res.json(bpRemove()));
+app.get('/ext/bearpocket.js', (req, res) => { const f = bpFile(); if (!f) return res.status(404).type('text/plain').send('// 베어포켓 파일이 아직 없어요'); res.setHeader('Cache-Control', 'no-cache'); res.type('application/javascript').sendFile(f); });
+app.get('/api/bp/kv', (req, res) => res.json({ value: bpGet(String(req.query.key || '')) }));
+app.put('/api/bp/kv', express.json({ limit: '40mb' }), (req, res) => { try { bpSet(String(req.body?.key || ''), req.body?.value); res.json({ ok: true }); } catch (e) { res.status(400).json({ error: e.message }); } });
+app.delete('/api/bp/kv', (req, res) => { bpDel(String(req.query.key || '')); res.json({ ok: true }); });
+app.get('/api/bp/all', (req, res) => res.json({ items: bpAll(String(req.query.prefix || '')) }));
 
 app.get('/api/chats/:id/aqua', (req, res) => {
   const chat = db.prepare('SELECT id, aqua_story FROM chats WHERE id = ?').get(req.params.id);

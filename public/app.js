@@ -10,7 +10,7 @@ let pageCleanup = null; // 화면을 떠날 때 정리할 것 (JSX 러너 등)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const ICON = {
-  keep: '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5 12 12l8-2.5V18a1 1 0 0 1-.7 1L12 21l-7.3-2A1 1 0 0 1 4 18z"/><path d="M4 9.5 6.5 6 14 8.2 12 12M20 9.5 17.5 6 14 8.2"/><path d="m8.2 7.4 1-3 2 2.6"/></svg>',
+  keep: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M137 290V266Q137 250 153 250H178M296 250H315Q332 250 332 267V290M332 398V422Q332 439 315 439H296M178 439H152Q137 439 137 423V398" transform="translate(-13.044 -24.791) scale(0.10680)" stroke-width="14.05"/><g transform="translate(-3.142 -4.850) scale(0.02476)" stroke-width="60.6"><path d="M416 628C366 590 364 506 424 474C476 448 530 470 548 520C590 508 634 508 676 520C694 470 748 448 800 474C860 506 858 590 808 628C852 664 874 710 874 765C874 880 770 943 614 943C450 943 349 875 349 770C349 712 372 666 416 628Z"/><g fill="currentColor" stroke="none"><circle cx="513" cy="739" r="31"/><circle cx="722" cy="739" r="31"/><circle cx="616" cy="779" r="19"/></g></g></svg>',
   back: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
   next: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>',
   prev: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -1890,7 +1890,7 @@ const TOWER = [
   { key: 'pet', title: '우리의 작은 가족', desc: '대화방마다 함께 키우는 반려동물', art: '/art/hide-cat.webp', needChat: true, href: (id) => `#/pet/${id}` },
   { key: 'mail', title: '우편함', desc: '편지와 택배 · 캐릭터와 주고받는 마음', art: '/art/ext-mail.webp', needChat: true, href: (id) => `#/mail/${id}` },
   { key: 'aqua', title: '수족관', desc: '같이 키우는 작은 어항 · 먹이·물갈이·합사·번식', art: '/art/ext-aqua.webp', needChat: true, href: (id) => `#/aqua/${id}` },
-  { key: 'keep', title: '베어포켓', desc: '지우기 아까운 글·OOC·완결 로그 보관 · 곰돌이 주머니에서 랜덤 쪽지', art: '/art/keep-box.svg', href: () => '#/keep' },
+  { key: 'bearpocket', title: '베어포켓', desc: '마음에 드는 글을 유리병에 간직하고 쪽지로 꺼내 보기 · OOC·캐붕 로그·완결 로그 보관', art: '/art/bearpocket.svg', href: () => '#/bearpocket' },
   { key: 'salon', title: '숨숨살롱', desc: '캐릭터와 나란히 · 영화·음악·책을 같이 감상', art: '/art/salon.webp', needChat: true, href: (id) => `#/salon/${id}` },
   { key: 'helper', title: '도우미 숨숨이', desc: '설정·캐릭터·로어북을 같이 다듬어요', art: '/art/hide-bear.webp', run: () => { helper.open = true; helperDraw(); } }
 ];
@@ -1927,12 +1927,38 @@ async function viewAqua(chatId) {
   $app.innerHTML = shell('tower', '<div id="aquaRoot"></div>');
   pageCleanup = mountAqua(document.getElementById('aquaRoot'), { chatId, api, esc, toast, ICON, backHref: sessionStorage.getItem('mailBack') || '#/tower' });
 }
-// 📦 베어포켓
-async function viewKeep(id = '') {
-  const { mountKeep } = await import('/keep.js');
-  $app.innerHTML = shell('tower', '<div id="keepRoot"></div>');
-  const chars = await api('/api/characters').catch(() => []);
-  pageCleanup = mountKeep(document.getElementById('keepRoot'), { api, esc, toast, ICON, backHref: '#/tower', openId: id, chars: chars.map((c) => ({ id: c.id, name: c.name })) });
+// 🐻 베어포켓 (원 제작자의 bearpocket.js를 올려서 그대로 씀)
+async function viewBearPocket() {
+  const { bpInfo, openPocket, BEAR_ICON } = await import('/bp-link.js');
+  const draw = async () => {
+    const st = await bpInfo(api, true);
+    $app.innerHTML = shell('tower', `<div class="page bpk" style="max-width:720px"><div class="page-head"><a class="icon-btn" href="#/tower" aria-label="뒤로">${ICON.back}</a><div style="flex:1;min-width:0"><h1 style="margin:0">베어포켓</h1><div class="muted" style="font-size:13px">마음에 드는 글을 유리병에 간직하고, 쪽지로 꺼내 봐요</div></div></div>
+      <section class="bpk-card"><span class="bpk-ico">${BEAR_ICON}</span>
+      ${st.installed ? `<button class="btn primary bpk-open" id="bpOpen">🫙 유리병 열기</button>
+        <ul class="bpk-tips"><li>대화 메시지 도구의 곰돌이 단추로 그 메시지를 간직해요.</li><li>유리병을 톡 누르면 쪽지가 나와요. 오른쪽 위 목록에서 모아 보고, ＋로 글이나 로그 파일을 더해요.</li><li>간직한 글은 숨숨집 서버에 저장돼서 폰·PC에서 같이 보고, 숨숨집 백업에도 들어가요. <b>AI에게는 보내지 않아요.</b></li></ul>
+        <details class="bpk-more"><summary>파일 관리</summary><p class="muted bpk-small">올린 파일: bearpocket.js · ${(st.size / 1024 / 1024).toFixed(1)}MB · ${new Date(st.at).toLocaleDateString('ko-KR')}</p>
+        <div class="bpk-row"><label class="btn">새 버전 올리기<input type="file" id="bpFile" accept=".zip,.js,application/zip,text/javascript" hidden></label><button class="btn danger" id="bpDel">파일 지우기</button></div>
+        <p class="muted bpk-small">파일을 지워도 간직한 글은 남아요.</p></details>`
+      : `<p>베어포켓 제작자님이 배포한 파일을 그대로 올려서 써요.</p>
+        <ol class="bpk-tips"><li>받은 <b>베어포켓 압축파일(.zip)</b>을 그대로 고르거나, 압축을 푼 <b>bearpocket.js</b>를 골라요.</li><li>파일은 이 숨숨집 서버에만 저장되고, GitHub 저장소에는 올라가지 않아요.</li></ol>
+        <label class="btn primary bpk-open">파일 고르기<input type="file" id="bpFile" accept=".zip,.js,application/zip,text/javascript" hidden></label>`}
+      </section></div>`);
+    const f = document.getElementById('bpFile');
+    if (f) f.onchange = async () => {
+      const file = f.files[0]; if (!file) return;
+      try {
+        const r = await fetch(`/api/ext/bearpocket?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, credentials: 'same-origin' });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error || '올리지 못했어요.');
+        toast(st.installed ? '새 파일로 바꿨어요.' : '베어포켓을 올렸어요! 🐻');
+        if (st.installed) location.reload(); else { await draw(); openPocket(api).catch((e) => toast(e.message)); }
+      } catch (e) { toast(e.message); }
+    };
+    document.getElementById('bpOpen')?.addEventListener('click', () => openPocket(api).catch((e) => toast(e.message)));
+    document.getElementById('bpDel')?.addEventListener('click', async () => { if (!confirm('올린 베어포켓 파일을 지울까요? (간직한 글은 남아요)')) return; await api('/api/ext/bearpocket', { method: 'DELETE' }); location.reload(); });
+    return st;
+  };
+  const st = await draw();
+  if (st.installed) openPocket(api).catch((e) => toast(e.message));
 }
 // 💌 우편함
 async function viewMail(chatId) {
@@ -2215,6 +2241,7 @@ async function viewReceipts(chatId = '') {
 async function viewChat(chatId, focusId = null) {
   const [data, settings] = await Promise.all([api(`/api/chats/${chatId}?seen=1`), api('/api/settings')]);
   const { chat, character } = data;
+  window.__sumsumChar = character.id; // 베어포켓: 지금 대화 중인 캐릭터
   let messages = data.messages;
   let members = data.members || [];
   let branchPts = data.branch_points || {};
@@ -2883,7 +2910,6 @@ async function viewChat(chatId, focusId = null) {
     { key: 'events', label: '이벤트 카드', icon: '<b style="font-size:16px">🎲</b>', run: openEvents },
     { key: 'chron', label: '관계도·연표', icon: '<b style="font-size:16px">🗺️</b>', run: openChronicle },
     { key: 'bookmarks', label: '북마크', icon: ICON.bmark, run: openBookmarks },
-    { key: 'keepchat', label: '대화 통째로 간직하기', icon: ICON.keep, run: async () => { if (!confirm('이 대화를 지금 모습 그대로 베어포켓에 복사할까요? (원래 대화는 그대로예요)')) return; try { const k = await api(`/api/keeps/chat/${chat.id}`, { method: 'POST', body: {} }); toast(`🐻 ${k.msg_count}개 메시지를 베어포켓에 담았어요.`); } catch (e) { toast(e.message); } } },
     { key: 'trans', label: '번역·병기', icon: ICON.globe2, run: openTransMenu },
     { key: 'status', label: chat.status_on ? '상태창 ON → 끄기' : '상태창 OFF → 켜기', icon: '<b style="font-size:16px">📋</b>', run: async () => {
       const on = !chat.status_on;
@@ -2975,7 +3001,7 @@ async function viewChat(chatId, focusId = null) {
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
           <button class="icon-btn" data-act="edit" data-id="${m.id}" aria-label="수정">${ICON.edit}</button>
           ${bm}
-          <button class="icon-btn" data-act="keep" data-id="${m.id}" aria-label="베어포켓에 담기">${ICON.keep}</button>
+          <button class="icon-btn" data-act="keep" data-id="${m.id}" aria-label="베어포켓에 간직하기">${ICON.keep}</button>
           <button class="icon-btn" data-act="del" data-id="${m.id}" aria-label="지우기">${ICON.trash}</button>
         </div>` : `<div class="tools">
           ${isLast && m.swipe_count > 1 ? `<span class="sw"><button class="icon-btn" data-act="swipe" data-d="-1" data-id="${m.id}" aria-label="이전 답변" ${m.swipe_idx === 0 ? 'disabled' : ''}>${ICON.prev}</button><span>${m.swipe_idx + 1}/${m.swipe_count}</span><button class="icon-btn" data-act="swipe" data-d="1" data-id="${m.id}" aria-label="다음 답변" ${m.swipe_idx >= m.swipe_count - 1 ? 'disabled' : ''}>${ICON.next}</button></span>` : ''}
@@ -2984,7 +3010,7 @@ async function viewChat(chatId, focusId = null) {
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
           <button class="icon-btn" data-act="branch" data-id="${m.id}" aria-label="여기서 갈림길 만들기">${ICON.branch}</button>
           <button class="icon-btn" data-act="scene" data-id="${m.id}" aria-label="이 장면 그리기">${ICON.art}</button>
-          <button class="icon-btn" data-act="keep" data-id="${m.id}" aria-label="베어포켓에 담기">${ICON.keep}</button>
+          <button class="icon-btn" data-act="keep" data-id="${m.id}" aria-label="베어포켓에 간직하기">${ICON.keep}</button>
           ${m.role === 'assistant' ? `<button class="icon-btn${transShow.has(m.id) || transMode() !== 'off' ? ' on' : ''}" data-act="trans" data-id="${m.id}" aria-label="${transBusy.has(m.id) ? '번역하는 중' : '번역 병기'}">${transBusy.has(m.id) ? '…' : ICON.globe2}</button>` : ''}
           <button class="icon-btn" data-act="capture" data-id="${m.id}" aria-label="여기서부터 캡처">${ICON.camera}</button>
           ${bm}
@@ -3323,7 +3349,14 @@ async function viewChat(chatId, focusId = null) {
         try { statusMap[id] = await api(`/api/chats/${chatId}/status/refresh`, { method: 'POST', body: { message_id: id } }); statusErr = null; drawMessages(); } catch (err) { statusErr = err.message; drawMessages(); toast(err.message); }
         break;
       }
-      case 'keep': try { await api(`/api/keeps/message/${id}`, { method: 'POST' }); toast('🐻 베어포켓에 담았어요. 캣타워 → 베어포켓에서 봐요.'); } catch (e) { toast(e.message); } break;
+      case 'keep': {
+        const who = m.role === 'user' ? character : (members.find((x) => x.id === m.speaker_id) || character);
+        const uname = settings?.user_name || '나';
+        const text = String(m.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/\{\{user\}\}/gi, uname).replace(/\{\{char\}\}/gi, who.name).trim();
+        try { const { keepToPocket } = await import('/bp-link.js'); await keepToPocket(api, { text, characterId: who.id, characterName: who.name }); }
+        catch (e) { if (e.code === 'none') { if (confirm('베어포켓 파일을 아직 안 올렸어요. 지금 올리러 갈까요?')) location.hash = '#/bearpocket'; } else toast(e.message); }
+        break;
+      }
       case 'scene': openSceneMaker(chatId, { messageId: id, people: scenePeople(), onDone: async (sc) => { await reloadScenes(); openSceneView(chatId, sc.id, { onChange: reloadScenes }); } }); break;
       case 'scnview': openSceneView(chatId, b.dataset.sid, { onChange: reloadScenes }); break;
       case 'branch': {
@@ -4198,7 +4231,7 @@ async function route() {
     else if (h === '/components') await viewComponents(null);
     else if (/^\/components\/[^/]+\/[^/]+$/.test(h)) { const [, , cid, comp] = h.split('/'); await viewComponentEdit(decodeURIComponent(cid), decodeURIComponent(comp)); }
     else if (h.startsWith('/components/')) await viewComponents(decodeURIComponent(h.slice(12)));
-    else if (h === '/keep' || h.startsWith('/keep/')) await viewKeep(decodeURIComponent(h.slice(6)));
+    else if (h === '/bearpocket' || h === '/keep') await viewBearPocket();
     else if (h.startsWith('/aqua/')) await viewAqua(decodeURIComponent(h.slice(6)));
     else if (h.startsWith('/mail/')) await viewMail(decodeURIComponent(h.slice(6)));
     else if (h.startsWith('/salon/')) await viewSalonPage(decodeURIComponent(h.slice(7)));
