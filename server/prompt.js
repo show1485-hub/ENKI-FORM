@@ -189,7 +189,7 @@ export function trimHistory(history, { budgetChars, chunk }) {
 // tail: 마지막 사용자 메시지에 붙일 가변 지침 문자열 배열,
 //       또는 (잘린 메시지 수) => 배열 함수 (잘린 부분에 맞춰 기억을 고를 때)
 // finalText: <지침> 뒤, 마지막 사용자 메시지 맨 끝에 붙일 글 (채팅 명령어 지시처럼 모델이 마지막에 읽어야 하는 것)
-export function buildMessages({ settings, card, history, tail = [], finalText = '', loreFront = '', group = null }) {
+export function buildMessages({ settings, card, history, tail = [], finalText = '', loreFront = '', group = null, cont = false }) {
   // 그룹이면 말할 캐릭터 기준으로 매크로·뒤쪽 지침을 채운다
   const sp = group?.speaker;
   const m = { char: sp ? sp.name : card.name, user: settings.user_name || '나', vars: settings.prompt_vars || {} };
@@ -204,7 +204,9 @@ export function buildMessages({ settings, card, history, tail = [], finalText = 
   if (kept.length && kept[0].role !== 'user') msgs.push({ role: 'user', content: '(이야기 시작)' });
   for (const h of kept) msgs.push({ role: h.role, content: h.content });
   // 그룹에서 다른 캐릭터가 이어 말할 때: 마지막이 답변이면 짧은 차례 표시를 넣는다 (답변 끝에 이어 쓰기 방지)
-  if (sp && msgs[msgs.length - 1].role !== 'user') msgs.push({ role: 'user', content: '(이어서)' });
+  // 이어서 쓰기(내 메시지 없이 한 번 더): 마지막이 답변이면 같은 차례 표시를 넣고, 맨 끝에 이어 쓰라는 말을 붙인다
+  if ((sp || cont) && msgs[msgs.length - 1].role !== 'user') msgs.push({ role: 'user', content: '(이어서)' });
+  if (cont && !sp) finalText = [finalText, `(직전 장면에서 자연스럽게 이어지는 다음 답변을 쓴다. 앞 답변을 되풀이하거나 요약하지 않는다. ${m.user}의 말과 행동은 대신 쓰지 않는다.)`].filter(Boolean).join('\n\n');
 
   const extra = [...(typeof tail === 'function' ? tail(dropped) : tail)];
   const phi = sp ? sp.card.post_history_instructions : card.post_history_instructions;
@@ -214,7 +216,7 @@ export function buildMessages({ settings, card, history, tail = [], finalText = 
   if (settings.jailbreak_on !== false && settings.jailbreak_prompt) extra.push(fillMacros(settings.jailbreak_prompt, m));
   const extraText = extra.map((s) => String(s || '').trim()).filter(Boolean).join('\n\n');
 
-  if (extraText || finalText || sp) {
+  if (extraText || finalText || sp || cont) {
     // 마지막 사용자 메시지를 찾아 그 안에만 붙인다.
     for (let i = msgs.length - 1; i > 0; i--) {
       if (msgs[i].role === 'user') {

@@ -31,3 +31,13 @@ test('OpenAI 호환: 오픈라우터 전용 칸은 안 보내고, 모르는 칸�
     assert.equal(s.text, '안녕'); assert.equal(got, '안녕');
   } finally { srv.close(); }
 });
+
+test('이어서 쓰기: 마지막이 답변이면 차례 표시와 이어 쓰라는 말이 붙는다', async () => {
+  const { buildMessages } = await import('../server/prompt.js');
+  const { messages } = buildMessages({ settings: { user_name: '희' }, card: { name: '시우' }, history: [{ role: 'user', content: '안녕' }, { role: 'assistant', content: '응, 왔어?' }], cont: true });
+  const last = messages.at(-1);
+  assert.equal(last.role, 'user');
+  assert.match(last.content, /^\(이어서\)/);
+  assert.match(last.content, /이어지는 다음 답변/);
+  assert.match(last.content, /희의 말과 행동은 대신 쓰지 않는다/);
+});

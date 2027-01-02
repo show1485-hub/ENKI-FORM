@@ -3299,12 +3299,30 @@ async function viewChat(chatId, focusId = null) {
     if (text === '!장소' || text === '!도안') { $input.value = ''; location.hash = `#/place/${chatId}`; return; } // 장소 도안 열기
     if (text === '!햄도쿠' || text === '!햄스터') { $input.value = ''; location.hash = `#/tower/hamdoku/${chatId}`; return; } // 햄도쿠 열기
     const last = messages[messages.length - 1];
-    if (!text && (!last || last.role !== 'user')) return;
+    if (!last && !text) return;
+    // 빈 칸인데 마지막이 답변이면: 한 번 누르면 묻고, 한 번 더 누르면 이어서 쓴다
+    if (!text && last.role !== 'user') {
+      if (!contAsk) { askContinue(); return; }
+      clearContinue();
+      await run(`/api/chats/${chatId}/continue`, {});
+      return;
+    }
     $input.value = ''; autoGrow();
     if (text) { messages.push({ id: 'tmp', role: 'user', content: text, swipe_count: 1, swipe_idx: 0 }); drawMessages(); toBottom(); }
     await run(`/api/chats/${chatId}/send`, { text });
   }
 
+  let contAsk = null;
+  function askContinue() {
+    contAsk = setTimeout(clearContinue, 4000);
+    $send.classList.add('ask'); $send.innerHTML = '<span>이어서 쓸까요?</span>'; $send.setAttribute('aria-label', '이어서 쓸까요? 한 번 더 누르면 이어서 써요');
+  }
+  function clearContinue() {
+    if (!contAsk) return;
+    clearTimeout(contAsk); contAsk = null;
+    $send.classList.remove('ask'); $send.innerHTML = busy ? ICON.stop : ICON.send; $send.setAttribute('aria-label', busy ? '멈추기' : '보내기');
+  }
+  $input.addEventListener('input', () => clearContinue());
   function autoGrow() { $input.style.height = 'auto'; $input.style.height = Math.min($input.scrollHeight, window.innerHeight * 0.4) + 'px'; }
   $input.addEventListener('input', autoGrow);
   $input.addEventListener('keydown', (e) => {

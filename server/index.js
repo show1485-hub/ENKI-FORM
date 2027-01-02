@@ -793,7 +793,7 @@ app.post('/api/chats/:id/stop', (req, res) => {
 });
 
 // 한 번의 요청에 보낼 메시지를 조립한다 (실제 생성과 미리보기가 같이 쓴다)
-function assemble(chatId, history, sem = null, speakerId = null, note = '') {
+function assemble(chatId, history, sem = null, speakerId = null, note = '', cont = false) {
   const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(chatId);
   const c = getChar(chat.character_id);
   const s = settingsFor(chatId);
@@ -812,7 +812,7 @@ function assemble(chatId, history, sem = null, speakerId = null, note = '') {
   const group = cards ? { cards: cards.map((x) => ({ name: x.name, card: x.card })), speaker: { name: speaker.name, card: speaker.card } } : null;
   const W0 = getWorld(chat.character_id);
   const { messages, dropped } = buildMessages({
-    settings: s, card: c.card, history, loreFront: lore.front, group,
+    settings: s, card: c.card, history, loreFront: lore.front, group, cont,
     tail: (dropped) => [
       ...lore.tail,
       ...(sem?.loreText ? [sem.loreText] : []),
@@ -860,9 +860,9 @@ async function semanticFor(chatId, history) {
 }
 
 // 답변 하나를 써서 저장한다. 그룹이면 speakerId 캐릭터로.
-async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live, kind = 'chat', note = '' }) {
+async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live, kind = 'chat', note = '', cont = false }) {
   const sem = await semanticFor(chatId, history);
-  const { chat, s, conn, model, lore, messages, dropped, speaker } = assemble(chatId, history, sem, speakerId, note);
+  const { chat, s, conn, model, lore, messages, dropped, speaker } = assemble(chatId, history, sem, speakerId, note, cont);
   // 연결마다 정한 추론 세기·공급자 순서가 있으면 그걸 쓴다
   const sp = { ...s, ...(conn.reasoning ? { reasoning_effort: conn.reasoning } : {}), ...(conn.providerOrder?.length ? { provider_order: conn.providerOrder } : {}) };
   const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(targetId);
@@ -911,13 +911,13 @@ async function writeOne({ chatId, targetId, history, speakerId, send, ctrl, live
 }
 
 // 한 번의 요청: 보통은 답 하나, 그룹이면 어울리는 캐릭터가 차례로 이어서 (최대 group_chain 명)
-async function generate(req, res, { chatId, targetId, history, speakerId = null, userText = '', chain = false, note = '' }) {
+async function generate(req, res, { chatId, targetId, history, speakerId = null, userText = '', chain = false, note = '', cont = false }) {
   const send = sse(res);
   const ctrl = new AbortController(); // 멈추기 버튼(/stop)으로만 끊는다
   const live = { ctrl, id: targetId, text: '', think: '' };
   LIVE.set(chatId, live);
   try {
-    let reply = await writeOne({ chatId, targetId, history, speakerId, send, ctrl, live, note });
+    let reply = await writeOne({ chatId, targetId, history, speakerId, send, ctrl, live, note, cont });
     const mem = listMembers(chatId);
     if (chain && mem.length >= 2) {
       const spoken = [speakerId];
@@ -1308,6 +1308,21 @@ app.post('/api/chats/:id/send', async (req, res) => {
   if (group && !speakerId) return res.status(400).json({ error: '말할 수 있는 캐릭터가 없어요. 멤버의 쉬기를 풀어 주세요.' });
   const targetId = newAnswer(chat.id, speakerId);
   await generate(req, res, { chatId: chat.id, targetId, history, speakerId, userText: lastUser, chain: group && !req.body?.speaker_id });
+});
+
+// 이어서 쓰기: 내 메시지 없이 답변을 한 번 더 (마지막이 답변일 때)
+app.post('/api/chats/:id/continue', async (req, res) => {
+  if (LIVE.has(req.params.id)) return res.status(409).json({ error: '아직 답을 쓰는 중이에요.' });
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  const history = historyFor(chat.id);
+  if (!history.length) return res.status(400).json({ error: '먼저 이야기를 시작해 주세요.' });
+  const mem = listMembers(chat.id);
+  const group = mem.length >= 2;
+  const speakerId = group ? pickFirst({ members: mem, history, userText: '' }) : null;
+  if (group && !speakerId) return res.status(400).json({ error: '말할 수 있는 캐릭터가 없어요. 멤버의 쉬기를 풀어 주세요.' });
+  const targetId = newAnswer(chat.id, speakerId);
+  await generate(req, res, { chatId: chat.id, targetId, history, speakerId, cont: true });
 });
 
 // 그룹: 이 캐릭터가 지금 말하게 (내 메시지 없이)
