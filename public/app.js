@@ -1893,6 +1893,7 @@ const TOWER = [
   { key: 'receipts', title: '영수증', desc: '답변마다 모델·토큰·캐시·비용 · 이번 달 합계', art: '/art/hide-library.webp', href: () => '#/receipts' },
   { key: 'community', title: '익명 커뮤니티', desc: '이야기를 본 그 세계 사람들의 게시판', art: '/art/hide-cake.webp', needChat: true, href: (id) => `#/community/${id}` },
   { key: 'pet', title: '우리의 작은 가족', desc: '대화방마다 함께 키우는 반려동물', art: '/art/hide-cat.webp', needChat: true, href: (id) => `#/pet/${id}` },
+  { key: 'qna', title: '멍냥 Q&A', desc: '매일 바뀌는 커플 문답 · 서로 답하고 코멘트 달기', art: '/art/qna.webp', needChat: true, href: (id) => `#/qna/${id}` },
   { key: 'mail', title: '우편함', desc: '편지와 택배 · 캐릭터와 주고받는 마음', art: '/art/ext-mail.webp', needChat: true, href: (id) => `#/mail/${id}` },
   { key: 'aqua', title: '수족관', desc: '같이 키우는 작은 어항 · 먹이·물갈이·합사·번식', art: '/art/ext-aqua.webp', needChat: true, href: (id) => `#/aqua/${id}` },
   { key: 'bearpocket', title: '베어포켓', desc: '마음에 드는 글을 유리병에 간직하고 쪽지로 꺼내 보기 · OOC·캐붕 로그·완결 로그 보관', art: '/art/bearpocket.svg', href: () => '#/bearpocket' },
@@ -1964,6 +1965,14 @@ async function viewBearPocket() {
   };
   const st = await draw();
   if (st.installed) openPocket(api).catch((e) => toast(e.message));
+}
+// 🐶🐱 멍냥 Q&A
+async function viewQna(chatId) {
+  const { mountQna } = await import('/qna.js');
+  if (!document.getElementById('penFont')) document.head.insertAdjacentHTML('beforeend', '<link id="penFont" rel="stylesheet" href="/fonts/nanum-pen/nanum-pen.css">');
+  $app.innerHTML = shell('tower', '<div id="qnaRoot"></div>');
+  const back = sessionStorage.getItem('mailBack') || '#/tower';
+  pageCleanup = mountQna(document.getElementById('qnaRoot'), { chatId, api, esc, toast, ICON, backHref: back, mvRun });
 }
 // 💌 우편함
 async function viewMail(chatId) {
@@ -2908,6 +2917,7 @@ async function viewChat(chatId, focusId = null) {
   document.getElementById('roomBtn').onclick = () => openRoomMenu(chatId, [
     { key: 'unote', label: `유저노트${chat.user_note && chat.user_note_on !== 0 ? ' ●' : ''}`, icon: ICON.edit, run: openUserNote },
     ...(WD?.world ? [{ key: 'world', label: '세계 패널', icon: '<b style="font-size:16px">🌍</b>', run: () => openWorldPanel() }] : []),
+    { key: 'qna', label: '멍냥 Q&A', icon: '<img src="/art/qna.webp" alt="" style="width:26px;height:auto">', run: () => { sessionStorage.setItem('mailBack', `#/chat/${chatId}`); location.hash = `#/qna/${chatId}`; } },
     { key: 'mail', label: '우편함', icon: '<img src="/art/ext-mail.webp" alt="" style="width:26px;height:auto">', run: () => { sessionStorage.setItem('mailBack', `#/chat/${chatId}`); location.hash = `#/mail/${chatId}`; } },
     { key: 'aqua', label: '수족관', icon: '<img src="/art/ext-aqua.webp" alt="" style="width:26px;height:auto">', run: () => { sessionStorage.setItem('mailBack', `#/chat/${chatId}`); location.hash = `#/aqua/${chatId}`; } },
     { key: 'salon', label: '숨숨살롱', icon: '<img src="/art/salon-s.webp" alt="" style="width:24px;height:24px">', run: () => openSalon({ chatId, api, esc, toast, ICON, character, userName: settings.user_name || '나' }) },
@@ -4256,6 +4266,7 @@ async function route() {
     else if (h.startsWith('/components/')) await viewComponents(decodeURIComponent(h.slice(12)));
     else if (h === '/bearpocket' || h === '/keep') await viewBearPocket();
     else if (h.startsWith('/aqua/')) await viewAqua(decodeURIComponent(h.slice(6)));
+    else if (h.startsWith('/qna/')) await viewQna(decodeURIComponent(h.slice(5)));
     else if (h.startsWith('/mail/')) await viewMail(decodeURIComponent(h.slice(6)));
     else if (h.startsWith('/salon/')) await viewSalonPage(decodeURIComponent(h.slice(7)));
     else if (h.startsWith('/check/')) { const [cid, qs] = h.slice(7).split('?'); await viewCheck(decodeURIComponent(cid), qs); }

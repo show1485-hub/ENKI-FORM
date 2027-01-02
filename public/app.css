@@ -2163,3 +2163,50 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 /* 빈 칸에서 → : 「이어서 쓸까요?」 한 번 더 누르면 이어 쓰기 */
 .composer .icon-btn.send.ask { width: auto; min-width: 0; padding: 0 14px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; animation: contPop .2s ease-out; }
 @keyframes contPop { from { transform: scale(.85); opacity: .6; } to { transform: none; opacity: 1; } }
+
+/* 🐶🐱 멍냥 Q&A */
+.qa-story{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:pointer}
+.qa-story input{accent-color:var(--accent)}
+.qa-card{position:relative;margin-top:6px;padding:28px 22px 22px;border-radius:26px;background:#fbf9f4;color:#3d342c;box-shadow:0 8px 24px rgba(90,70,50,.12);border:1px solid #ece4d6;background-image:radial-gradient(circle at 20% 0,rgba(255,255,255,.9),transparent 60%)}
+[data-dark] .qa-card{background:#2b2622;color:#efe7dc;border-color:#463d35;background-image:none}
+.qa-brand{text-align:center;font-family:'Nanum Pen Script',cursive;font-size:34px;line-height:1;color:#4a3d33}
+[data-dark] .qa-brand{color:#f3e3cc}
+.qa-sub{text-align:center;font-size:12px;color:#9a8b7b;margin-top:6px}
+.qa-faces{display:block;width:110px;height:56px;margin:10px auto 4px}
+.qa-q{margin:14px 0 4px;font-size:20px;line-height:1.45;font-weight:700;word-break:keep-all}
+.qa-meta{font-size:12px;color:#a2947f;margin-bottom:12px}
+.qa-tools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.qa-link{border:0;background:none;color:var(--accent);font-size:12.5px;font-weight:700;padding:4px 0;cursor:pointer}
+.qa-link:disabled{opacity:.5}
+.qa-ans{padding:14px 0 6px;border-top:1px dashed #e3d8c6}
+[data-dark] .qa-ans{border-color:#4a4038}
+.qa-ans b{display:block;font-size:13.5px;margin-bottom:6px}
+.qa-ans p{margin:0;font-size:16px;line-height:1.75;word-break:keep-all;white-space:normal}
+.qa-ans.qa-char p,.qa-ans.qa-me p{font-family:'Nanum Pen Script','Pretendard',sans-serif;font-size:21px;line-height:1.5}
+.qa-ans.locked p{font-family:inherit;font-size:13.5px;color:#a2947f}
+.qa-wait{font-family:'Pretendard',sans-serif;font-size:13.5px;color:#a2947f;animation:qaBlink 1.6s ease-in-out infinite}
+@keyframes qaBlink{50%{opacity:.45}}
+.qa-char.reveal p{animation:qaReveal .6s ease-out}
+@keyframes qaReveal{from{opacity:0;transform:translateY(6px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+.qa-input{width:100%;font-size:15px;line-height:1.6;background:#fff}
+[data-dark] .qa-input{background:#221e1b}
+.qa-row{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:8px}
+.qa-row .field{flex:1;min-width:0}
+.qa-cm{margin-top:14px;padding-top:12px;border-top:2px solid #e9dfcf}
+[data-dark] .qa-cm{border-color:#4a4038}
+.qa-cm h3{margin:0 0 8px;font-size:13px;color:#9a8b7b;font-weight:700}
+.qa-c{position:relative;display:flex;gap:8px;align-items:baseline;padding:6px 26px 6px 0;font-size:14.5px;line-height:1.6;word-break:keep-all}
+.qa-c b{flex:none;font-size:13px}
+.qa-c.char b{color:#b9774a}
+.qa-c.me b{color:#7a72b8}
+.qa-cdel{position:absolute;right:0;top:4px;border:0;background:none;color:#b3a594;font-size:16px;cursor:pointer}
+.qa-muted{margin:4px 0;font-size:13px;color:#a2947f}
+.qa-cform{margin-top:10px}
+.qa-today{margin:4px 0 0}
+.qa-past{margin-top:18px}
+.qa-past h3{margin:0 0 8px;font-size:14px}
+.qa-past h3 small{color:var(--muted);font-weight:400}
+.qa-pi{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:11px 12px;margin-bottom:6px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);cursor:pointer}
+.qa-pn{flex:none;font-size:12px;color:var(--muted);min-width:34px}
+.qa-pq{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qa-ps{flex:none;font-size:12px;color:var(--muted)}

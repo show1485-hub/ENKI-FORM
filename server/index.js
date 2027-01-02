@@ -53,6 +53,7 @@ import { getWorld, saveWorld, applyWorld, draftWorld, createWorldCharacter, worl
 import { makeOoc } from './ooc.js';
 import { SPECIES, DECOR, loadTank, createTank, act as aquaAct, compat, visit as aquaVisit, aquaTail } from './aqua.js';
 import { bpStatus, bpInstall, bpRemove, bpFile, bpGet, bpSet, bpDel, bpAll } from './ext.js';
+import { todayQna, getQna, qnaChat, listQna, changeQuestion, saveUserAnswer, addComment, deleteComment, writeCharAnswer, writeCharComment, qnaTail, okDay } from './qna.js';
 import { PAPERS, getMail, listMail, saveMail, writeLetter, shouldDeliver, mailTail } from './mail.js';
 import { startSession, getSession, liveSession, listSessions, listMsgs, sessionRow, setPos, addMsg, react as salonReact, finish as salonFinish, salonTail } from './salon.js';
 import { EVENT_MOODS, makeEvents, checkCard, cardStats, compareCards } from './review.js';
@@ -829,6 +830,7 @@ function assemble(chatId, history, sem = null, speakerId = null, note = '', cont
       ...(salonTail(chatId) ? [salonTail(chatId)] : []),
       ...(aquaTail(chatId) ? [aquaTail(chatId)] : []),
       ...(mailTail(chatId, c.name, s.user_name || '나') ? [mailTail(chatId, c.name, s.user_name || '나')] : []),
+      ...(qnaTail(chatId, c.name, s.user_name || '나') ? [qnaTail(chatId, c.name, s.user_name || '나')] : []),
       ...(chat.world_on && W0?.on ? [worldTail(W0, latestState(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)) || startState(chatId, W0), s.user_name || '나')] : []),
       ...(chat.status_on ? [statusTail(latestStatus(chatId, listMessages(chatId).slice(0, history.length).map((m) => m.id)), s.user_name || '나')].filter(Boolean) : []),
       ...(lengthRule(s) ? [lengthRule(s)] : [])
@@ -1016,6 +1018,54 @@ function deliver(chatId, opt = {}) {
     .catch((e) => console.warn(`편지 실패 ${chatId}: ${e.message}`)).finally(() => MAIL_BUSY.delete(chatId));
   return true;
 }
+// 🐶🐱 멍냥 Q&A
+const QNA_BUSY = new Set();
+function qnaCharReady(qid) {
+  // 캐릭터 답을 미리 써 둔다 (유저가 답하기 전엔 안 보임)
+  if (QNA_BUSY.has(qid)) return;
+  QNA_BUSY.add(qid);
+  const chatId = qnaChat(qid); const { P, charName, conn } = mailCtx(chatId);
+  writeCharAnswer({ conn, qid, ctx: P.ctx, charName }).catch((e) => console.warn(`문답 답 실패 ${qid}: ${e.message}`)).finally(() => QNA_BUSY.delete(qid));
+}
+app.get('/api/chats/:id/qna', (req, res) => {
+  const chat = db.prepare('SELECT id, qna_story FROM chats WHERE id = ?').get(req.params.id);
+  if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
+  const today = todayQna(chat.id, okDay(req.query.day));
+  if (!today.char_ready && req.query.warm !== '0') { try { qnaCharReady(today.id); } catch { /* 연결이 없으면 나중에 */ } }
+  const { charName } = mailCtx(chat.id);
+  res.json({ today, list: listQna(chat.id), story: !!chat.qna_story, charName, userName: settingsFor(chat.id).user_name || '나', busy: QNA_BUSY.has(today.id) });
+});
+app.put('/api/chats/:id/qna', (req, res) => {
+  if ('story' in (req.body || {})) db.prepare('UPDATE chats SET qna_story = ? WHERE id = ?').run(req.body.story ? 1 : 0, req.params.id);
+  res.json({ ok: true });
+});
+app.get('/api/qna/:qid', (req, res) => { const q = getQna(req.params.qid); q ? res.json({ qna: q, busy: QNA_BUSY.has(q.id) }) : res.status(404).json({ error: '질문을 찾지 못했어요.' }); });
+app.post('/api/qna/:qid/change', (req, res) => { try { res.json(changeQuestion(req.params.qid, { custom: req.body?.custom })); } catch (e) { res.status(400).json({ error: e.message }); } });
+// 내 답 저장 → (캐릭터 답이 아직이면 쓰고) 캐릭터가 첫 댓글을 단다
+app.post('/api/qna/:qid/answer', (req, res) => {
+  let first;
+  try { first = !getQna(req.params.qid)?.open; saveUserAnswer(req.params.qid, req.body?.text); } catch (e) { return res.status(400).json({ error: e.message }); }
+  const qid = req.params.qid;
+  mvJob(res, async () => {
+    const { P, charName, conn } = mailCtx(qnaChat(qid));
+    for (let i = 0; i < 60 && QNA_BUSY.has(qid); i++) await new Promise((r) => setTimeout(r, 1000)); // 미리 쓰는 중이면 기다린다
+    await writeCharAnswer({ conn, qid, ctx: P.ctx, charName });
+    if (first && req.body?.react !== false) { try { await writeCharComment({ conn, qid, ctx: P.ctx, charName }); } catch (e) { console.warn(`문답 댓글 실패: ${e.message}`); } }
+    return getQna(qid);
+  });
+});
+app.post('/api/qna/:qid/comment', (req, res) => {
+  const qid = req.params.qid;
+  try { addComment(qid, 'user', req.body?.text); } catch (e) { return res.status(400).json({ error: e.message }); }
+  if (req.body?.reply === false) return res.json({ qna: getQna(qid) });
+  mvJob(res, async () => { const { P, charName, conn } = mailCtx(qnaChat(qid)); return writeCharComment({ conn, qid, ctx: P.ctx, charName }); });
+});
+app.post('/api/qna/:qid/reply', (req, res) => {
+  const qid = req.params.qid;
+  mvJob(res, async () => { const { P, charName, conn } = mailCtx(qnaChat(qid)); return writeCharComment({ conn, qid, ctx: P.ctx, charName }); });
+});
+app.delete('/api/qna/comment/:cid', (req, res) => { deleteComment(req.params.cid); res.json({ ok: true }); });
+
 app.get('/api/chats/:id/mail', (req, res) => {
   const chat = db.prepare('SELECT id, mail_auto, mail_story FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
