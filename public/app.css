@@ -2139,10 +2139,15 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .bpk-ico{display:grid;place-items:center;width:78px;height:78px;border-radius:24px;background:var(--panel);color:#7a5236;box-shadow:0 6px 16px rgba(120,80,40,.18)}
 [data-dark] .bpk-ico{color:#e8c9a0}
 .bpk-ico svg{width:46px;height:46px}
-.bpk-open{min-width:200px;justify-content:center;cursor:pointer}
+.bpk-open{min-width:200px;cursor:pointer}
+.bpk label.btn,.bpk .bpk-open{display:inline-flex;align-items:center;justify-content:center;line-height:1.2;padding-top:12px;padding-bottom:12px;box-sizing:border-box}
 .bpk-tips{text-align:left;margin:0;padding-left:20px;font-size:13.5px;line-height:1.7;color:var(--ink)}
 .bpk-more{width:100%;text-align:left}
 .bpk-more summary{cursor:pointer;color:var(--muted);font-size:13px}
 .bpk-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .bpk-row label{cursor:pointer}
 .bpk-small{font-size:12px;margin:6px 0 0}
+/* 베어포켓 연결 화면: label 단추 글자 가운데, 한국어 줄바꿈 */
+.bpk-card label.btn,.bpk-card .bpk-open{display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.2;padding-top:0;padding-bottom:0;min-height:44px}
+.bpk-card{word-break:keep-all;overflow-wrap:break-word;text-wrap:pretty}
+.bpk-card p{margin:0}
