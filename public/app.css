@@ -2159,3 +2159,4 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .btn.btn-ico { display: inline-flex; align-items: center; justify-content: center; gap: 7px; line-height: 1; }
 .btn.btn-ico svg { flex: none; display: block; }
 .btn.btn-ico span { display: block; line-height: 1.2; }
+.story .hidnote, .hidnote { color: var(--muted); font-size: 12.5px; opacity: .75; font-style: normal; margin: 0; }

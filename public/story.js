@@ -18,7 +18,21 @@ export function renderLine(line) {
   return out;
 }
 
+// <!-- 메모 --> 는 화면에서만 숨긴다 (AI에게는 그대로 간다). 폰 자판이 --> 를 → 나 —> 로 바꿔도 닫힌 걸로 본다.
+// 닫지 않은 <!-- 는 끝까지 숨긴다 (HTML과 같음).
+const HIDE_RE = /<!--[\s\S]*?(?:-{0,2}→|[-—–]{1,2}>|$)/g;
+export function hideNotes(text) {
+  const src = String(text || '');
+  if (!src.includes('<!--')) return { text: src, hid: false };
+  return { text: src.replace(HIDE_RE, ''), hid: true };
+}
+
 function renderText(text) {
+  const h = hideNotes(text);
+  const html = renderPlain(h.text);
+  return html || (h.hid ? '<p class="hidnote" title="&lt;!-- --&gt; 안의 글은 화면에서만 숨겨요">🙈 숨긴 글</p>' : '');
+}
+function renderPlain(text) {
   const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
   return lines.map((l) => (l[0] === '\u2063' ? `<p class="tr">${renderLine(l.slice(1).trim())}</p>` : /^\*[^*]+\*$/.test(l) ? `<p class="s">${esc(l.slice(1, -1))}</p>` : `<p>${renderLine(l)}</p>`)).join('');
 }
