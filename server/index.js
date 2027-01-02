@@ -32,7 +32,7 @@ const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === '1');
 app.disable('x-powered-by');
 const jsonSmall = express.json({ limit: '4mb' });
-app.use((req, res, next) => (req.path === '/api/restore' || req.path === '/api/bundle/import' || /^\/api\/(chats\/[^/]+\/salon|salon\/[^/]+\/say)$/.test(req.path) || req.path.startsWith('/api/migrate/chat/') ? next() : jsonSmall(req, res, next))); // 백업 되살리기만 큰 파일 허용
+app.use((req, res, next) => (req.path === '/api/restore' || req.path === '/api/bundle/import' || req.path === '/api/keeps/file' || req.path === '/api/keeps/restore' || /^\/api\/(chats\/[^/]+\/salon|salon\/[^/]+\/say)$/.test(req.path) || req.path.startsWith('/api/migrate/chat/') ? next() : jsonSmall(req, res, next))); // 백업 되살리기만 큰 파일 허용
 
 // ---------- 로그인 ----------
 app.post('/api/login', loginRoute);
@@ -51,6 +51,7 @@ import { dumpAll, restoreAll, readBundle, listBackups, makeBackup, backupPath, d
 import { getWorld, saveWorld, applyWorld, draftWorld, createWorldCharacter, worldTail, makeWorldState, latestState, saveState, startState, cleanState } from './world.js';
 import { makeOoc } from './ooc.js';
 import { SPECIES, DECOR, loadTank, createTank, act as aquaAct, compat, visit as aquaVisit, aquaTail } from './aqua.js';
+import { listKeeps, getKeep, createKeep, keepMessage, keepChat, parseKeepLog, updateKeep, editKeepMsg, deleteKeep, searchKeep, drawNote, exportKeeps, importKeeps, KEEP_PAPERS } from './keep.js';
 import { PAPERS, getMail, listMail, saveMail, writeLetter, shouldDeliver, mailTail } from './mail.js';
 import { startSession, getSession, liveSession, listSessions, listMsgs, sessionRow, setPos, addMsg, react as salonReact, finish as salonFinish, salonTail } from './salon.js';
 import { EVENT_MOODS, makeEvents, checkCard, cardStats, compareCards } from './review.js';
@@ -1050,6 +1051,32 @@ app.patch('/api/mail/:mid', (req, res) => {
 app.delete('/api/mail/:mid', (req, res) => { db.prepare('DELETE FROM mail WHERE id = ?').run(req.params.mid); res.json({ ok: true }); });
 
 // ---------- 🐟 수족관 ----------
+// 📦 간직함 (AI에게는 절대 보내지 않아요)
+const keepBig = express.json({ limit: '60mb' });
+const kerr = (res, e) => res.status(400).json({ error: e.message });
+app.get('/api/keeps', (req, res) => res.json({ ...listKeeps({ q: String(req.query.q || ''), char: String(req.query.char || '') }), papers: KEEP_PAPERS }));
+app.get('/api/keeps/draw', (req, res) => res.json({ note: drawNote({ char: String(req.query.char || ''), not: String(req.query.not || '') }) }));
+app.get('/api/keeps/export', (req, res) => { res.setHeader('Content-Disposition', `attachment; filename="sumsum-keeps-${new Date().toISOString().slice(0, 10)}.json"`); res.json(exportKeeps()); });
+app.post('/api/keeps/restore', keepBig, (req, res) => { try { res.json({ n: importKeeps(req.body) }); } catch (e) { kerr(res, e); } });
+app.post('/api/keeps', (req, res) => { try { res.json(createKeep(req.body || {})); } catch (e) { kerr(res, e); } });
+app.post('/api/keeps/file', keepBig, (req, res) => {
+  try {
+    const b = req.body || {}; const text = String(b.text || '');
+    let msgs = parseKeepLog(text);
+    if (!msgs) msgs = parseChatLog(text, { userName: String(b.user_name || ''), charName: String(b.char_name || '') });
+    if (msgs) msgs = msgs.map((m) => ({ ...m, name: m.name || (m.role === 'user' ? String(b.user_name || '') : String(b.char_name || '')) }));
+    const title = String(b.title || '').trim() || String(b.filename || '').replace(/\.[^.]+$/, '');
+    res.json({ ...createKeep(msgs ? { messages: msgs, title, char_name: b.char_name, char_id: b.char_id } : { text, title, char_name: b.char_name, char_id: b.char_id }), parsed: !!msgs });
+  } catch (e) { kerr(res, e); }
+});
+app.post('/api/keeps/message/:id', (req, res) => { try { res.json(keepMessage(req.params.id)); } catch (e) { kerr(res, e); } });
+app.post('/api/keeps/chat/:id', (req, res) => { try { res.json(keepChat(req.params.id, req.body || {})); } catch (e) { kerr(res, e); } });
+app.get('/api/keeps/:id', (req, res) => { const k = getKeep(req.params.id, { from: Number(req.query.from) || 0, limit: Number(req.query.limit) || 200 }); k ? res.json(k) : res.status(404).json({ error: '찾지 못했어요.' }); });
+app.get('/api/keeps/:id/search', (req, res) => res.json({ hits: searchKeep(req.params.id, String(req.query.q || '')) }));
+app.patch('/api/keeps/:id', (req, res) => { try { res.json(updateKeep(req.params.id, req.body || {})); } catch (e) { kerr(res, e); } });
+app.patch('/api/keeps/:id/msg/:idx', (req, res) => { try { res.json(editKeepMsg(req.params.id, Number(req.params.idx), req.body?.content)); } catch (e) { kerr(res, e); } });
+app.delete('/api/keeps/:id', (req, res) => res.json({ ok: deleteKeep(req.params.id) }));
+
 app.get('/api/chats/:id/aqua', (req, res) => {
   const chat = db.prepare('SELECT id, aqua_story FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });

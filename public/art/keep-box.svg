@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 170">
+  <g class="kp-slips"><rect x="62" y="30" width="34" height="46" rx="3" transform="rotate(-14 79 53)" fill="#fffaf0" stroke="#e0c49c" stroke-width="2"/><rect x="92" y="22" width="34" height="50" rx="3" transform="rotate(6 109 47)" fill="#ffe4ec" stroke="#f2a9bb" stroke-width="2"/><rect x="118" y="34" width="30" height="42" rx="3" transform="rotate(18 133 55)" fill="#e8f1ff" stroke="#9fbde8" stroke-width="2"/>
+  <path d="M70 46h16M70 53h12M100 38h16M100 45h12" stroke="#c9ab86" stroke-width="2" stroke-linecap="round"/></g>
+  <path d="M34 70 L100 86 L166 70 L166 146 Q166 152 160 153 L100 162 L40 153 Q34 152 34 146Z" fill="#d9a970"/>
+  <path d="M100 86 L166 70 L166 146 Q166 152 160 153 L100 162Z" fill="#c8925a"/>
+  <path d="M34 70 L100 86 L84 104 L18 86Z" fill="#e8bd86"/><path d="M166 70 L100 86 L116 104 L182 86Z" fill="#dcae74"/>
+  <g fill="#8a5a33" opacity=".55"><ellipse cx="130" cy="128" rx="7" ry="6"/><circle cx="121" cy="118" r="3"/><circle cx="128" cy="114" r="3"/><circle cx="136" cy="115" r="3"/><circle cx="141" cy="121" r="3"/></g>
+  <ellipse cx="72" cy="124" rx="18" ry="10" fill="#b9824c" opacity=".55"/>
+  <text x="72" y="129" text-anchor="middle" font-size="12" font-weight="700" fill="#6b4a2e">쪽지</text>
+</svg>
