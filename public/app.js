@@ -1890,7 +1890,7 @@ const TOWER = [
   { key: 'pet', title: '우리의 작은 가족', desc: '대화방마다 함께 키우는 반려동물', art: '/art/hide-cat.webp', needChat: true, href: (id) => `#/pet/${id}` },
   { key: 'mail', title: '우편함', desc: '편지와 택배 · 캐릭터와 주고받는 마음', art: '/art/ext-mail.webp', needChat: true, href: (id) => `#/mail/${id}` },
   { key: 'aqua', title: '수족관', desc: '같이 키우는 작은 어항 · 먹이·물갈이·합사·번식', art: '/art/ext-aqua.webp', needChat: true, href: (id) => `#/aqua/${id}` },
-  { key: 'keep', title: '간직함', desc: '지우기 아까운 글·OOC·완결 로그 보관 · 상자에서 랜덤 쪽지', art: '/art/keep-box.svg', href: () => '#/keep' },
+  { key: 'keep', title: '베어포켓', desc: '지우기 아까운 글·OOC·완결 로그 보관 · 곰돌이 주머니에서 랜덤 쪽지', art: '/art/keep-box.svg', href: () => '#/keep' },
   { key: 'salon', title: '숨숨살롱', desc: '캐릭터와 나란히 · 영화·음악·책을 같이 감상', art: '/art/salon.webp', needChat: true, href: (id) => `#/salon/${id}` },
   { key: 'helper', title: '도우미 숨숨이', desc: '설정·캐릭터·로어북을 같이 다듬어요', art: '/art/hide-bear.webp', run: () => { helper.open = true; helperDraw(); } }
 ];
@@ -1927,7 +1927,7 @@ async function viewAqua(chatId) {
   $app.innerHTML = shell('tower', '<div id="aquaRoot"></div>');
   pageCleanup = mountAqua(document.getElementById('aquaRoot'), { chatId, api, esc, toast, ICON, backHref: sessionStorage.getItem('mailBack') || '#/tower' });
 }
-// 📦 간직함
+// 📦 베어포켓
 async function viewKeep(id = '') {
   const { mountKeep } = await import('/keep.js');
   $app.innerHTML = shell('tower', '<div id="keepRoot"></div>');
@@ -2883,7 +2883,7 @@ async function viewChat(chatId, focusId = null) {
     { key: 'events', label: '이벤트 카드', icon: '<b style="font-size:16px">🎲</b>', run: openEvents },
     { key: 'chron', label: '관계도·연표', icon: '<b style="font-size:16px">🗺️</b>', run: openChronicle },
     { key: 'bookmarks', label: '북마크', icon: ICON.bmark, run: openBookmarks },
-    { key: 'keepchat', label: '대화 통째로 간직하기', icon: ICON.keep, run: async () => { if (!confirm('이 대화를 지금 모습 그대로 간직함에 복사할까요? (원래 대화는 그대로예요)')) return; try { const k = await api(`/api/keeps/chat/${chat.id}`, { method: 'POST', body: {} }); toast(`📦 ${k.msg_count}개 메시지를 간직했어요.`); } catch (e) { toast(e.message); } } },
+    { key: 'keepchat', label: '대화 통째로 간직하기', icon: ICON.keep, run: async () => { if (!confirm('이 대화를 지금 모습 그대로 베어포켓에 복사할까요? (원래 대화는 그대로예요)')) return; try { const k = await api(`/api/keeps/chat/${chat.id}`, { method: 'POST', body: {} }); toast(`🐻 ${k.msg_count}개 메시지를 베어포켓에 담았어요.`); } catch (e) { toast(e.message); } } },
     { key: 'trans', label: '번역·병기', icon: ICON.globe2, run: openTransMenu },
     { key: 'status', label: chat.status_on ? '상태창 ON → 끄기' : '상태창 OFF → 켜기', icon: '<b style="font-size:16px">📋</b>', run: async () => {
       const on = !chat.status_on;
@@ -2975,7 +2975,7 @@ async function viewChat(chatId, focusId = null) {
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
           <button class="icon-btn" data-act="edit" data-id="${m.id}" aria-label="수정">${ICON.edit}</button>
           ${bm}
-          <button class="icon-btn" data-act="keep" data-id="${m.id}" aria-label="간직함에 담기">${ICON.keep}</button>
+          <button class="icon-btn" data-act="keep" data-id="${m.id}" aria-label="베어포켓에 담기">${ICON.keep}</button>
           <button class="icon-btn" data-act="del" data-id="${m.id}" aria-label="지우기">${ICON.trash}</button>
         </div>` : `<div class="tools">
           ${isLast && m.swipe_count > 1 ? `<span class="sw"><button class="icon-btn" data-act="swipe" data-d="-1" data-id="${m.id}" aria-label="이전 답변" ${m.swipe_idx === 0 ? 'disabled' : ''}>${ICON.prev}</button><span>${m.swipe_idx + 1}/${m.swipe_count}</span><button class="icon-btn" data-act="swipe" data-d="1" data-id="${m.id}" aria-label="다음 답변" ${m.swipe_idx >= m.swipe_count - 1 ? 'disabled' : ''}>${ICON.next}</button></span>` : ''}
@@ -2984,7 +2984,7 @@ async function viewChat(chatId, focusId = null) {
           <button class="icon-btn" data-act="copy" data-id="${m.id}" aria-label="복사">${ICON.copy}</button>
           <button class="icon-btn" data-act="branch" data-id="${m.id}" aria-label="여기서 갈림길 만들기">${ICON.branch}</button>
           <button class="icon-btn" data-act="scene" data-id="${m.id}" aria-label="이 장면 그리기">${ICON.art}</button>
-          <button class="icon-btn" data-act="keep" data-id="${m.id}" aria-label="간직함에 담기">${ICON.keep}</button>
+          <button class="icon-btn" data-act="keep" data-id="${m.id}" aria-label="베어포켓에 담기">${ICON.keep}</button>
           ${m.role === 'assistant' ? `<button class="icon-btn${transShow.has(m.id) || transMode() !== 'off' ? ' on' : ''}" data-act="trans" data-id="${m.id}" aria-label="${transBusy.has(m.id) ? '번역하는 중' : '번역 병기'}">${transBusy.has(m.id) ? '…' : ICON.globe2}</button>` : ''}
           <button class="icon-btn" data-act="capture" data-id="${m.id}" aria-label="여기서부터 캡처">${ICON.camera}</button>
           ${bm}
@@ -3323,7 +3323,7 @@ async function viewChat(chatId, focusId = null) {
         try { statusMap[id] = await api(`/api/chats/${chatId}/status/refresh`, { method: 'POST', body: { message_id: id } }); statusErr = null; drawMessages(); } catch (err) { statusErr = err.message; drawMessages(); toast(err.message); }
         break;
       }
-      case 'keep': try { await api(`/api/keeps/message/${id}`, { method: 'POST' }); toast('📦 간직함에 담았어요. 캣타워 → 간직함에서 봐요.'); } catch (e) { toast(e.message); } break;
+      case 'keep': try { await api(`/api/keeps/message/${id}`, { method: 'POST' }); toast('🐻 베어포켓에 담았어요. 캣타워 → 베어포켓에서 봐요.'); } catch (e) { toast(e.message); } break;
       case 'scene': openSceneMaker(chatId, { messageId: id, people: scenePeople(), onDone: async (sc) => { await reloadScenes(); openSceneView(chatId, sc.id, { onChange: reloadScenes }); } }); break;
       case 'scnview': openSceneView(chatId, b.dataset.sid, { onChange: reloadScenes }); break;
       case 'branch': {

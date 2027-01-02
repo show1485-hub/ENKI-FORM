@@ -1051,12 +1051,12 @@ app.patch('/api/mail/:mid', (req, res) => {
 app.delete('/api/mail/:mid', (req, res) => { db.prepare('DELETE FROM mail WHERE id = ?').run(req.params.mid); res.json({ ok: true }); });
 
 // ---------- 🐟 수족관 ----------
-// 📦 간직함 (AI에게는 절대 보내지 않아요)
+// 📦 베어포켓 (AI에게는 절대 보내지 않아요)
 const keepBig = express.json({ limit: '60mb' });
 const kerr = (res, e) => res.status(400).json({ error: e.message });
 app.get('/api/keeps', (req, res) => res.json({ ...listKeeps({ q: String(req.query.q || ''), char: String(req.query.char || '') }), papers: KEEP_PAPERS }));
 app.get('/api/keeps/draw', (req, res) => res.json({ note: drawNote({ char: String(req.query.char || ''), not: String(req.query.not || '') }) }));
-app.get('/api/keeps/export', (req, res) => { res.setHeader('Content-Disposition', `attachment; filename="sumsum-keeps-${new Date().toISOString().slice(0, 10)}.json"`); res.json(exportKeeps()); });
+app.get('/api/keeps/export', (req, res) => { res.setHeader('Content-Disposition', `attachment; filename="bearpocket-${new Date().toISOString().slice(0, 10)}.json"`); res.json(exportKeeps()); });
 app.post('/api/keeps/restore', keepBig, (req, res) => { try { res.json({ n: importKeeps(req.body) }); } catch (e) { kerr(res, e); } });
 app.post('/api/keeps', (req, res) => { try { res.json(createKeep(req.body || {})); } catch (e) { kerr(res, e); } });
 app.post('/api/keeps/file', keepBig, (req, res) => {

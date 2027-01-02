@@ -1,15 +1,16 @@
-// 📦 숨숨 간직함: 지우기 아까운 글·완결 로그를 모아 두고, 상자에서 쪽지를 하나씩 꺼내 본다.
+// 🐻 베어포켓: 지우기 아까운 글·완결 로그를 모아 두고, 주머니에서 쪽지를 하나씩 꺼내 본다.
 // 여기 담긴 글은 AI에게 보내지 않는다.
 const PAPER_NAME = { cream: '크림', flower: '꽃', night: '밤', kraft: '크라프트', pink: '분홍', mono: '무지', sky: '하늘', grid: '모눈' };
 const BOX = `<svg class="kp-box-svg" viewBox="0 0 200 170" aria-hidden="true">
   <g class="kp-slips"><rect x="62" y="30" width="34" height="46" rx="3" transform="rotate(-14 79 53)" fill="#fffaf0" stroke="#e0c49c" stroke-width="2"/><rect x="92" y="22" width="34" height="50" rx="3" transform="rotate(6 109 47)" fill="#ffe4ec" stroke="#f2a9bb" stroke-width="2"/><rect x="118" y="34" width="30" height="42" rx="3" transform="rotate(18 133 55)" fill="#e8f1ff" stroke="#9fbde8" stroke-width="2"/>
   <path d="M70 46h16M70 53h12M100 38h16M100 45h12" stroke="#c9ab86" stroke-width="2" stroke-linecap="round"/></g>
+  <g class="kp-ears"><circle cx="52" cy="78" r="17" fill="#b98253"/><circle cx="52" cy="78" r="9" fill="#e9b98c"/><circle cx="148" cy="78" r="17" fill="#a87244"/><circle cx="148" cy="78" r="9" fill="#e0ad7e"/></g>
   <path d="M34 70 L100 86 L166 70 L166 146 Q166 152 160 153 L100 162 L40 153 Q34 152 34 146Z" fill="#d9a970"/>
   <path d="M100 86 L166 70 L166 146 Q166 152 160 153 L100 162Z" fill="#c8925a"/>
   <path d="M34 70 L100 86 L84 104 L18 86Z" fill="#e8bd86"/><path d="M166 70 L100 86 L116 104 L182 86Z" fill="#dcae74"/>
   <g fill="#8a5a33" opacity=".55"><ellipse cx="130" cy="128" rx="7" ry="6"/><circle cx="121" cy="118" r="3"/><circle cx="128" cy="114" r="3"/><circle cx="136" cy="115" r="3"/><circle cx="141" cy="121" r="3"/></g>
   <ellipse cx="72" cy="124" rx="18" ry="10" fill="#b9824c" opacity=".55"/>
-  <text x="72" y="129" text-anchor="middle" font-size="12" font-weight="700" fill="#6b4a2e">쪽지</text>
+  <text x="72" y="129" text-anchor="middle" font-size="10" font-weight="700" fill="#6b4a2e">BEAR</text>
 </svg>`;
 
 // 글 모양: *지문*, "대사", **굵게**
@@ -30,10 +31,10 @@ export function mountKeep(root, { api, esc, toast, ICON, backHref = '#/tower', o
   // ---------- 첫 화면: 쪽지 상자 + 목록 ----------
   function homeView() {
     const names = (L.chars || []).filter((c) => c.name);
-    return `<div class="page kp" style="max-width:820px"><div class="page-head"><a class="icon-btn" href="${esc(backHref)}" aria-label="뒤로">${ICON.back}</a><div style="flex:1;min-width:0"><h1 style="margin:0">간직함</h1><div class="muted" style="font-size:13px">지우기 아까운 글과 완결 로그 · AI에게는 보내지 않아요</div></div><button class="btn primary" data-a="add">＋ 담기</button></div>
+    return `<div class="page kp" style="max-width:820px"><div class="page-head"><a class="icon-btn" href="${esc(backHref)}" aria-label="뒤로">${ICON.back}</a><div style="flex:1;min-width:0"><h1 style="margin:0">베어포켓</h1><div class="muted" style="font-size:13px">지우기 아까운 글과 완결 로그 · AI에게는 보내지 않아요</div></div><button class="btn primary" data-a="add">＋ 담기</button></div>
       <section class="kp-hero">
-        <button class="kp-box ${shaking ? 'shake' : ''}" data-a="draw" aria-label="상자에서 쪽지 꺼내기">${BOX}</button>
-        <div class="kp-hero-side">${note ? noteCard(note) : `<p class="kp-hint">${L.total ? '상자를 톡 누르면<br>쪽지가 하나 나와요.' : '아직 담은 글이 없어요.<br>「＋ 담기」나 대화의 📦 단추로 넣어 보세요.'}</p>`}
+        <button class="kp-box ${shaking ? 'shake' : ''}" data-a="draw" aria-label="베어포켓에서 쪽지 꺼내기">${BOX}</button>
+        <div class="kp-hero-side">${note ? noteCard(note) : `<p class="kp-hint">${L.total ? '주머니를 톡 누르면<br>쪽지가 하나 나와요.' : '아직 담은 글이 없어요.<br>「＋ 담기」나 대화의 📦 단추로 넣어 보세요.'}</p>`}
           ${names.length > 1 ? `<div class="kp-dchips"><span>쪽지:</span><button class="${!dchar ? 'on' : ''}" data-dchar="">모두</button>${names.map((c) => `<button class="${dchar === c.name ? 'on' : ''}" data-dchar="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>` : ''}</div>
       </section>
       <div class="kp-tools"><input class="field" id="kpQ" placeholder="제목·내용 검색" value="${esc(q)}"><button class="btn" data-a="more" aria-label="내보내기·가져오기">⋯</button></div>
@@ -55,7 +56,7 @@ export function mountKeep(root, { api, esc, toast, ICON, backHref = '#/tower', o
     const opts = `<option value="">(이름 없음)</option>${chars.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}<option value="__write">직접 적기…</option>`;
     let tab = 'text'; let chats = null;
     const draw = () => {
-      bg.innerHTML = `<div class="model-sheet kp-add" role="dialog" aria-modal="true" aria-label="간직함에 담기"><div class="vhead"><b>📦 담기</b><button class="icon-btn close" data-x aria-label="닫기">${ICON.close}</button></div>
+      bg.innerHTML = `<div class="model-sheet kp-add" role="dialog" aria-modal="true" aria-label="베어포켓에 담기"><div class="vhead"><b>📦 담기</b><button class="icon-btn close" data-x aria-label="닫기">${ICON.close}</button></div>
         <div class="ml-tabs"><button data-t="text" class="${tab === 'text' ? 'on' : ''}">글 붙여넣기</button><button data-t="file" class="${tab === 'file' ? 'on' : ''}">파일</button><button data-t="chat" class="${tab === 'chat' ? 'on' : ''}">대화방 통째로</button></div>
         ${tab !== 'chat' ? `<input class="field" id="kaT" placeholder="제목 (비우면 알아서)" maxlength="80"><div class="kp-row"><select class="field" id="kaC">${opts}</select><input class="field" id="kaCn" placeholder="캐릭터 이름" maxlength="60" hidden></div>` : ''}
         ${tab === 'text' ? '<textarea class="field" id="kaX" rows="9" placeholder="OOC 답변, 캐붕이라 못 쓴 장면, 마음에 드는 문단… 무엇이든 붙여 넣어요.\n(빈 줄로 문단이 나뉘어요)"></textarea><button class="btn primary" data-go="text">담기</button>'
@@ -94,10 +95,10 @@ export function mountKeep(root, { api, esc, toast, ICON, backHref = '#/tower', o
 
   function moreSheet() {
     const bg = document.createElement('div'); bg.className = 'sheet-bg';
-    bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="내보내기·가져오기"><div class="vhead"><b>간직함 옮기기</b><button class="icon-btn close" data-x aria-label="닫기">${ICON.close}</button></div>
-      <p class="muted kp-small">간직함은 숨숨집 전체 백업에도 같이 들어가요. 간직함만 따로 옮길 때 써요.</p>
-      <a class="btn" href="/api/keeps/export" download>⬇ 간직함 내보내기 (.json)</a>
-      <label class="btn kp-imp"><input type="file" accept=".json,application/json" hidden id="kpImp">⬆ 간직함 파일 가져오기 (더해져요)</label></div>`;
+    bg.innerHTML = `<div class="model-sheet" role="dialog" aria-modal="true" aria-label="내보내기·가져오기"><div class="vhead"><b>베어포켓 옮기기</b><button class="icon-btn close" data-x aria-label="닫기">${ICON.close}</button></div>
+      <p class="muted kp-small">베어포켓은 숨숨집 전체 백업에도 같이 들어가요. 베어포켓만 따로 옮길 때 써요.</p>
+      <a class="btn" href="/api/keeps/export" download>⬇ 베어포켓 내보내기 (.json)</a>
+      <label class="btn kp-imp"><input type="file" accept=".json,application/json" hidden id="kpImp">⬆ 베어포켓 파일 가져오기 (더해져요)</label></div>`;
     bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-x]')) bg.remove(); });
     bg.querySelector('#kpImp').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
@@ -210,7 +211,7 @@ export function mountKeep(root, { api, esc, toast, ICON, backHref = '#/tower', o
         const was = editAt; editAt = -1; toast('고쳤어요.'); draw(); if (was >= 0) jump(was); return;
       }
       if (a === 'saveinfo') { await patch({ title: root.querySelector('#kpTi').value, char_name: root.querySelector('#kpCh').value }); toast('저장했어요.'); draw(); return; }
-      if (a === 'del') { if (!confirm(`「${K.title}」을(를) 간직함에서 지울까요? 되돌릴 수 없어요.`)) return; await api(`/api/keeps/${K.id}`, { method: 'DELETE' }); K = null; toast('지웠어요.'); history.replaceState(null, '', '#/keep'); await loadList(); draw(); }
+      if (a === 'del') { if (!confirm(`「${K.title}」을(를) 베어포켓에서 지울까요? 되돌릴 수 없어요.`)) return; await api(`/api/keeps/${K.id}`, { method: 'DELETE' }); K = null; toast('지웠어요.'); history.replaceState(null, '', '#/keep'); await loadList(); draw(); }
     } catch (err) { toast(err.message || '잘 안 됐어요.'); }
   });
   window.addEventListener('scroll', onScroll, { passive: true });

@@ -1,4 +1,4 @@
-// 📦 숨숨 간직함: 지우기 아까운 글·OOC 답변·서사에 안 맞는 장면·완결 로그를 모아 두고,
+// 📦 숨숨 베어포켓: 지우기 아까운 글·OOC 답변·서사에 안 맞는 장면·완결 로그를 모아 두고,
 // 가끔 쪽지로 하나씩 꺼내 본다. AI에게는 절대 보내지 않는다 (프롬프트·기억·로어북에 안 들어감).
 // 대화방을 지워도 남도록 chats와 묶지 않는다 (from_chat은 그냥 기록).
 import { db, now, newId, settingsFor } from './db.js';
@@ -227,7 +227,7 @@ export function exportKeeps() {
   return { app: 'sumsum-keep', version: 1, at: now(), items };
 }
 export function importKeeps(data) {
-  if (data?.app !== 'sumsum-keep' || !Array.isArray(data.items)) throw new Error('간직함 파일이 아니에요.');
+  if (data?.app !== 'sumsum-keep' || !Array.isArray(data.items)) throw new Error('베어포켓 파일이 아니에요.');
   let n = 0;
   db.transaction(() => {
     for (const it of data.items) {

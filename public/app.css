@@ -2132,7 +2132,7 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
   .chat-head:has(.br-head) .model-chip { max-width: 26vw; }
 }
 
-/* 📦 간직함 */
+/* 📦 베어포켓 */
 .p-sky{--pp:#eef5ff;--pa:#8fb4e8;--pl:rgba(120,160,220,.18);--pi:#2f4160}
 .p-grid{--pp:#fbfbf7;--pa:#9bb0a0;--pl:rgba(100,140,120,.16);--pi:#2f3a33}
 .kp-hero{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:14px;align-items:center;padding:14px;border-radius:20px;background:linear-gradient(160deg,#fff4e3,#f6e3cc);border:1px solid var(--line)}
