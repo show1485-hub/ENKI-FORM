@@ -1223,7 +1223,7 @@ async function viewSettings() {
         <input class="field" type="password" data-cf="api_key" value="${esc(d.api_key || '')}" autocomplete="new-password" placeholder="${cur?.key_set ? esc(cur.key_hint) : 'sk-…'}"></label>
       ${cur?.key_set ? `<label class="row" style="gap:8px;font-size:13px"><input type="checkbox" data-cf="clear_key" ${d.clear_key ? 'checked' : ''}> 저장된 키 지우기</label>` : ''}
       <div class="mk-field"><span class="lbl">모델</span><small>${list.length ? `${list.length}개 중에서 찾기` : '↻ 를 눌러 모델 목록을 불러오거나 이름을 직접 적어요'}</small>
-        <div class="combo"><input class="field" data-cf="model" value="${esc(d.model)}" placeholder="예: google/gemini-2.5-pro" autocomplete="off" role="combobox" aria-expanded="${modelOpen && shown.length > 0}" aria-controls="modelPick">
+        <div class="combo"><input class="field" data-cf="model" value="${esc(d.model)}" placeholder="예: google/gemini-3.5-flash" autocomplete="off" role="combobox" aria-expanded="${modelOpen && shown.length > 0}" aria-controls="modelPick">
           <button type="button" class="btn" data-cmodels aria-label="모델 목록 불러오기">↻</button></div>
         ${modelOpen && shown.length ? `<div class="combo-list" id="modelPick" role="listbox">${shown.map((m) => `<button type="button" role="option" data-pickm="${esc(m.id)}"><b>${esc(m.name || m.id)}</b><span>${esc(m.id)}${price(m) ? ` · ${esc(price(m))}` : ''}</span></button>`).join('')}</div>` : ''}
         ${price(list.find((m) => m.id === d.model)) ? `<span class="model-price">${esc(price(list.find((m) => m.id === d.model)))}</span>` : ''}</div>
@@ -3565,7 +3565,7 @@ async function viewMemory(chatId) {
             <button class="opt" data-gopt="mem_inject" data-v="dropped" aria-pressed="${guide.mem_inject !== 'always' && guide.mem_inject !== 'semantic'}">잘린 부분만</button>
             <button class="opt" data-gopt="mem_inject" data-v="always" aria-pressed="${guide.mem_inject === 'always'}">항상</button>
             <button class="opt" data-gopt="mem_inject" data-v="semantic" aria-pressed="${guide.mem_inject === 'semantic'}">관련 있는 것만 (임베딩)</button></div>
-          <label style="display:flex;flex-direction:column;gap:6px;font-size:14px">요약 모델 <small class="muted">비우면 대화 모델을 그대로 써요. 싼 모델을 넣어도 돼요.</small><input class="field" id="memModel" value="${esc(guide.mem_model || '')}" placeholder="예: google/gemini-2.5-flash-lite"></label>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:14px">요약 모델 <small class="muted">비우면 대화 모델을 그대로 써요. 싼 모델을 넣어도 돼요.</small><input class="field" id="memModel" value="${esc(guide.mem_model || '')}" placeholder="예: google/gemini-3.1-flash-lite"></label>
         </section>
         <section>
           <label style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:700">단기 기억 정리 지침<textarea class="field" id="gShort" rows="6">${esc(guide.mem_short_guide)}</textarea></label>

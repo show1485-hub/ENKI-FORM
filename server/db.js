@@ -100,8 +100,8 @@ export const now = () => Date.now();
 export const newId = () => crypto.randomUUID();
 
 const DEFAULT_SETTINGS = {
-  model: 'google/gemini-2.5-flash',
-  models: [{ id: 'google/gemini-2.5-flash', label: '' }],
+  model: 'google/gemini-3.5-flash',
+  models: [{ id: 'google/gemini-3.5-flash', label: '' }],
   default_connection: '',    // 기본 연결 프로필 id // 바로 고를 수 있게 등록해 둔 모델들
   temperature: 1.0,
   krw_rate: 1400,            // 환율을 못 받아올 때·직접 입력할 때 쓰는 값
