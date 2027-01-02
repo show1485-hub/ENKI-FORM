@@ -44,36 +44,74 @@ export function mountAqua(root, { chatId, api, esc, toast, ICON, backHref }) {
   const fishes = () => (D?.tank?.fish || []).filter((f) => !f.gone);
   const wq = (w) => (w >= 75 ? '맑음' : w >= 50 ? '보통' : w >= 30 ? '탁함' : '나쁨');
 
-  function zoneY(sp) { return { top: [4, 24], bottom: [82, 94], glass: [10, 90], mid: [12, 76] }[D.species[sp]?.zone || 'mid']; }
+  function zoneY(sp) { return { top: [5, 26], bottom: [84, 94], glass: [12, 90], mid: [12, 78] }[D.species[sp]?.zone || 'mid']; }
+  const rnd = (f, k) => (hash(`${f.id}:${k}`) % 1000) / 1000;
+  // 자리(홈): 어항 전체에 고르게 흩어 놓는다. 무리 짓는 종은 같은 종끼리 한 동네.
+  function homeOf(f) {
+    const sp = D.species[f.species]; const [a, b] = zoneY(f.species);
+    const list = fishes(); const i = list.findIndex((x) => x.id === f.id);
+    const k = sp?.school ? Object.keys(D.species).indexOf(f.species) * 3.7 + rnd(f, 'h') * 0.08 : i + rnd(f, 'h') * 0.5;
+    const hx = 8 + ((k * 0.618034) % 1) * 84;
+    const hy = a + ((i * 0.381966 + rnd(f, 'y')) % 1) * (b - a);
+    return [hx, hy];
+  }
+  function pickTarget(f, p) {
+    const sp = D.species[f.species]; const [a, b] = zoneY(f.species);
+    if (sp?.zone === 'glass') { p.tx = Math.random() < 0.5 ? 3 + Math.random() * 6 : 91 + Math.random() * 6; p.ty = a + Math.random() * (b - a); return; }
+    const far = Math.random() < (f.personality === '장난꾸러기' ? 0.35 : 0.15);
+    const [hx, hy] = homeOf(f); const rx = sp?.school ? 14 : 20;
+    p.tx = far ? 4 + Math.random() * 92 : Math.max(4, Math.min(96, hx + (Math.random() * 2 - 1) * rx));
+    p.ty = far ? a + Math.random() * (b - a) : Math.max(a, Math.min(b, hy + (Math.random() * 2 - 1) * (b - a) * 0.3));
+  }
   function seed(f) {
     if (swim.has(f.id)) return swim.get(f.id);
-    const [a, b] = zoneY(f.species);
-    const p = { x: 5 + Math.random() * 85, y: a + Math.random() * (b - a), tx: 0, ty: 0, v: 0.03 + Math.random() * 0.05, dir: Math.random() < 0.5 ? 1 : -1, wait: 0 };
-    p.tx = p.x; p.ty = p.y; swim.set(f.id, p); return p;
+    const [hx, hy] = homeOf(f);
+    const p = { x: hx, y: hy, tx: 0, ty: 0, v: 0.03 + Math.random() * 0.05, dir: Math.random() < 0.5 ? 1 : -1, wait: 0, px: 0, py: 0 };
+    pickTarget(f, p); swim.set(f.id, p); return p;
+  }
+  // 서로 너무 붙으면 밀어낸다. 베타 곁은 다들 피하고, 베타 수컷끼리는 멀리.
+  function separate(list) {
+    const ps = list.map((f) => [f, seed(f)]);
+    for (const [, p] of ps) { p.px = 0; p.py = 0; }
+    for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+      const [fa, pa] = ps[i], [fb, pb] = ps[j];
+      const za = D.species[fa.species]?.zone, zb = D.species[fb.species]?.zone;
+      if ((za === 'bottom') !== (zb === 'bottom')) continue; // 바닥 친구와 헤엄 친구는 층이 달라요
+      const bet = fa.species === 'betta' || fb.species === 'betta';
+      const r = fa.species === 'betta' && fb.species === 'betta' ? 30 : bet ? 16 : fa.species === fb.species && D.species[fa.species]?.school ? 6 : 9;
+      const dx = (pb.x - pa.x), dy = (pb.y - pa.y) * 0.6, d = Math.hypot(dx, dy) || 0.01;
+      if (d >= r) continue;
+      const push = (r - d) / r * 0.06, ux = dx / d, uy = dy / d;
+      const wa = fa.species === 'betta' ? 0.3 : 1, wb = fb.species === 'betta' ? 0.3 : 1;
+      pa.px -= ux * push * wa; pa.py -= uy * push * wa; pb.px += ux * push * wb; pb.py += uy * push * wb;
+    }
   }
   function loop() {
     const tankEl = root.querySelector('.aq-fishes');
     if (!alive) return;
-    if (tankEl) for (const f of fishes()) {
+    const list = fishes();
+    if (tankEl) { separate(list); for (const f of list) {
       const p = seed(f); const el = tankEl.querySelector(`[data-fid="${f.id}"]`); if (!el) continue;
+      const [a, b] = zoneY(f.species);
       if (p.wait > 0) p.wait--;
       else if (Math.hypot(p.tx - p.x, p.ty - p.y) < 1) {
-        const [a, b] = zoneY(f.species);
-        p.tx = D.species[f.species]?.zone === 'glass' ? (Math.random() < 0.5 ? 3 : 92) : 3 + Math.random() * 90;
-        p.ty = a + Math.random() * (b - a);
-        p.wait = Math.random() < 0.3 ? 40 + Math.random() * 120 : 0;
+        pickTarget(f, p);
+        p.wait = Math.random() < 0.35 ? 40 + Math.random() * 140 : 0;
         const sick = f.health < 30; p.v = (sick ? 0.015 : 0.03) + Math.random() * (f.personality === '장난꾸러기' ? 0.09 : 0.05);
       } else {
         const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
         p.x += (dx / d) * p.v * 1.4; p.y += (dy / d) * p.v * 0.8;
         if (Math.abs(dx) > 0.5) p.dir = dx > 0 ? 1 : -1;
       }
+      // 밀려나기: 가던 길이 막히면 목표도 살짝 옮긴다
+      if (p.px || p.py) { p.x += p.px; p.y += p.py; if (Math.hypot(p.px, p.py) > 0.03) { p.tx += p.px * 8; p.ty += p.py * 8; } }
+      p.x = Math.max(3, Math.min(97, p.x)); p.y = Math.max(a, Math.min(b, p.y));
+      p.tx = Math.max(3, Math.min(97, p.tx)); p.ty = Math.max(a, Math.min(b, p.ty));
       el.style.left = `${p.x}%`; el.style.top = `${p.y}%`;
       el.firstElementChild.style.transform = `scaleX(${faceLeft(f, D.species[f.species]) ? -p.dir : p.dir})`;
-    }
+    } }
     raf = requestAnimationFrame(loop);
   }
-
   function decorLayer(items, layer) {
     return items.filter((d) => (D.decor[d.k]?.[1] || 'mid') === layer).map((d) => {
       const w = ((DW[d.k] || 120) * 0.13).toFixed(1);
