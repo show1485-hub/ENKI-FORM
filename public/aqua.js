@@ -25,11 +25,12 @@ const BASE = { guppy: 10, platy: 8, molly: 8.6, sword: 11, neon: 7.4, tetra: 7, 
 // 그림 크기 (꾸밈 너비 계산용)
 const DW = { 'back-0': 168, 'back-1': 199, 'back-2': 99, 'back-3': 72, 'back-4': 89, 'midp-0': 156, 'midp-1': 69, 'midp-2': 88, 'decor-0': 200, 'decor-1': 79, 'decor-2': 211, 'decor-3': 160, 'decor-4': 134, 'decor-5': 120, 'decor-6': 152, 'front-0': 147, 'front-1': 79, 'front-2': 86, 'fx-0': 37 };
 const hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-const isFry = (f, sp) => f.size < 40 && sp?.live;
+const isFry = (f, sp) => f.size < 40 && (sp?.live || sp?.eggs);
+const frySrc = (f, sp) => sp?.fry ? sp.fry[Math.min(sp.fry.length - 1, Math.floor(f.size / (40 / sp.fry.length)))] : `fry-${hash(f.id) % 3}`;
 // 물고기 그림: 스프라이트(왼쪽을 본다) 또는 예전 SVG(오른쪽을 본다)
 export function fishPic(f, sp, px) {
   const w = px ? `width:${px}px` : 'width:100%';
-  if (isFry(f, sp)) return `<img class="aq-sprite" src="/art/fish/fry-${hash(f.id) % 3}.webp" alt="" draggable="false" style="${w}">`;
+  if (isFry(f, sp)) return `<img class="aq-sprite" src="/art/fish/${frySrc(f, sp)}.webp" alt="" draggable="false" style="${w}">`;
   if (f.look) return `<img class="aq-sprite" src="/art/fish/${f.look}.webp" alt="" draggable="false" style="${w}">`;
   return fishSvg(f, px || 40).replace('<svg ', `<svg class="aq-svg" style="${w};height:auto" `);
 }
@@ -89,7 +90,7 @@ export function mountAqua(root, { chatId, api, esc, toast, ICON, backHref }) {
       <div class="aq-layer back">${decorLayer(items, 'back')}</div><div class="aq-layer mid">${decorLayer(items, 'mid')}</div>
       <div class="aq-fishes">${fishes().map((f) => {
         const sp = D.species[f.species];
-        const cq = ((BASE[f.species] || 9) * (isFry(f, sp) ? 0.8 : f.look === 'topaz-1' ? 1.2 : 1) * (0.4 + (f.size / 100) * 0.6)).toFixed(2);
+        const cq = ((BASE[f.species] || 9) * (isFry(f, sp) ? (sp.fry ? 1 : 0.8) : f.look === 'topaz-1' ? 1.2 : 1) * (0.4 + (f.size / 100) * 0.6)).toFixed(2);
         return `<button class="aq-fish ${sel === f.id ? 'on' : ''} ${f.health < 30 ? 'sick' : ''}" data-fid="${f.id}" style="left:${seed(f).x}%;top:${seed(f).y}%;width:max(${cq}cqw,${(cq * 2.6).toFixed(1)}px)" aria-label="${esc(label(f))}"><span>${fishPic(f, sp)}</span></button>`;
       }).join('')}</div>
       <div class="aq-layer front">${decorLayer(items, 'front')}</div>${sparkle}</div>

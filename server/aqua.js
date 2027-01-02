@@ -25,7 +25,8 @@ export const SPECIES = {
   shrimp: { name: '새우', temp: [20, 27], load: 0.2, grow: 30, peace: true, zone: 'bottom', nosex: true, tip: '작은 청소부. 수질에 예민해요.', looks: [L('shrimp-0', '체리'), L('shrimp-1', '크리스탈 레드'), L('shrimp-2', '블루 벨벳'), L('shrimp-3', '옐로우'), L('shrimp-4', '블랙')] },
   snail: { name: '달팽이', temp: [18, 28], load: 0.2, grow: 30, peace: true, zone: 'bottom', nosex: true, tip: '남은 먹이와 이끼를 치워 줘요. 느긋해요.', looks: [L('snail-0', '골드 미스터리'), L('snail-1', '램즈혼'), L('snail-2', '제브라 네리나이트'), L('snail-3', '핑크 램즈혼')] },
   betta: { name: '베타', temp: [24, 30], load: 1.5, grow: 50, peace: false, zone: 'top', colors: ['#d9304f', '#3d5bd9', '#f2f2f2', '#7a2bd9'], tip: '수컷끼리는 싸워요. 지느러미 화려한 구피 수컷을 쫓기도 해요.' },
-  goldfish: { name: '금붕어', temp: [16, 24], load: 3, grow: 60, peace: true, zone: 'mid', colors: ['#ff8c1a', '#ff5a1f', '#f2f2f2'], tip: '찬물을 좋아하고 물을 빨리 더럽혀요. 열대어와는 온도가 안 맞아요.' }
+  goldfish: { name: '금붕어', temp: [16, 24], load: 3, grow: 60, eggs: true, peace: true, zone: 'mid', colors: ['#ff8c1a', '#ff5a1f', '#f2f2f2'], fry: ['gold-fry-0', 'gold-fry-1', 'gold-fry-2', 'gold-fry-3'], tip: '찬물을 좋아하고 물을 빨리 더럽혀요. 열대어와는 온도가 안 맞아요. 암수가 건강하면 알을 낳아요.',
+    looks: [L('gold-wakin-0', '와킨 홍백'), L('gold-wakin-1', '와킨 황금'), L('gold-ryukin-0', '류킨 칼리코'), L('gold-ryukin-1', '류킨 홍백'), L('gold-ranchu-0', '난주 주황'), L('gold-ranchu-1', '난주 홍백'), L('gold-oranda-0', '오란다 홍백'), L('gold-oranda-1', '오란다 흑등'), L('gold-demekin-0', '데메킨 주황'), L('gold-demekin-1', '데메킨 블랙'), L('gold-tancho-0', '단정'), L('gold-tancho-1', '단정 크림'), L('gold-shogun-0', '쇼군 홍백'), L('gold-shogun-1', '쇼군 블랙'), L('gold-ribbon-0', '리본테일 홍백'), L('gold-ribbon-1', '리본테일 화이트'), L('gold-fancy-0', '칼리코 팬시'), L('gold-fancy-1', '블루 팬시'), L('gold-fancy-2', '초콜릿 팬시'), L('gold-fancy-3', '골드 팬시')] }
 };
 // 꾸미기: 수초·장식물 (그림 키 → 이름, 층)
 export const DECOR = {
@@ -126,12 +127,13 @@ export function tick(t) {
       if (x.hunger < 65 && t.water > 45 && x.size < 100) x.size = clamp(x.size + h * (100 / (sp.grow * 24)) * (x.size < 30 ? 1.6 : 1), 0, 100);
     }
     // 번식: 난태생 암컷(다 자람) + 같은 종 수컷, 건강할 때 하루에 약 8%
-    if (alive(t).length < 60) for (const mom of alive(t).filter((x) => SPECIES[x.species].live && x.sex === 'f' && x.size >= 75 && x.health > 70)) {
+    if (alive(t).length < 60) for (const mom of alive(t).filter((x) => (SPECIES[x.species].live || SPECIES[x.species].eggs) && x.sex === 'f' && x.size >= 75 && x.health > 70)) {
       const dad = alive(t).find((x) => x.species === mom.species && x.sex === 'm' && x.size >= 70);
-      if (!dad || Math.random() > 0.08 * (h / 24)) continue;
-      const n = 2 + Math.floor(Math.random() * 5);
+      const egg = !!SPECIES[mom.species].eggs;
+      if (!dad || Math.random() > (egg ? 0.04 : 0.08) * (h / 24)) continue;
+      const n = egg ? 3 + Math.floor(Math.random() * 6) : 2 + Math.floor(Math.random() * 5);
       for (let i = 0; i < n && alive(t).length < 60; i++) t.fish.push(newFish(mom.species, { size: 8, born: at, parents: [mom.id, dad.id], prefer: [mom.look, dad.look], color: Math.random() < 0.5 ? mom.color : dad.color }));
-      log(t, `🍼 ${label(mom)}가 새끼 ${n}마리를 낳았어요! (아빠: ${label(dad)})`, at);
+      log(t, egg ? `🥚 ${label(mom)}가 알을 낳았고, 새끼 ${n}마리가 깨어났어요! (아빠: ${label(dad)})` : `🍼 ${label(mom)}가 새끼 ${n}마리를 낳았어요! (아빠: ${label(dad)})`, at);
     }
   }
   for (const x of alive(t)) if (x.health < 30 && !x.sick) { x.sick = true; log(t, `🤒 ${label(x)}가 기운이 없어요. 먹이와 물을 살펴 주세요.`); } else if (x.health >= 60 && x.sick) { x.sick = false; log(t, `🌱 ${label(x)}가 다시 기운을 차렸어요.`); }
@@ -236,6 +238,6 @@ export function aquaTail(chatId) {
   if (!c?.aqua_story) return '';
   const t = getTank(chatId); if (!t) return '';
   const s = summary(t);
-  const big = t.log.filter((l) => /🍼|🤒|다 자랐|합사|분양/.test(l.text) && now() - l.t < 3 * 24 * H).slice(-2).map((l) => l.text.replace(/^[^\s]+\s/, '')).join(' / ');
+  const big = t.log.filter((l) => /🍼|🥚|🤒|다 자랐|합사|분양/.test(l.text) && now() - l.t < 3 * 24 * H).slice(-2).map((l) => l.text.replace(/^[^\s]+\s/, '')).join(' / ');
   return `[수족관 — 둘이 같이 키우는 어항 「${t.name}」: ${s.line}, 수질 ${s.wq}${big ? `. 최근: ${big}` : ''}. 자연스러울 때만 떠올린다]`;
 }
