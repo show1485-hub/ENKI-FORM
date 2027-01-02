@@ -38,7 +38,7 @@ const faceLeft = (f, sp) => !!(f.look || isFry(f, sp));
 const lookName = (f, sp) => { const n = sp?.looks?.find((l) => l.k === f.look)?.n || ''; return n === sp?.name ? '' : n; };
 
 export function mountAqua(root, { chatId, api, esc, toast, ICON, backHref }) {
-  let D = null; let sel = null; let tab = 'fish'; let shop = false; let deco = null; const shopLook = {}; let visit = null; let busy = ''; let alive = true; let raf = 0;
+  let view = (() => { try { return localStorage.getItem('aqView') || 'scene'; } catch { return 'scene'; } })(); let D = null; let sel = null; let tab = 'fish'; let shop = false; let deco = null; const shopLook = {}; let visit = null; let busy = ''; let alive = true; let raf = 0;
   const swim = new Map(); // id → {x,y,tx,ty,v,dir}
   const label = (f) => f.name || `이름 없는 ${D.species[f.species]?.name || '물고기'}`;
   const fishes = () => (D?.tank?.fish || []).filter((f) => !f.gone);
@@ -119,7 +119,15 @@ export function mountAqua(root, { chatId, api, esc, toast, ICON, backHref }) {
       return `${bub}<img class="aq-dec ${deco?.pick === d.id ? 'on' : ''}" data-did="${d.id}" src="/art/fish/${d.k}.webp" alt="" draggable="false" style="left:${d.x}%;width:${w}%;${d.flip ? 'transform:translateX(-50%) scaleX(-1)' : ''}">`;
     }).join('');
   }
+  function sceneView() {
+    const t = D.tank;
+    return `<section class="aq-stage scene"><img class="aq-room" src="/art/aqua-scene.webp" srcset="/art/aqua-scene-s.webp 836w, /art/aqua-scene.webp 1672w" sizes="(max-width:820px) 100vw, 820px" alt="${esc(t.name)} 어항" draggable="false">
+      <div class="aq-scene-water" style="--murk:${(100 - t.water) / 100}"></div>
+      <div class="aq-name"><b>${esc(t.name)}</b><small>${t.liters}L · ${t.temp}℃</small></div>
+      <button class="aq-viewbtn" data-a="view" aria-label="물고기 헤엄 보기">🐟 헤엄 보기</button></section>`;
+  }
   function tankView() {
+    if (view === 'scene' && !deco) return sceneView();
     const t = D.tank;
     const items = deco ? deco.items : (t.decor || []);
     const sparkle = t.water >= 88 && !deco ? `<span class="aq-spark" style="left:18%;top:20%"><img src="/art/fish/fx-3.webp" alt=""></span><span class="aq-spark" style="left:66%;top:12%;animation-delay:1.6s"><img src="/art/fish/fx-2.webp" alt=""></span>` : '';
@@ -132,7 +140,7 @@ export function mountAqua(root, { chatId, api, esc, toast, ICON, backHref }) {
         return `<button class="aq-fish ${sel === f.id ? 'on' : ''} ${f.health < 30 ? 'sick' : ''}" data-fid="${f.id}" style="left:${seed(f).x}%;top:${seed(f).y}%;width:max(${cq}cqw,${(cq * 2.6).toFixed(1)}px)" aria-label="${esc(label(f))}"><span>${fishPic(f, sp)}</span></button>`;
       }).join('')}</div>
       <div class="aq-layer front">${decorLayer(items, 'front')}</div>${sparkle}</div>
-      <div class="aq-name"><b>${esc(t.name)}</b><small>${t.liters}L · ${t.temp}℃</small></div>${deco ? '<div class="aq-deco-hint">꾸미는 중 · 끌어서 옮기고 눌러서 골라요</div>' : ''}</section>`;
+      <div class="aq-name"><b>${esc(t.name)}</b><small>${t.liters}L · ${t.temp}℃</small></div>${deco ? '' : '<button class="aq-viewbtn" data-a="view" aria-label="그림으로 보기">🖼 그림으로</button>'}${deco ? '<div class="aq-deco-hint">꾸미는 중 · 끌어서 옮기고 눌러서 골라요</div>' : ''}</section>`;
   }
   const LAYERS = [['back', '뒤쪽 수초'], ['mid', '가운데 수초·장식물'], ['front', '앞쪽 수초']];
   function decoView() {
@@ -163,12 +171,25 @@ export function mountAqua(root, { chatId, api, esc, toast, ICON, backHref }) {
       <textarea class="field" id="aqNote" rows="2" placeholder="관찰 메모 (예: 꼬리 색이 진해졌다)">${esc(f.notes || '')}</textarea>
       <div class="aq-row"><button class="btn" data-a="rename">✏️ 이름 짓기</button><button class="btn" data-a="note">메모 저장</button><button class="btn" data-a="rehome">👋 분양</button></div></section>`;
   }
+  const CATS = [
+    ['territory', '⚔️ 영역 고기', '베타·라미레지는 자기 자리를 지켜요. 같은 종끼리나 서로 같이 두면 싸워요. 따로 키우는 게 좋아요.'],
+    ['school', '🐟 무리 고기', '여럿이 모여 다녀야 마음이 편해요.'],
+    ['swim', '🐠 헤엄 고기', ''],
+    ['bottom', '🦐 바닥·청소 친구', '바닥과 유리를 돌며 남은 먹이와 이끼를 치워요.']
+  ];
+  const catOf = (sp) => sp.territory ? 'territory' : sp.school && sp.zone !== 'bottom' ? 'school' : (sp.zone === 'bottom' || sp.zone === 'glass') ? 'bottom' : 'swim';
   function listView() {
     const f = fishes();
     const groups = {};
     for (const x of f) (groups[x.species] = groups[x.species] || []).push(x);
+    const chips = (xs) => xs.map((x) => `<button class="aq-chip ${sel === x.id ? 'on' : ''} ${x.health < 30 ? 'sick' : ''}" data-sel="${x.id}">${fishPic(x, D.species[x.species], 44)}<span>${esc(x.name || '이름 없음')}${SEX[x.sex] ? ` ${SEX[x.sex]}` : ''}</span>${x.size < 40 ? '<em>새끼</em>' : ''}</button>`).join('');
+    const body = CATS.map(([c, title, note]) => {
+      const ks = Object.keys(groups).filter((k) => catOf(D.species[k]) === c); if (!ks.length) return '';
+      const n = ks.reduce((a, k) => a + groups[k].length, 0);
+      return `<section class="aq-cat aq-cat-${c}"><h2>${title} <small>${n}</small></h2>${note ? `<p class="aq-cat-note">${note}</p>` : ''}${ks.map((k) => `<section class="aq-group"><h3>${D.species[k].name} ${groups[k].length}</h3><div class="aq-grid">${chips(groups[k])}</div></section>`).join('')}</section>`;
+    }).join('');
     return `<div class="ml-tabs"><button data-tab="fish" class="${tab === 'fish' ? 'on' : ''}">물고기 ${f.length}</button><button data-tab="log" class="${tab === 'log' ? 'on' : ''}">기록</button></div>
-      ${tab === 'fish' ? Object.entries(groups).map(([k, xs]) => `<section class="aq-group"><h3>${D.species[k].name} ${xs.length}</h3><div class="aq-grid">${xs.map((x) => `<button class="aq-chip ${sel === x.id ? 'on' : ''} ${x.health < 30 ? 'sick' : ''}" data-sel="${x.id}">${fishPic(x, D.species[x.species], 44)}<span>${esc(x.name || '이름 없음')}${SEX[x.sex] ? ` ${SEX[x.sex]}` : ''}</span>${x.size < 40 ? '<em>새끼</em>' : ''}</button>`).join('')}</div></section>`).join('') || '<p class="ml-empty">어항이 비었어요. 🐟 데려오기로 친구를 들여 보세요.</p>'
+      ${tab === 'fish' ? body || '<p class="ml-empty">어항이 비었어요. 🐟 데려오기로 친구를 들여 보세요.</p>'
       : `<ol class="aq-log">${D.tank.log.slice().reverse().map((l) => `<li><small>${new Date(l.t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>${esc(l.text)}</li>`).join('')}</ol>`}
       <label class="mv-check aq-opt"><input type="checkbox" data-story ${D.story ? 'checked' : ''}><span><b>어항을 이야기에 남기기</b><small>어항 한 줄과 최근 큰일(새끼·합사 등)이 본 이야기에 짧게 붙어요.</small></span></label>`;
   }
@@ -208,6 +229,7 @@ export function mountAqua(root, { chatId, api, esc, toast, ICON, backHref }) {
     if (['feed', 'water', 'clean'].includes(a)) return doAct(a);
     if (a === 'temp') { const v = prompt('몇 도로 맞출까요? (16~32℃)', D.tank.temp); if (v != null) doAct('temp', { temp: v }); return; }
     if (a === 'shop') { shop = true; draw(); return; }
+    if (a === 'view') { view = view === 'scene' ? 'swim' : 'scene'; try { localStorage.setItem('aqView', view); } catch {} draw(); return; }
     if (a === 'deco') { sel = null; deco = { items: (D.tank.decor || []).map((x) => ({ ...x })), pick: null }; draw(); root.querySelector('.aq-stage')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (deco) {
       const cur = deco.items.find((x) => x.id === deco.pick);

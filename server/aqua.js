@@ -18,13 +18,13 @@ export const SPECIES = {
   sword: { name: '소드테일', temp: [22, 28], load: 1.5, grow: 40, live: true, peace: true, zone: 'mid', tip: '수컷 꼬리 아래가 칼처럼 길어요. 새끼를 낳아요.', looks: [L('sword-0', '레드'), L('sword-1', '블랙')] },
   neon: { name: '네온테트라', temp: [22, 27], load: 0.6, grow: 40, school: 6, peace: true, zone: 'mid', tip: '여섯 마리 넘게 무리 지어 있어야 편해해요.', looks: [L('neon-0', '네온테트라'), L('neon-1', '네온테트라')] },
   tetra: { name: '테트라', temp: [22, 27], load: 0.7, grow: 40, school: 6, peace: true, zone: 'mid', tip: '무리 지어 다니는 작은 고기. 여섯 마리 넘게 같이 두면 좋아요.', looks: [L('tetra-0', '실버'), L('tetra-1', '핑크'), L('tetra-2', '골드')] },
-  ram: { name: '라미레지', temp: [26, 30], load: 1.2, grow: 50, peace: true, zone: 'mid', tip: '따뜻하고 깨끗한 물을 좋아하는 작은 시클리드예요.', looks: [L('ram-0', '골드'), L('ram-1', '일렉트릭 블루')] },
+  ram: { name: '라미레지', temp: [26, 30], load: 1.2, grow: 50, peace: true, zone: 'mid', territory: true, tip: '영역 동물이에요. 따뜻하고 깨끗한 물을 좋아하고, 한 쌍만 넓은 어항에서 키워요.', looks: [L('ram-0', '골드'), L('ram-1', '일렉트릭 블루')] },
   cory: { name: '코리도라스', temp: [22, 27], load: 1.2, grow: 45, school: 3, peace: true, zone: 'bottom', tip: '바닥 청소부. 세 마리 넘게 같이 있으면 좋아해요.', looks: [L('cory-0', '페퍼드'), L('cory-1', '판다'), L('cory-2', '알비노')] },
   ancistrus: { name: '안시', temp: [22, 28], load: 1.6, grow: 60, peace: true, zone: 'glass', tip: '유리와 유목에 붙어 이끼를 갉아 먹어요. 유목을 좋아해요.', looks: [L('ancistrus-0', '롱핀 옐로우'), L('ancistrus-1', '스타라이트'), L('ancistrus-2', '알비노')] },
   oto: { name: '오토싱', temp: [22, 27], load: 0.6, grow: 45, peace: true, zone: 'glass', tip: '유리와 잎의 이끼를 먹어요.', looks: [L('oto-0', '오토싱'), L('oto-1', '오토싱')] },
   shrimp: { name: '새우', temp: [20, 27], load: 0.2, grow: 30, peace: true, zone: 'bottom', nosex: true, tip: '작은 청소부. 수질에 예민해요.', looks: [L('shrimp-0', '체리'), L('shrimp-1', '크리스탈 레드'), L('shrimp-2', '블루 벨벳'), L('shrimp-3', '옐로우'), L('shrimp-4', '블랙')] },
   snail: { name: '달팽이', temp: [18, 28], load: 0.2, grow: 30, peace: true, zone: 'bottom', nosex: true, tip: '남은 먹이와 이끼를 치워 줘요. 느긋해요.', looks: [L('snail-0', '골드 미스터리'), L('snail-1', '램즈혼'), L('snail-2', '제브라 네리나이트'), L('snail-3', '핑크 램즈혼')] },
-  betta: { name: '베타', temp: [24, 30], load: 1.5, grow: 50, peace: false, zone: 'top', colors: ['#d9304f', '#3d5bd9', '#f2f2f2', '#7a2bd9'], tip: '수컷끼리는 싸워요. 지느러미 화려한 구피 수컷을 쫓기도 해요.',
+  betta: { name: '베타', temp: [24, 30], load: 1.5, grow: 50, peace: false, territory: true, zone: 'top', colors: ['#d9304f', '#3d5bd9', '#f2f2f2', '#7a2bd9'], tip: '수컷끼리는 싸워요. 지느러미 화려한 구피 수컷을 쫓기도 해요.',
     looks: [L('betta-0', '레드 크라운테일'), L('betta-1', '로열 블루'), L('betta-2', '플래티넘 화이트'), L('betta-3', '블랙 레드'), L('betta-4', '레드 마블'), L('betta-5', '라벤더'), L('betta-6', '골드'), L('betta-7', '블랙 터콰이즈'), L('betta-8', '핑크'), L('betta-9', '갤럭시')] },
   goldfish: { name: '금붕어', temp: [16, 24], load: 3, grow: 60, eggs: true, peace: true, zone: 'mid', colors: ['#ff8c1a', '#ff5a1f', '#f2f2f2'], fry: ['gold-fry-0', 'gold-fry-1', 'gold-fry-2', 'gold-fry-3'], tip: '찬물을 좋아하고 물을 빨리 더럽혀요. 열대어와는 온도가 안 맞아요. 암수가 건강하면 알을 낳아요.',
     looks: [L('gold-wakin-0', '와킨 홍백'), L('gold-wakin-1', '와킨 황금'), L('gold-ryukin-0', '류킨 칼리코'), L('gold-ryukin-1', '류킨 홍백'), L('gold-ranchu-0', '난주 주황'), L('gold-ranchu-1', '난주 홍백'), L('gold-oranda-0', '오란다 홍백'), L('gold-oranda-1', '오란다 흑등'), L('gold-demekin-0', '데메킨 주황'), L('gold-demekin-1', '데메킨 블랙'), L('gold-tancho-0', '단정'), L('gold-tancho-1', '단정 크림'), L('gold-shogun-0', '쇼군 홍백'), L('gold-shogun-1', '쇼군 블랙'), L('gold-ribbon-0', '리본테일 홍백'), L('gold-ribbon-1', '리본테일 화이트'), L('gold-fancy-0', '칼리코 팬시'), L('gold-fancy-1', '블루 팬시'), L('gold-fancy-2', '초콜릿 팬시'), L('gold-fancy-3', '골드 팬시')] }
@@ -93,6 +93,8 @@ export function compat(t, species) {
   if (species === 'goldfish' && f.some((x) => x.species !== 'goldfish')) warn.push('금붕어는 찬물 고기라 열대어와 온도가 안 맞아요.');
   if (species !== 'goldfish' && has('goldfish')) warn.push('어항에 금붕어가 있어요. 온도가 안 맞고, 작은 고기는 먹힐 수 있어요.');
   if (species === 'betta' && has('betta')) warn.push('베타끼리, 특히 수컷끼리는 싸워요.');
+  if (species === 'ram' && has('ram')) warn.push('라미레지는 영역 동물이라 좁은 어항에서 서로 싸워요. 한 쌍만 넓은 어항에서 키우는 게 좋아요.');
+  if ((species === 'ram' && has('betta')) || (species === 'betta' && has('ram'))) warn.push('베타와 라미레지는 둘 다 영역 동물이라 같이 두면 싸워요.');
   if (species === 'betta' && has('guppy')) warn.push('베타가 꼬리 화려한 구피 수컷을 쫓을 수 있어요.');
   if (species === 'guppy' && has('betta')) warn.push('어항의 베타가 구피 수컷 꼬리를 쫓을 수 있어요.');
   if (species === 'shrimp' && (has('betta') || has('goldfish'))) warn.push('새우는 베타·금붕어에게 간식이 될 수 있어요.');
