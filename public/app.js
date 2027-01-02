@@ -3573,7 +3573,7 @@ async function viewMemory(chatId) {
       <div class="mem-cols">
         <section><h2>장기 기억</h2>${d.longs.length ? d.longs.map(memCard).join('') : `<div class="empty">단기 기억이 ${guide.mem_long_every}개 모이면 (${longEveryTurns}턴마다) 장기 기억이 생겨요.</div>`}</section>
         <section><h2>단기 기억</h2>
-          <div class="mcard pending"><b style="flex:1;font-size:14px">단기 기억 #${ns.no}</b><span class="muted" style="font-size:12px">${ns.start}~${ns.end}턴 · ${ns.done}/${ns.done + ns.left}턴 진행 중</span></div>
+          <div class="mcard pending"><b style="flex:1;font-size:14px">단기 기억 #${ns.no} <small class="muted" style="font-weight:400">${ns.left ? '만드는 중' : '만들 차례 · 아직 안 만들어졌어요'}</small></b><span class="muted" style="font-size:12px">${ns.start}~${ns.end}턴 · ${ns.done}/${ns.done + ns.left}턴 ${ns.left ? '진행 중' : '다 참'}</span></div>
           ${d.shorts.map(memCard).join('')}
         </section>
       </div>
@@ -3594,7 +3594,7 @@ async function viewMemory(chatId) {
           ${stepper('단기 기억 길이', `한 개에 ${guide.mem_short_len}자 안팎`, 'mem_short_len', 10, 50, 400, '자')}
           ${stepper('장기 기억 주기', `단기 기억 ${guide.mem_long_every}개 = ${longEveryTurns}턴마다 1개`, 'mem_long_every', 1, 2, 6, '개')}
           ${stepper('장기 기억 길이', `한 개에 ${guide.mem_long_len}자 안팎`, 'mem_long_len', 50, 100, 1000, '자')}
-          <div class="row"><div class="lab">대화에 넣는 기억<small>잘린 부분만: 이미 기록에 있는 내용은 빼서 토큰을 아껴요</small></div>
+          <div class="row row-opts"><div class="lab">대화에 넣는 기억<small>잘린 부분만: 이미 기록에 있는 내용은 빼서 토큰을 아껴요</small></div>
             <button class="opt" data-gopt="mem_inject" data-v="dropped" aria-pressed="${guide.mem_inject !== 'always' && guide.mem_inject !== 'semantic'}">잘린 부분만</button>
             <button class="opt" data-gopt="mem_inject" data-v="always" aria-pressed="${guide.mem_inject === 'always'}">항상</button>
             <button class="opt" data-gopt="mem_inject" data-v="semantic" aria-pressed="${guide.mem_inject === 'semantic'}">관련 있는 것만 (임베딩)</button></div>

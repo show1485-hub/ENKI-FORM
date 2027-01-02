@@ -41,3 +41,14 @@ test('이어서 쓰기: 마지막이 답변이면 차례 표시와 이어 쓰라
   assert.match(last.content, /이어지는 다음 답변/);
   assert.match(last.content, /희의 말과 행동은 대신 쓰지 않는다/);
 });
+
+test('보조 작업 키: .env 키가 없어도 오픈라우터 연결에 든 키를 쓴다, 지운 연결 id는 대화 연결로', async () => {
+  const { saveConnection, resolve, resolveAux } = await import('../server/connections.js');
+  const old = process.env.OPENROUTER_API_KEY; delete process.env.OPENROUTER_API_KEY;
+  try {
+    saveConnection(null, { name: '오라', provider: 'openrouter', api_key: 'sk-or-test-1234', model: 'google/gemini-3.5-flash' });
+    assert.equal(resolve('google/gemini-3.5-flash').apiKey, 'sk-or-test-1234', '모델 이름만 적힌 예전 설정도 키를 찾는다');
+    const gone = resolveAux('deleted-connection-id', { connection_id: null, model: '' });
+    assert.ok(gone.apiKey, '지운 연결이면 대화 연결(기본 연결)로');
+  } finally { if (old) process.env.OPENROUTER_API_KEY = old; }
+});

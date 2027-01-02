@@ -122,8 +122,15 @@ export function migrateConnections() {
 
 // 실제로 부를 곳: { kind, base, apiKey, model, reasoning, connId, name }
 // spec: 연결 id 또는 모델 이름(예전 방식, 오픈라우터 + .env 키)
+// 오픈라우터 키: .env → 기본 연결(오픈라우터) → 키가 든 아무 오픈라우터 연결
+function anyOpenRouterKey() {
+  if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
+  const d = getConnection(getSettings().default_connection);
+  if (d?.provider === 'openrouter' && openKey(d.api_key)) return openKey(d.api_key);
+  return listConnections().map((x) => (x.provider === 'openrouter' ? openKey(x.api_key) : '')).find(Boolean) || '';
+}
 export function resolve(spec) {
-  const envKey = process.env.OPENROUTER_API_KEY || '';
+  const envKey = anyOpenRouterKey();
   const c = getConnection(spec);
   if (c) {
     const key = openKey(c.api_key) || (c.provider === 'openrouter' ? envKey : '');
@@ -141,7 +148,9 @@ export function resolveChat(chat) {
 }
 // 보조 작업(기억·커뮤니티·도우미): 설정값이 비어 있으면 그 대화의 연결을 따른다
 export function resolveAux(spec, chat) {
-  return spec ? resolve(spec) : resolveChat(chat);
+  // 비어 있거나, 지운 연결 id가 남아 있으면(모델 이름 꼴이 아니면) 그 대화의 연결을 따른다
+  if (!spec || (!getConnection(spec) && !String(spec).includes('/'))) return resolveChat(chat);
+  return resolve(spec);
 }
 
 // 연결의 모델 목록 불러오기
