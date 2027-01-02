@@ -27,3 +27,22 @@ test('합사 경고와 돌보기', () => {
   assert.match(r.msg, /먹이/);
   assert.match(aquaTail(chat), /구피 2, 코리도라스 3/);
 });
+test('모습(품종)과 꾸미기', () => {
+  const chat = mkChat();
+  const t = createTank(chat, {});
+  const guppies = t.fish.filter((f) => f.species === 'guppy');
+  const female = ['banana-0', 'banana-1', 'topaz-0'];
+  for (const g of guppies) assert.equal(female.includes(g.look), g.sex === 'f', '구피 암수는 모습이 달라요');
+  assert.ok(t.decor.length > 3, '처음부터 수초가 있어요');
+  const r = act(chat, 'decor', { items: [{ k: 'decor-2', x: 140 }, { k: '없는것', x: 5 }, { k: 'back-1', x: 30, flip: 1 }] });
+  assert.equal(r.tank.decor.length, 2);
+  assert.equal(r.tank.decor[0].x, 100);
+  assert.equal(r.tank.decor[1].flip, true);
+  const a = act(chat, 'add', { species: 'shrimp', count: 3 });
+  assert.ok(a.tank.fish.filter((f) => f.species === 'shrimp').every((f) => f.look?.startsWith('shrimp-') && f.sex === '?'));
+  // 예전 어항(모습·꾸밈 없음)도 채워진다
+  const old = getTank(chat); delete old.decor; old.fish.forEach((f) => delete f.look);
+  db.prepare('UPDATE aquarium SET data = ? WHERE chat_id = ?').run(JSON.stringify(old), chat);
+  const up = act(chat, 'clean').tank;
+  assert.ok(up.decor.length && up.fish.every((f) => f.look));
+});

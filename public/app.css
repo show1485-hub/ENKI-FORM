@@ -2013,14 +2013,14 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .aq{display:flex;flex-direction:column;gap:12px}
 .aq-stage{position:relative;border-radius:18px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.18);user-select:none;-webkit-user-select:none}
 .aq-room{display:block;width:100%;height:auto;image-rendering:pixelated}
-.aq-tank{position:absolute;left:22.3%;top:31.5%;width:56.6%;height:43%}
+.aq-tank{position:absolute;left:22.3%;top:31.5%;width:56.6%;height:43%;container-type:inline-size;overflow:hidden}
 .aq-water{position:absolute;inset:0;background:linear-gradient(180deg,rgba(90,140,230,.16),rgba(40,80,170,.22));backdrop-filter:blur(.6px);-webkit-backdrop-filter:blur(.6px);box-shadow:inset 0 0 30px rgba(20,40,100,calc(var(--murk) * .7))}
 .aq-water::after{content:'';position:absolute;inset:0;background:rgba(120,140,60,calc(var(--murk) * .45))}
-.aq-fishes{position:absolute;inset:0}
+.aq-fishes{position:absolute;inset:0;z-index:3}
 .aq-fish{position:absolute;padding:0;border:0;background:none;transform:translate(-50%,-50%);cursor:pointer;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
 .aq-fish>span{display:block;transition:transform .35s ease}
-.aq-fish svg{display:block;animation:aqWag 1.2s ease-in-out infinite}
-.aq-fish.on svg{filter:drop-shadow(0 0 4px #fff) drop-shadow(0 0 2px #ffe27a)}
+.aq-fish svg,.aq-fish .aq-sprite{display:block;animation:aqWag 1.2s ease-in-out infinite}
+.aq-fish.on .aq-sprite,.aq-fish.on svg{filter:drop-shadow(0 0 4px #fff) drop-shadow(0 0 2px #ffe27a)}
 .aq-fish.sick{opacity:.7}
 @keyframes aqWag{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
 .aq-name{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;padding:5px 10px;border-radius:12px;background:rgba(30,25,50,.55);color:#fff;line-height:1.2}
@@ -2075,3 +2075,38 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .aq-setup .field{width:100%}
 .aq-setup .aq-row{width:100%;align-items:center}
 .aq-setup .aq-row select{flex:none;width:96px}
+
+/* 수족관 스프라이트·꾸미기 */
+.aq-sprite{display:block;height:auto;pointer-events:none}
+.aq-pic .aq-sprite,.aq-chip .aq-sprite{max-height:44px;object-fit:contain}
+.aq-pic .aq-sprite{max-height:48px}
+.aq-layer{position:absolute;inset:0;pointer-events:none}
+.aq-layer.back{z-index:1}.aq-layer.mid{z-index:2}.aq-layer.front{z-index:4}
+.aq-dec{position:absolute;bottom:1.5%;transform:translateX(-50%);height:auto;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.2))}
+.aq-layer.back .aq-dec{filter:brightness(.88) saturate(.9)}
+.aq-stage.deco .aq-dec{pointer-events:auto;cursor:grab;touch-action:none}
+.aq-stage.deco .aq-dec.on{filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 2px #ffe27a)}
+.aq-stage.deco .aq-fishes{opacity:.35;pointer-events:none}
+.aq-bubbles{position:absolute;bottom:14%;width:5cqw;height:80%;transform:translateX(-50%);pointer-events:none}
+.aq-bubbles img{position:absolute;left:0;bottom:0;width:100%;opacity:0;animation:aqBub 3.9s linear infinite}
+@keyframes aqBub{0%{transform:translateY(0) scale(.6);opacity:0}10%{opacity:.9}90%{opacity:.8}100%{transform:translateY(-420%) translateX(20%) scale(1);opacity:0}}
+.aq-spark{position:absolute;width:6cqw;z-index:5;pointer-events:none;animation:aqTw 3.2s ease-in-out infinite}
+.aq-spark img{width:100%;display:block}
+@keyframes aqTw{0%,100%{opacity:0;transform:scale(.6)}50%{opacity:.9;transform:scale(1)}}
+.aq-deco-hint{position:absolute;right:10px;top:10px;padding:5px 10px;border-radius:12px;background:rgba(30,25,50,.6);color:#fff;font-size:11.5px}
+.aq-deco{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+.aq-deco h3{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.aq-deco-tip{margin:0;font-size:12.5px}
+.aq-deco-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
+.aq-deco-grid button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;padding:6px 4px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#e6f3ff,#cfe6f7);color:#2a3550;font-size:11px;min-height:84px}
+[data-dark] .aq-deco-grid button{background:linear-gradient(180deg,#24405e,#1b3047);color:#e6ecf5}
+.aq-deco-grid img{max-width:64px;max-height:52px;object-fit:contain}
+.aq-deco-sel{display:grid;grid-template-columns:52px 1fr;grid-template-rows:auto auto;gap:4px 10px;align-items:center;padding:8px;border-radius:12px;border:1.5px solid color-mix(in srgb,#4f8fe0 40%,var(--line))}
+.aq-deco-sel img{grid-row:span 2;width:52px;height:46px;object-fit:contain}
+.aq-deco-sel .btn{padding:6px 8px;font-size:12.5px;white-space:nowrap}
+.aq-deco-foot .btn{white-space:nowrap}
+.aq-looks{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.aq-looks button{width:40px;height:30px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg);display:grid;place-items:center}
+.aq-looks button.on{border-color:#4f8fe0;box-shadow:0 0 0 2px color-mix(in srgb,#4f8fe0 25%,transparent)}
+.aq-looks img{max-width:34px;max-height:24px;object-fit:contain}
+.aq-lookname{font-weight:400;color:var(--muted);font-size:11.5px}

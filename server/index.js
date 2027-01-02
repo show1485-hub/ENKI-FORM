@@ -50,7 +50,7 @@ import { searchMessages, exportChat } from './export.js';
 import { dumpAll, restoreAll, readBundle, listBackups, makeBackup, backupPath, deleteBackup, startAutoBackup, bundleInfo, exportBundle, importBundle } from './backup.js';
 import { getWorld, saveWorld, applyWorld, draftWorld, createWorldCharacter, worldTail, makeWorldState, latestState, saveState, startState, cleanState } from './world.js';
 import { makeOoc } from './ooc.js';
-import { SPECIES, loadTank, createTank, act as aquaAct, compat, visit as aquaVisit, aquaTail } from './aqua.js';
+import { SPECIES, DECOR, loadTank, createTank, act as aquaAct, compat, visit as aquaVisit, aquaTail } from './aqua.js';
 import { PAPERS, getMail, listMail, saveMail, writeLetter, shouldDeliver, mailTail } from './mail.js';
 import { startSession, getSession, liveSession, listSessions, listMsgs, sessionRow, setPos, addMsg, react as salonReact, finish as salonFinish, salonTail } from './salon.js';
 import { EVENT_MOODS, makeEvents, checkCard, cardStats, compareCards } from './review.js';
@@ -1053,7 +1053,7 @@ app.delete('/api/mail/:mid', (req, res) => { db.prepare('DELETE FROM mail WHERE 
 app.get('/api/chats/:id/aqua', (req, res) => {
   const chat = db.prepare('SELECT id, aqua_story FROM chats WHERE id = ?').get(req.params.id);
   if (!chat) return res.status(404).json({ error: '채팅이 없어요.' });
-  res.json({ tank: loadTank(chat.id), species: SPECIES, story: !!chat.aqua_story });
+  res.json({ tank: loadTank(chat.id), species: SPECIES, decor: DECOR, story: !!chat.aqua_story });
 });
 app.post('/api/chats/:id/aqua', (req, res) => res.json({ tank: createTank(req.params.id, req.body || {}) }));
 app.put('/api/chats/:id/aqua', (req, res) => { if ('story' in (req.body || {})) db.prepare('UPDATE chats SET aqua_story = ? WHERE id = ?').run(req.body.story ? 1 : 0, req.params.id); res.json({ ok: true }); });
